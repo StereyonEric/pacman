@@ -2,44 +2,102 @@
 /* Build the single-file deliverable: dev.html + src/* → index.html.
  * Inlines style.css and every real module in load order, syntax-checks each
  * script first, and refuses to write output if anything fails to parse.
- * Usage: node tools/build.mjs [--out index.html]
+ *
+ * The module order has one source of truth: dev.html. The build reads it from
+ * the BUILD block (the static <script src="src/…"> tags, then the dev loader's
+ * MODS array, then main.js) and cross-checks it: every src/*.js file must be
+ * in it, every listed file must exist, and every module object main.js inits
+ * (INIT_ORDER) must be defined by one of them. Each text replacement is
+ * asserted, so a changed marker or <link> tag fails loudly instead of shipping
+ * a page with no styles.
+ *
+ * Usage: node tools/build.mjs [--out index.html] [--check]
+ *   --check   after writing, boot the built page headlessly (tools/shot.mjs
+ *             --strict) and fail on console, page or module errors
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const outArg = args.indexOf('--out');
 const outFile = resolve(root, outArg >= 0 ? args[outArg + 1] : 'index.html');
+const check = args.includes('--check');
 
-const ORDER = ['core', 'layout', 'world', 'environment', 'flowers', 'hive', 'bees', 'life', 'audio', 'ui', 'main'];
 const read = (p) => readFileSync(join(root, p), 'utf8');
+const fail = (msg) => { console.error('✗ ' + msg); console.error('Build aborted.'); process.exit(1); };
 
+let html = read('dev.html');
+const begin = '<!-- BUILD:SCRIPTS:BEGIN -->', end = '<!-- BUILD:SCRIPTS:END -->';
+const i0 = html.indexOf(begin), i1 = html.indexOf(end);
+if (i0 < 0 || i1 < 0 || i1 < i0) fail('dev.html is missing the BUILD:SCRIPTS markers');
+
+// ---- the module order, as dev.html loads it
+const block = html.slice(i0, i1);
+const order = [];
+for (const m of block.matchAll(/<script src="src\/([\w-]+)\.js"><\/script>/g)) order.push(m[1]);
+const mods = block.match(/var MODS = \[([^\]]*)\]/);
+if (!mods) fail('dev.html: could not find the dev loader\'s MODS array');
+for (const m of mods[1].matchAll(/'([\w-]+)'/g)) order.push(m[1]);
+if (!/src\/main\.js/.test(block)) fail('dev.html: the dev loader no longer loads src/main.js');
+order.push('main');
+
+const dupes = order.filter((n, i) => order.indexOf(n) !== i);
+if (dupes.length) fail('dev.html lists a module twice: ' + dupes.join(', '));
+const onDisk = readdirSync(join(root, 'src')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3));
+const missing = order.filter((n) => !existsSync(join(root, 'src', n + '.js')));
+if (missing.length) fail('dev.html loads modules that do not exist: ' + missing.map((n) => 'src/' + n + '.js').join(', '));
+const unlisted = onDisk.filter((n) => !order.includes(n));
+if (unlisted.length) fail('src/ has modules dev.html never loads (they would vanish from the build): ' + unlisted.map((n) => 'src/' + n + '.js').join(', '));
+
+// ---- syntax-check every script
 let failed = false;
-const scripts = ORDER.map((name) => {
+const scripts = order.map((name) => {
   const file = `src/${name}.js`;
   const code = read(file);
   try { new vm.Script(code, { filename: file }); }
   catch (err) { failed = true; console.error(`✗ ${file}: ${err.message}`); }
   return { name, file, code };
 });
-if (failed) { console.error('Build aborted: fix the syntax errors above.'); process.exit(1); }
+if (failed) fail('fix the syntax errors above');
 
+// ---- every module main.js initialises must be defined by a loaded script
+const main = scripts.find((s) => s.name === 'main');
+const init = main.code.match(/const INIT_ORDER = \[([^\]]*)\]/);
+if (!init) fail('src/main.js: could not find INIT_ORDER');
+const defined = (obj) => scripts.some((s) => s.name !== 'main' && new RegExp('BH\\.' + obj + '\\s*=').test(s.code));
+const undef = [...init[1].matchAll(/'(\w+)'/g)].map((m) => m[1]).filter((obj) => !defined(obj));
+if (undef.length) fail('main.js INIT_ORDER names modules no loaded script defines: ' + undef.map((o) => 'BH.' + o).join(', '));
+
+// ---- assemble (function replacers: '$&' or "$'" in the sources must stay literal)
 const css = read('src/style.css');
-let html = read('dev.html');
-const begin = '<!-- BUILD:SCRIPTS:BEGIN -->', end = '<!-- BUILD:SCRIPTS:END -->';
-const i0 = html.indexOf(begin), i1 = html.indexOf(end);
-if (i0 < 0 || i1 < 0) { console.error('dev.html is missing BUILD markers'); process.exit(1); }
-
 const inline = scripts
   .map((s) => `<script>/* ---- ${s.file} ---- */\n${s.code.replace(/<\/script/gi, '<\\/script')}\n</script>`)
   .join('\n');
 html = html.slice(0, i0) + inline + html.slice(i1 + end.length);
-html = html.replace(/<link rel="stylesheet" href="src\/style\.css">/, `<style>\n${css.replace(/<\/style/gi, '<\\/style')}\n</style>`);
-html = html.replace('<!doctype html>', '<!doctype html>\n<!-- Bloomhollow Apiary — generated by tools/build.mjs from dev.html + src/. Edit the sources, then rebuild. -->');
+function replaceOnce(re, fn, what) {
+  let n = 0;
+  html = html.replace(re, (...m) => { n++; return fn(...m); });
+  if (n !== 1) fail(`expected exactly one ${what} in dev.html, found ${n}`);
+}
+replaceOnce(/<link rel="stylesheet" href="src\/style\.css">/g, () => `<style>\n${css.replace(/<\/style/gi, '<\\/style')}\n</style>`, '<link rel="stylesheet" href="src/style.css">');
+replaceOnce(/<!doctype html>/gi, () => '<!doctype html>\n<!-- Bloomhollow Apiary — generated by tools/build.mjs from dev.html + src/. Edit the sources, then rebuild. -->', '<!doctype html>');
+if (/src="src\/|href="src\//.test(html)) fail('the built page still references files under src/');
 
 writeFileSync(outFile, html);
 const kb = (Buffer.byteLength(html) / 1024).toFixed(1);
-console.log(`✓ wrote ${outFile} (${kb} KB, ${scripts.length} scripts)`);
+console.log(`✓ wrote ${outFile} (${kb} KB, ${scripts.length} scripts: ${order.join(' → ')})`);
+
+// ---- optional smoke test of the built page
+if (check) {
+  const page = relative(root, outFile);
+  const r = spawnSync(process.execPath, [join(root, 'tools/shot.mjs'), '--page', page, '--quiet', '--strict', '--step', 'wait:2000', '--step', 'speed:16', '--step', 'wait:1500'], { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) {
+    console.error(r.stdout ? r.stdout.slice(0, 4000) : '', r.stderr ? r.stderr.slice(0, 2000) : '');
+    fail(`smoke test of ${page} failed (exit ${r.status})`);
+  }
+  console.log(`✓ ${page} boots cleanly (no console, page or module errors)`);
+}

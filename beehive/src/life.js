@@ -91,9 +91,13 @@
   const DRAGONFLY_COUNT = 3;
   const ROBIN_COUNT = 2;
   const MOTHS_PER_LAMP = 3;
+  const HARVEST_HOURS = [8, 17.5]; // the beekeeper harvests a honey-bound hive in these hours
+  const HARVEST_WORK_H = 0.35;     // in-game hours of smoking and lifting before the honey comes off
   const FLOCK_GAP_H = [1.3, 3.6];  // in-game hours between passing flocks
   const FLOCK_ALT = [170, 235];    // flock altitude (world units)
-  const FLOCK_SIZE = 1.7;          // birds this high are nearer the eye: drawn larger than life
+  const FLOCK_SIZE = 1.15;         // birds this high are a little nearer the eye: drawn a touch larger
+  const FLOCK_INK = '#4e5260';     // soft slate: high birds sit in the haze, never the darkest thing on screen
+  const FLOCK_ALPHA = 0.55;
   const PARTICLE_MAX = 110;        // smoker puffs + watering-can drops
   const RING_MAX = 56;             // water rings (ducks, bobber, dabbling)
 
@@ -865,9 +869,11 @@
     this.umbrella = 0; this.rainGear = !!(def.umbrella || def.raincoat);
     this.planDay = -1; this.wakeToday = def.wake; this.bedToday = def.bed; this.lunchAt = def.lunch; this.lunchDone = false;
     this.visits = []; this.visitIdx = 0; this.puffT = 1; this.puffK = 0; this.pourT = 0;
+    this.harvesting = false; this.harvestAt = 0; this.harvestDay = -1;   // the beekeeper's honey harvest
     this.lookT = rrange(2, 5); this.baseFacing = DOWN;
     this.bite = 0; this.biteT = rrange(4, 12); this.hop = 0;
-    this.home = null;
+    this.home = null;                 // the door poi of home (its .house is the house / shed object)
+    this.homeId = def.home;           // the house id ('h1', 'bakery', 'shed', …) for place cards
     this.col = makeColours(def);
     this.grads = null;
     this.visible = false;
@@ -923,6 +929,19 @@
     return false;
   }
   function etaHours(v, x0, y0, x1, y1) { return (Math.hypot(x1 - x0, y1 - y0) * DETOUR) / v.def.speed / HOUR; }
+  /** Is the hive honey-bound (supers full and sealed)? Then the beekeeper comes to harvest. */
+  function hiveReady() {
+    const H = BH.Hive;
+    if (!H || typeof H.harvestReady !== 'function') return false;
+    try { return !!H.harvestReady(); } catch (err) { return false; }
+  }
+  /** The beekeeper should go and take the honey off now (once a day, in working hours, dry). */
+  function harvestDue(v, hour) {
+    if (!v.def.beekeeper || v.harvestDay === sim.day || hour < HARVEST_HOURS[0] || hour > HARVEST_HOURS[1]) return false;
+    const e = env();
+    if ((e.rain || 0) > 0.12 || (e.storm || 0) > 0.2 || e.isNight) return false;
+    return hiveReady();
+  }
 
   function setState(v, s) { v.state = s; v.stateTime = 0; if (s !== V_ACT) v.pose = P_WALK; }
 
@@ -944,6 +963,7 @@
   }
   function releasePoi(v) {
     if (v.poi && v.poi.busy === v) v.poi.busy = null;
+    if (v.errand === 'hive') v.harvesting = false;
     v.poi = null; v.errand = null;
     v.z = 0; v.sitK = 0; v.leaving = false;
   }
@@ -975,6 +995,13 @@
     const homeEta = v.home ? etaHours(v, v.x, v.y, v.home.x, v.home.y) : 0;
     if (hour + homeEta + 0.15 >= v.bedToday) { goHome(v, false); return; }
     if (!v.lunchDone && hour >= v.lunchAt && hour < v.lunchAt + 1.6) { v.lunchDone = true; goHome(v, false, true); return; }
+    // a honey-bound hive: the beekeeper goes to take the full supers off
+    if (harvestDue(v, hour) && startErrand(v, 'hive', pickPoi(v, 'hive', hour))) {
+      v.harvesting = true;
+      v.activity = 'Walking to the hive to take the honey off';
+      if (v.visitIdx < v.visits.length && hour >= v.visits[v.visitIdx] - 1.5) v.visitIdx++;   // this is today's look at the hive too
+      return;
+    }
     // the beekeeper's hive visits come first
     if (v.def.beekeeper && v.visitIdx < v.visits.length && hour >= v.visits[v.visitIdx]) {
       if ((e.rain || 0) < 0.12 && (e.storm || 0) < 0.2 && !e.isNight) {
@@ -1063,7 +1090,13 @@
     v.activity = E.text.replace('{label}', p.label);
     if (v.errand === 'hive') {
       v.puffT = 0.4;
-      BH.events.emit('lifeEvent', { kind: 'beekeeper', text: v.name + ' is checking on the hive', ref: v });
+      if (v.harvesting && !hiveReady()) v.harvesting = false;          // someone beat him to it
+      if (v.harvesting) {
+        v.harvestAt = sim.time + HARVEST_WORK_H * HOUR;               // smoke the bees calm, then lift the frames
+        v.actUntil = Math.max(v.actUntil, v.harvestAt + 0.25 * HOUR);
+        v.activity = 'Smoking the bees calm before taking the honey off';
+        BH.events.emit('lifeEvent', { kind: 'harvest', text: v.name + ' has come to take the full honey supers off', ref: v });
+      } else BH.events.emit('lifeEvent', { kind: 'beekeeper', text: v.name + ' is checking on the hive', ref: v });
     }
     if (v.errand === 'admire' || v.errand === 'pondview') v.bubbleNext = rrange(0.6, 2.5);
   }
@@ -1143,7 +1176,7 @@
     const rainy = (e.rain || 0) > RAIN_UMBRELLA;
     // leave early for bedtime, the weather or (for outdoor-only errands) the first drops of rain
     const E = ERRANDS[v.errand];
-    const visitDue = v.def.beekeeper && v.errand !== 'hive' && v.visitIdx < v.visits.length && hour >= v.visits[v.visitIdx];
+    const visitDue = v.def.beekeeper && v.errand !== 'hive' && ((v.visitIdx < v.visits.length && hour >= v.visits[v.visitIdx]) || harvestDue(v, hour));
     const mustGo = hour >= v.leaveBy || visitDue || stormy() || (!v.rainGear && (e.rain || 0) > RAIN_HEAVY) || (E && !E.rain && rainy && v.errand !== 'play');
     if (!v.leaving && (sim.time >= v.actUntil || mustGo)) v.leaving = true;
     // sitting down / getting up
@@ -1187,6 +1220,14 @@
   }
 
   function updateSmoker(v, dtA) {
+    if (v.harvesting && sim.time >= v.harvestAt) {
+      v.harvesting = false;
+      v.harvestDay = sim.day;
+      let g = 0;
+      const H = BH.Hive;
+      if (H && typeof H.harvest === 'function') { try { g = +H.harvest() || 0; } catch (err) { g = 0; } }   // Hive announces the result
+      v.activity = g > 0 ? 'Packing ' + BH.fmt.grams(g) + ' of fresh honey into jars' : 'Checking the sealed frames';
+    }
     v.puffK = Math.max(0, v.puffK - dtA * 2.5);
     v.puffT -= dtA;
     if (v.puffT > 0) return;
@@ -2758,7 +2799,7 @@
     flock.n = 5 + ((rnd() * 5) | 0);
     for (let i = 0; i < flock.n; i++) {
       const b = flock.birds[i], row = (i + 1) >> 1, side = i % 2 ? 1 : -1;
-      b.ox = (-row * 8 + rrange(-1.5, 1.5)) * FLOCK_SIZE; b.oy = (i === 0 ? 0 : side * row * 7 + rrange(-1.5, 1.5)) * FLOCK_SIZE;
+      b.ox = (-row * 10 + rrange(-1.5, 1.5)) * FLOCK_SIZE; b.oy = (i === 0 ? 0 : side * row * 9.5 + rrange(-1.5, 1.5)) * FLOCK_SIZE;
     }
     flock.on = true;
   }
@@ -2791,29 +2832,45 @@
     return out;
   }
   const birdPt = { x: 0, y: 0 };
+  /** One bird seen from above, nose toward -y: slim body, head, a little fan tail and two
+   *  wings with a wrist bend. Flapping is shown the way it reads from above: the wings
+   *  foreshorten at the top and bottom of the stroke and the tips swing forward and back. */
+  function traceBird(ctx, ph, glide) {
+    const f = glide ? 0 : Math.sin(ph);
+    const span = 5.6 * (glide ? 1 : 0.78 + 0.22 * Math.cos(ph * 2));
+    const fwd = -0.9 * f;
+    ctx.moveTo(0.85, 0.3);
+    ctx.ellipse(0, 0.3, 0.85, 2.3, 0, 0, TAU);
+    ctx.moveTo(0.72, -2.05);
+    ctx.arc(0, -2.05, 0.72, 0, TAU);
+    ctx.moveTo(-0.55, 2.1); ctx.lineTo(-1.05, 3.7); ctx.lineTo(0, 3.25); ctx.lineTo(1.05, 3.7); ctx.lineTo(0.55, 2.1); ctx.closePath();
+    for (let sg = -1; sg <= 1; sg += 2) {
+      ctx.moveTo(sg * 0.6, -0.6);
+      ctx.quadraticCurveTo(sg * span * 0.22, -1.45 + fwd * 0.3, sg * span * 0.46, -1.15 + fwd * 0.6);   // leading edge to the wrist
+      ctx.quadraticCurveTo(sg * span * 0.8, -0.95 + fwd, sg * span, 0.45 + fwd);                         // swept-back hand to the tip
+      ctx.quadraticCurveTo(sg * span * 0.55, 0.15 + fwd * 0.6, sg * 0.6, 0.95);                           // trailing edge home
+      ctx.closePath();
+    }
+  }
   function drawFlock(ctx, view) {
     if (!flock.on) return;
-    ctx.fillStyle = '#323844';
+    // lightened toward the sun's colour, more so low in the sky (golden hour haze)
+    const e = env(), sun = e.sun || {};
+    const low = 1 - smooth(0.06, 0.45, Number.isFinite(sun.altitude) ? sun.altitude : 0.5);
+    ctx.fillStyle = BH.color.mix(FLOCK_INK, sun.color || '#fff6e0', 0.1 + 0.3 * low);
     const a0 = ctx.globalAlpha;
-    ctx.globalAlpha = a0 * 0.82;
+    ctx.globalAlpha = a0 * FLOCK_ALPHA;
     for (let i = 0; i < flock.n; i++) {
       flockBird(i, birdPt);
       const sx = birdPt.x, sy = birdPt.y - flock.z;
       if (!view.inView(sx, sy, 20)) continue;
       const b = flock.birds[i];
-      const f = b.glide ? 0.15 : Math.sin(b.ph);
-      const span = 5.2 * (0.78 + 0.22 * Math.cos(b.ph * 2));
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(flock.heading + PI / 2);
       ctx.scale(FLOCK_SIZE, FLOCK_SIZE);
       ctx.beginPath();
-      ctx.moveTo(0, -1.6);
-      ctx.quadraticCurveTo(-2.4, -1.6 - f * 1.8, -span, -0.6 + f * 1.4);
-      ctx.quadraticCurveTo(-2.2, -0.2 - f * 0.6, 0, 1.4);
-      ctx.quadraticCurveTo(2.2, -0.2 - f * 0.6, span, -0.6 + f * 1.4);
-      ctx.quadraticCurveTo(2.4, -1.6 - f * 1.8, 0, -1.6);
-      ctx.moveTo(-0.5, 1.2); ctx.lineTo(0, 2.8); ctx.lineTo(0.5, 1.2);
+      traceBird(ctx, b.ph, b.glide);
       ctx.fill();
       ctx.restore();
     }
@@ -2915,13 +2972,13 @@
       for (const r of robins) if (r.state === R_FLY && view.inView(r.x, r.y, 40)) ell(ctx, r.x + sx * r.z, r.y + sy * r.z, 2.4, 1.0);
       ctx.fill();
       if (flock.on) {
-        ctx.globalAlpha = a0 * 0.1 * sa;
+        ctx.globalAlpha = a0 * 0.08 * sa;
         ctx.beginPath();
         const off = Math.min(flock.z * slen, 260);
         for (let i = 0; i < flock.n; i++) {
           flockBird(i, birdPt);
           const gx = birdPt.x + Math.cos(ang) * off, gy = birdPt.y + Math.sin(ang) * off;
-          if (view.inView(gx, gy, 20)) ell(ctx, gx, gy, 4.2 * FLOCK_SIZE, 1.4 * FLOCK_SIZE, flock.heading + PI / 2);
+          if (view.inView(gx, gy, 20)) ell(ctx, gx, gy, 5 * FLOCK_SIZE, 1.5 * FLOCK_SIZE, flock.heading + PI / 2);
         }
         ctx.fill();
       }

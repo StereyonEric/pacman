@@ -47,7 +47,8 @@
   const BROOD_ROWS = 13, SUPER_ROWS = 10;
   const BROOD_FRAMES = 3, SUPER_FRAMES = 3, MAX_SUPERS = 3;
   const MAX_CELLS = COLS * (BROOD_FRAMES * BROOD_ROWS + MAX_SUPERS * SUPER_FRAMES * SUPER_ROWS);
-  const INITIAL_BUILT = 0.66;       // share of the brood box already drawn out at the start
+  const INITIAL_BUILT = 0.7;        // share of the brood box already drawn out at the start
+  const ARCH = [0.9, 0.96, 0.99];   // starting honey arch: capped · ripening · fresh nectar (shares of the drawn store cells)
   const CELL_R_CU = 1 / SQ3;        // hex radius in comb units (1 cu = one cell width)
   const ROW_CU = 1.5 / SQ3;         // row pitch in comb units
 
@@ -57,8 +58,12 @@
   const Z_HONEY = 0, Z_POLLEN = 1, Z_BROOD = 2;
 
   // ---- stores (mg)
-  const CELL_HONEY_MG = 50;          // ripe honey in a full storage cell
+  // A storage cell stands for many real ones, sized so that a summer flow of
+  // ~10–15 g of nectar a day visibly fills comb: a few forager loads per cell.
+  const CELL_HONEY_MG = 16;          // ripe honey in a full storage cell
   const NECTAR_TO_HONEY = 0.4;       // evaporation leaves ~40 % of the nectar mass as honey
+  const SUGAR_REF = 0.42;            // nectar sugar share that ripens at NECTAR_TO_HONEY…
+  const SUGAR_GAIN = [0.3, 1.3];     // …richer nectar yields more honey per mg, watery nectar less
   const CELL_NECTAR_MG = CELL_HONEY_MG / NECTAR_TO_HONEY; // fresh nectar a cell holds (receivers pre-thicken it)
   const SPREAD_FRACTION = 0.4;       // one load never fills more than this share of a cell…
   const SPREAD_CANDIDATES = 6;       // …it is spread over the first few cells with room
@@ -70,7 +75,7 @@
   const RIPE = 0.985;                // honey fraction at which a cell counts as ripe
   const CAP_FILL = 0.94;             // ripe cells at least this full are sealed…
   const CAP_DELAY_H = 1.5;           // …after this long
-  const WAX_PER_CELL_MG = 2;
+  const WAX_PER_CELL_MG = 0.64;      // stays proportional to the cell's size
   const HONEY_PER_WAX = 6;           // mg of honey burnt to secrete 1 mg of wax
   const CAP_WAX_MG = 0.25;
 
@@ -83,35 +88,45 @@
   const LARVA_HONEY_MG_H = 0.12, LARVA_POLLEN_MG_H = 0.16, NURSE_POLLEN_MG_H = 0.02; // nurses eat pollen to make brood food
 
   // ---- adults
-  const INITIAL_HOUSE_BEES = 80, INITIAL_FORAGERS = 40;
+  const INITIAL_HOUSE_BEES = 90, INITIAL_FORAGERS = 60;
   const HOUSE_DAYS = 2;              // emergence → foraging (shortened when foragers are scarce)
-  const ADULT_REST_MG_H = 0.11;      // honey an adult burns at rest…
+  const ADULT_REST_MG_H = 0.08;      // honey an adult burns at rest…
   const FLIGHT_MG_H = 0.14;          // …plus this for a forager flying in good conditions
   const NIGHT_EXTRA = 0.35, COLD_TEMP = 14, COLD_EXTRA_PER_DEG = 0.06; // shivering to keep the nest at 35 °C
   const HOUSE_DEATH_PER_DAY = 0.012, ABSTRACT_DEATH_PER_DAY = 0.28, STARVE_DEATH_MULT = 8;
   const DEFAULT_MAX_ENTITIES = 240;
 
   // ---- comb building
-  const BUILD_H = 3.5;               // hours to draw out one cell
-  const BUILDERS_PER_CELL = 6;       // house bees per cell under construction
-  const MAX_BUILDING = 30;           // a strong flow can draw ~200 cells a day
-  const STORE_HEADROOM_CELLS = 40;   // keep at least this much free storage while nectar flows
-  const BUILD_RESERVE_MG = 1500;     // never burn the last of the honey on wax
-  const FLOW_MIN_MG_H = 15;          // comb is drawn only during a nectar flow (honey-eq mg/h)
+  const BUILD_H = 2.5;               // hours to draw out one cell (±30 % per cell: a working front, not a block)
+  const BUILDERS_PER_CELL = 3;       // house bees per cell under construction
+  const MAX_BUILDING = 45;           // a strong flow can draw ~400 cells a day
+  const MIN_BUILDING = 4;            // even short of house bees, a few young foragers help out
+  const BUILD_STARTS_PER_TICK = 4;   // new cells started per colony tick (builders join gradually)
+  const STORE_HEADROOM_CELLS = 60;   // keep at least this much free storage while nectar flows…
+  const HEADROOM_KEEP = 1.6;         // …and, once building, carry on until there is this much more
+  const BUILD_RESERVE_MG = 1000;     // never burn the last of the honey on wax
+  const FLOW_MIN_MG_H = 15;          // building starts only during a nectar flow (honey-eq mg/h)
 
-  // ---- supers
-  const SUPER_TRIGGER = 0.7;         // add a super when this share of all cells is in use
+  // ---- supers: added like a beekeeper in a good flow would — the first once the
+  // brood box is drawn out and filling, the next when the top super is about half drawn
+  const SUPER_DRAWN = [0.92, 0.45, 0.5];// share of the top box's cells drawn (brood box, super 1, super 2)…
+  const SUPER_USED = 0.6;            // …and share of its drawn storage cells in use
+  const SUPER_HONEY_G = [7, 12, 18]; // or simply once the stores pass this (per next super)
+  const HARVEST_FREE_CELLS = 140;    // harvestReady(): little room left…
+  const HARVEST_CAPPED = 0.7;        // …and this share of the super cells is sealed honey
+  const BOUND_FREE = [24, 120];      // honey-bound below this many free storage cells, until there are this many
 
   // ---- dances
   const MAX_DANCES = 16;
   const DANCE_MIN_PROFIT = 0.16;
-  const DANCE_MIN_S = 3, DANCE_MAX_S = 16;
+  const DANCE_MIN_S = 2.5, DANCE_MAX_S = 11;   // foragers fly short trips and dance often, so each dance is brief
   const FAR_DIST = 1300;             // world units at which a patch is "far"
   const WAGGLE_UNITS_PER_S = 520;    // waggle-run duration encodes distance
 
   // ---- milestones
-  const HONEY_MILESTONES = [10, 25, 50, 75, 100, 150, 200];
-  const POP_MILESTONES = [100, 150, 200, 250, 300, 400, 500];
+  // roughly one honey milestone every 1–2 days of a good summer, up to a full hive (~40 g)
+  const HONEY_MILESTONES = [5, 7.5, 10, 12.5, 15, 18, 21, 24, 27, 30, 33, 36, 40, 45];
+  const POP_MILESTONES = [150, 200, 250, 300];
 
   // =====================================================================
   // Small helpers
@@ -198,6 +213,7 @@
       cols: COLS, rows, start: cellCount, count: COLS * rows,
       wCU: COLS + 0.5, hCU: rows * ROW_CU + (2 * CELL_R_CU - ROW_CU),
       built: 0, honey: 0, nectar: 0, brood: 0, pollen: 0, empty: 0, building: 0,
+      capped: 0, storeCells: 0, storeBuilt: 0, storeUsed: 0,   // sealed honey cells; storage (non-nest) cells: all, drawn, in use
     };
     const noise = BH.noise;
     for (let row = 0; row < rows; row++) {
@@ -231,6 +247,7 @@
         }
       }
     }
+    for (let i = f.start; i < f.start + f.count; i++) if (zone[i] !== Z_BROOD) f.storeCells++;
     frames.push(f);
     return f;
   }
@@ -271,12 +288,13 @@
     abstractForagers: 0,            // foragers beyond the entity cap
     wax: 0, waxDebt: 0,
     layAcc: 0, houseDeathAcc: 0, abstractDeathAcc: 0, larvaLossAcc: 0,
-    spaceLimited: false, honeyShort: 0, larvaFed: 1, buildSpeed: 1,
+    spaceLimited: false, honeyShort: 0, larvaFed: 1, buildSpeed: 1, drawing: false,
     incomeEma: 0,                   // honey-equivalent income, mg per in-game hour
     perForagerMgS: 0,               // nectar per entity forager per sim s (drives abstract foragers)
     depositEq: 0, entityDeposit: 0, arrivals: 0, traffic: 0,
     nectarToday: 0, honeyToday: 0, pollenToday: 0, bornToday: 0, diedToday: 0,
     bornTotal: 0, storesDays: 0, tickAcc: 0, version: 0, lastSim: 0, starveWarned: false,
+    bound: false, cellsDrawn: 0, firstLoadDay: 0,
   };
   const cnt = {
     honey: 0, nectar: 0, pollen: 0, built: 0, building: 0, eggs: 0, larvae: 0, pupae: 0,
@@ -284,7 +302,7 @@
   };
   const queen = { alive: true, laying: false, frame: 1, cell: -1, eggsLaid: 0, rate: 0 };
   const needsState = { nectar: 0.7, pollen: 0.4 };
-  const milestones = { honey: 0, pop: 0, firstCapped: false, firstBorn: false, comb: Object.create(null) };
+  const milestones = { honey: 0, pop: 0, firstCapped: false, firstBorn: false, fullTold: false, comb: Object.create(null) };
   const dances = [];
   let danceId = 1;
   let statsCache = null, statsVersion = -1;
@@ -323,14 +341,20 @@
       const color = id ? BH.Flowers.species[id].pollenColor : null;
       st[i] = S_POLLEN; pcol[i] = pollenColorIndex(color, id); pol[i] = POLLEN_CELL_MG * (0.35 + 0.65 * rng());
     }
-    // honey arch: sealed honey at the top, ripening and fresh nectar below it
+    // …with sealed honey tucked in between the pollen cells (a little reserve close to the brood)
+    for (const i of box0) {
+      if (st[i] !== S_EMPTY || zone[i] !== Z_POLLEN || rng() > 0.6) continue;
+      st[i] = S_CAPPED; hon[i] = CELL_HONEY_MG; since[i] = now - (1 + rng() * 40) * HOUR;
+    }
+    // honey arch: sealed honey at the top, ripening and fresh nectar below it.
+    // The drawn comb is nearly full, so the colony sets about drawing more.
     const store = honeyOrder.filter((i) => st[i] === S_EMPTY);
     const n = store.length;
     for (let k = 0; k < n; k++) {
       const i = store[k], f = k / n;
-      if (f < 0.4) { st[i] = S_CAPPED; hon[i] = CELL_HONEY_MG; since[i] = now - (1 + rng() * 60) * HOUR; }
-      else if (f < 0.58) { st[i] = S_NECTAR; hon[i] = CELL_HONEY_MG * (0.5 + 0.4 * rng()); since[i] = now - rng() * 20 * HOUR; }
-      else if (f < 0.74) { st[i] = S_NECTAR; nec[i] = CELL_NECTAR_MG * (0.2 + 0.5 * rng()); hon[i] = nec[i] * 0.2; since[i] = now - rng() * 8 * HOUR; }
+      if (f < ARCH[0]) { st[i] = S_CAPPED; hon[i] = CELL_HONEY_MG; since[i] = now - (1 + rng() * 60) * HOUR; }
+      else if (f < ARCH[1]) { st[i] = S_NECTAR; hon[i] = CELL_HONEY_MG * (0.5 + 0.4 * rng()); since[i] = now - rng() * 20 * HOUR; }
+      else if (f < ARCH[2]) { st[i] = S_NECTAR; nec[i] = CELL_NECTAR_MG * (0.2 + 0.5 * rng()); hon[i] = nec[i] * 0.2; since[i] = now - rng() * 8 * HOUR; }
     }
     // house bees of every age, oldest first
     const span = HOUSE_DAYS * 24 * HOUR * 0.95;
@@ -436,7 +460,7 @@
     let cHoney = 0, cCapped = 0, cNectar = 0, cPollen = 0, used = 0, freeStore = 0, ripened = 0;
     for (let f = 0; f < frames.length; f++) {
       const fr = frames[f];
-      fr.built = fr.honey = fr.nectar = fr.brood = fr.pollen = fr.empty = fr.building = 0;
+      fr.built = fr.honey = fr.nectar = fr.brood = fr.pollen = fr.empty = fr.building = fr.capped = fr.storeBuilt = fr.storeUsed = 0;
     }
     const feed = colony.larvaFed;
     for (let i = 0; i < cellCount; i++) {
@@ -445,7 +469,8 @@
       // ---- advance
       switch (s) {
         case S_BUILDING:
-          timer[i] += (dtH / BUILD_H) * colony.buildSpeed;
+          // each cell's builders work at their own pace, so a front of comb is drawn, not a block
+          timer[i] += (dtH / BUILD_H) * colony.buildSpeed * (0.7 + vari[i] / 425);
           if (timer[i] >= 1) { s = st[i] = S_EMPTY; timer[i] = 0; since[i] = now; colony.wax += WAX_PER_CELL_MG; events.built++; }
           break;
         case S_EGG:
@@ -482,7 +507,7 @@
       }
       // ---- tally
       const fr = frames[fOf[i]];
-      if (s >= S_EMPTY) { built++; fr.built++; }
+      if (s >= S_EMPTY) { built++; fr.built++; if (zone[i] !== Z_BROOD) fr.storeBuilt++; }
       switch (s) {
         case S_BUILDING: building++; fr.building++; break;
         case S_EMPTY:
@@ -496,12 +521,12 @@
           honey += hon[i]; nectar += nec[i];
           const fl = (hon[i] + nec[i] * NECTAR_TO_HONEY) / CELL_HONEY_MG;
           if (zone[i] !== Z_BROOD) freeStore += Math.max(0, 1 - fl);
-          if (fl >= 0.5) used++;
+          if (fl >= 0.5) { used++; if (zone[i] !== Z_BROOD) fr.storeUsed++; }
           if (nec[i] * NECTAR_TO_HONEY <= (1 - RIPE) * (hon[i] + nec[i] * NECTAR_TO_HONEY)) { cHoney++; fr.honey++; } else { cNectar++; fr.nectar++; }
           break;
         }
-        case S_CAPPED: honey += hon[i]; cHoney++; cCapped++; fr.honey++; used++; break;
-        case S_POLLEN: pollen += pol[i]; cPollen++; fr.pollen++; used++; break;
+        case S_CAPPED: honey += hon[i]; cHoney++; cCapped++; fr.honey++; fr.capped++; fr.storeUsed++; used++; break;
+        case S_POLLEN: pollen += pol[i]; cPollen++; fr.pollen++; fr.storeUsed++; used++; break;
       }
     }
     cnt.honey = honey; cnt.nectar = nectar; cnt.pollen = pollen; cnt.built = built; cnt.building = building;
@@ -538,7 +563,7 @@
     if (!queen.alive) { queen.laying = false; return; }
     const open = cnt.eggs + cnt.larvae;
     // a colony short of stores (or without a nectar flow for days) rears less brood
-    const f = smooth(1, 5, colony.storesDays) * (0.55 + 0.45 * smooth(0, 3, colony.storesDays + colony.incomeEma / 40))
+    const f = smooth(0.5, 3.5, colony.storesDays) * (0.55 + 0.45 * smooth(0, 3, colony.storesDays + colony.incomeEma / 40))
       * (0.25 + 0.75 * smooth(30, 200, cnt.pollen))
       * smooth(6, 14, temp)
       * clamp(houseBees() / (1 + open * 0.6), 0.25, 1)
@@ -590,20 +615,25 @@
   }
 
   /** Comb is drawn when storage runs short during a nectar flow, or when the
-   *  queen has nowhere to lay. Builders are house bees; wax costs honey. */
+   *  queen has nowhere to lay. Builders are house bees; wax costs honey. Once
+   *  started, the work carries on (into the night, as real colonies do) until
+   *  there is comfortable room again; builders join a few cells at a time, so
+   *  the comb grows as a working front. */
   function build(now) {
     const stores = honeyEq();
     colony.buildSpeed = stores > BUILD_RESERVE_MG ? 1 : 0.25;
-    if (buildPtr >= buildQueue.length) return;
+    if (buildPtr >= buildQueue.length) { colony.drawing = false; return; }
     const headroom = Math.max(STORE_HEADROOM_CELLS, (colony.incomeEma * 14) / CELL_HONEY_MG * 0.6);
-    const wantStore = cnt.freeStore < headroom && colony.incomeEma > FLOW_MIN_MG_H;
-    if (!(wantStore || colony.spaceLimited) || stores < BUILD_RESERVE_MG) return;
-    const maxBuilding = clamp(Math.floor(houseBees() / BUILDERS_PER_CELL), 1, MAX_BUILDING);
-    let active = cnt.building;
-    while (active < maxBuilding && buildPtr < buildQueue.length) {
+    if (stores < BUILD_RESERVE_MG) colony.drawing = false;
+    else if (colony.drawing) colony.drawing = cnt.freeStore < headroom * HEADROOM_KEEP;
+    else colony.drawing = cnt.freeStore < headroom && colony.incomeEma > FLOW_MIN_MG_H;
+    if (!(colony.drawing || colony.spaceLimited) || stores < BUILD_RESERVE_MG) return;
+    const maxBuilding = clamp(Math.floor(houseBees() / BUILDERS_PER_CELL), MIN_BUILDING, MAX_BUILDING);
+    let active = cnt.building, started = 0;
+    while (active < maxBuilding && started < BUILD_STARTS_PER_TICK && buildPtr < buildQueue.length) {
       const i = buildQueue[buildPtr++];
       if (st[i] !== S_UNBUILT) continue;
-      st[i] = S_BUILDING; timer[i] = 0; since[i] = now; active++;
+      st[i] = S_BUILDING; timer[i] = 0; since[i] = now; active++; started++;
     }
     cnt.building = active;
   }
@@ -623,7 +653,9 @@
     }
     const pop = houseBees() + foragerCount();
     const share = foragerCount() / Math.max(1, pop);
-    const adj = share < 0.3 ? 0.7 : share > 0.62 ? 1.35 : 1;
+    // many foragers (their pheromone) hold the young back as nurses and builders, so a colony
+    // that lost its brood in a long rain keeps enough house bees to recover
+    const adj = share < 0.3 ? 0.7 : 1 + 0.35 * smooth(0.5, 0.62, share) + 3 * smooth(0.62, 0.8, share);
     const matureS = HOUSE_DAYS * 24 * HOUR * adj;
     const q = colony.houseQ;
     while (colony.houseHead < q.length && now - q[colony.houseHead] >= matureS) becomeForager(now - q[colony.houseHead++]);
@@ -677,10 +709,11 @@
     const daily = (houseBees() * ADULT_REST_MG_H + foragerCount() * (ADULT_REST_MG_H + FLIGHT_MG_H * 0.5)) * 24 * 1.15
       + cnt.larvae * LARVA_HONEY_MG_H * 24 + 1;
     colony.storesDays = honeyEq() / daily;
-    let nectar = clamp(1.05 - colony.storesDays / 14, 0.25, 1);
-    const canGrow = buildPtr < buildQueue.length || supers < MAX_SUPERS;
-    if (cnt.freeStore < 2 && !canGrow) nectar *= 0.15;               // honey-bound: nowhere to put it
-    else nectar *= 0.55 + 0.45 * smooth(0, 20, cnt.freeStore + (canGrow ? 15 : 0));
+    // colonies keep hoarding while there is room; the urgency only eases with big stores
+    let nectar = clamp(1.05 - colony.storesDays / 30, 0.55, 1);
+    // room to store it: free cells, plus comb under construction (a colony short of builders fills up)
+    if (canGrow()) nectar *= 0.15 + 0.85 * smooth(0, 30, cnt.freeStore + cnt.building * 2);
+    else nectar *= smooth(BOUND_FREE[0] * 0.4, BOUND_FREE[1] * 0.7, cnt.freeStore); // (nearly) honey-bound: forage only to fill what frees up
     needsState.nectar = nectar;
     needsState.pollen = clamp(1.1 - cnt.pollen / pollenDailyNeed() / 3, 0.08, 1);
   }
@@ -696,6 +729,7 @@
     Hive.supers = supers;
     for (let s = 0; s < SUPER_FRAMES; s++) addFrame(supers, s, SUPER_ROWS);
     rebuildOrders();
+    tallyBoxes();
     world.superAnim = 0;
     statsVersion = -1;
     milestone('super', supers, supers === 1
@@ -703,8 +737,46 @@
       : 'Honey super #' + supers + ' was added — the hive now stands ' + (supers + 1) + ' boxes tall');
     return true;
   }
+  /** Per-box totals of the frames' tallies (box 0 = brood box). */
+  const boxes = [];
+  function tallyBoxes() {
+    for (let b = 0; b <= supers; b++) {
+      const r = boxes[b] || (boxes[b] = { name: b === 0 ? 'Brood box' : 'Super ' + b, kind: b === 0 ? 'brood' : 'super', built: 0, count: 0, honey: 0, capped: 0, storeCells: 0, storeBuilt: 0, storeUsed: 0 });
+      r.built = r.count = r.honey = r.capped = r.storeCells = r.storeBuilt = r.storeUsed = 0;
+    }
+    boxes.length = supers + 1;
+    for (let k = 0; k < frames.length; k++) {
+      const f = frames[k], r = boxes[f.box];
+      r.built += f.built; r.count += f.count; r.honey += f.honey; r.capped += f.capped;
+      r.storeCells += f.storeCells; r.storeBuilt += f.storeBuilt; r.storeUsed += f.storeUsed;
+    }
+  }
+  /** Can the comb still grow: foundation left to draw, or a super still to come? */
+  function canGrow() { return buildPtr < buildQueue.length || cnt.building > 0 || supers < MAX_SUPERS; }
+  /** Like a beekeeper: a new super goes on once the top box is drawn out and
+   *  filling up (or simply once the stores have grown past the next mark). */
   function checkSupers() {
-    if (supers < MAX_SUPERS && cnt.used >= cellCount * SUPER_TRIGGER) addSuper();
+    if (supers >= MAX_SUPERS) return;
+    const top = boxes[supers];
+    if ((top.built >= top.count * SUPER_DRAWN[supers] && top.storeUsed >= top.storeBuilt * SUPER_USED) || cnt.honey >= SUPER_HONEY_G[supers] * 1000) addSuper();
+  }
+  /** Honey-bound: every cell drawn and nearly every one full. Told once per
+   *  episode, so the viewer knows to harvest (or the beekeeper will). */
+  function checkBound() {
+    if (!colony.bound && !canGrow() && cnt.freeStore < BOUND_FREE[0]) {
+      colony.bound = true;
+      if (!milestones.fullTold) { milestones.fullTold = true; milestone('full', supers, 'Honey-bound — harvest the supers to make room'); }
+    } else if (colony.bound && (canGrow() || cnt.freeStore > BOUND_FREE[1])) colony.bound = false;
+    if (milestones.fullTold && cnt.freeStore > BOUND_FREE[1] * 4) milestones.fullTold = false;   // re-arm once there is real room again
+  }
+  function supersCapped() {
+    let cells = 0, capped = 0;
+    for (let b = 1; b < boxes.length; b++) { cells += boxes[b].count; capped += boxes[b].capped; }
+    return cells ? capped / cells : 0;
+  }
+  /** The supers are mostly sealed honey and the colony is (nearly) out of room. */
+  function harvestReady() {
+    return supers >= MAX_SUPERS && !canGrow() && cnt.freeStore < HARVEST_FREE_CELLS && supersCapped() >= HARVEST_CAPPED;
   }
   function checkMilestones() {
     const g = cnt.honey / 1000;
@@ -722,9 +794,7 @@
       milestone('firstCapped', 1, 'The first new honey cell has been sealed with wax');
     }
     for (let b = 0; b <= supers; b++) {
-      let built = 0, count = 0;
-      for (let k = 0; k < frames.length; k++) if (frames[k].box === b) { built += frames[k].built; count += frames[k].count; }
-      const fr = built / count, label = b === 0 ? 'The brood box' : 'Super ' + b;
+      const fr = boxes[b].built / boxes[b].count, label = b === 0 ? 'The brood box' : 'Super ' + b;
       for (const step of [0.5, 1]) {
         const key = b + ':' + step;
         if (milestones.comb[key] || fr < step) continue;
@@ -787,12 +857,14 @@
 
     abstractIncome(dtS, now);
     scanCells(dtH, now, ripenK, warmth);
+    tallyBoxes();
     consume(dtH, now, temp, night);
     lay(dtH, now, temp);
     build(now);
     population(dtH, now);
     computeNeeds();
     checkSupers();
+    checkBound();
     checkMilestones();
     pruneDances(now);
     if (events.built) BH.events.emit('cellBuilt', { count: events.built });
@@ -803,15 +875,19 @@
   function buildStats() {
     const hb = houseBees(), fo = foragerCount();
     const brood = cnt.eggs + cnt.larvae + cnt.pupae;
+    if (cnt.built > colony.cellsDrawn) colony.cellsDrawn = cnt.built;
+    const bx = boxes.map((b) => ({ name: b.name, kind: b.kind, built: b.built, count: b.count, honey: b.honey, capped: b.capped }));
     return {
       honey: cnt.honey / 1000, nectarStored: cnt.nectar / 1000, pollen: cnt.pollen / 1000, wax: colony.wax / 1000,
       cellsBuilt: cnt.built, cellsTotal: cellCount, cellsHoney: cnt.cHoney, cellsCapped: cnt.cCapped,
       cellsNectar: cnt.cNectar, cellsPollen: cnt.cPollen, cellsBrood: brood,
       eggs: cnt.eggs, larvae: cnt.larvae, pupae: cnt.pupae, brood,
       population: hb + fo, houseBees: hb, foragers: fo,
-      nectarToday: colony.nectarToday / 1000, honeyToday: colony.honeyToday / 1000,
+      nectarToday: colony.nectarToday / 1000, depositedTodayG: colony.nectarToday / 1000, honeyToday: colony.honeyToday / 1000,
       queen: { alive: queen.alive, laying: queen.laying, frame: queen.frame, eggsLaid: queen.eggsLaid, rate: queen.rate },
-      combProgress: cellCount ? cnt.built / cellCount : 0,
+      // against every cell the hive can ever hold, so it never drops when a super goes on
+      combProgress: cnt.built / MAX_CELLS,
+      cellsDrawn: colony.cellsDrawn, boxes: bx, honeyBound: colony.bound,
       // additions
       supers, cellsBuilding: cnt.building, abstractForagers: Math.floor(colony.abstractForagers),
       pollenToday: colony.pollenToday / 1000, bornToday: colony.bornToday, diedToday: colony.diedToday,
@@ -824,8 +900,13 @@
   function statusText() {
     const e = env();
     if (colony.honeyShort > 0.5) return 'Hungry — the stores are almost gone';
+    if (colony.bound) return 'Honey-bound — harvest the supers to make room';
     if (e && e.isNight) return cnt.nectar > 500 ? 'Clustered for the night, ripening nectar' : 'Clustered for the night';
     if (e && e.rain > 0.3) return 'Waiting out the rain';
+    if (e && e.forage > 0.4 && colony.nectarToday <= 0) {
+      const B = BH.Bees, c = B && typeof B.counts === 'function' ? B.counts() : null;
+      if (c && c.outside > 0) return 'Foragers are out — the first loads are on their way';
+    }
     if (needsState.pollen > 0.75 && cnt.larvae > 10) return 'Short of pollen for the brood';
     if (ambientTemp() > 25) return 'Fanning hard to cool the hive';
     if (cnt.building > 4) return 'Drawing out new comb';
@@ -838,7 +919,11 @@
   // =====================================================================
   // Everything below is drawn in "hive units" around the front-base centre and
   // scaled by HIVE_SCALE, so the hero of the garden has some presence.
-  const HIVE_SCALE = 1.2;
+  const HIVE_SCALE = 1.45;
+  // Where the bees meet the hive, in hive units above the base line: they touch
+  // down on the landing board's front lip and walk up into the entrance slot.
+  // Hive.entrance is derived from these, so it follows the scale.
+  const BOARD_LIP_H = 2.1, SLOT_H = 9.6;
   const BOX_HW = 23;                 // half width of a box
   const STAND_H = 10;                // brood box bottom above the ground
   const BROOD_BOX_H = 24, SUPER_BOX_H = 12;
@@ -851,7 +936,7 @@
   // observation windows: glass rect (box-local) and the comb crop they show
   const WIN_BROOD = { x: -13, y: -21.5, w: 26, h: 12, frameSlot: 1, c0: 3, cols: 14, r0: 2, rows: 7 };
   const WIN_SUPER = { x: -12.5, y: -9, w: 25, h: 6, frameSlot: 1, c0: 3, cols: 14, r0: 1, rows: 3 };
-  const BEE_WORLD_LEN = 5.6;          // hive units; matches the flying bees once scaled
+  const BEE_WORLD_LEN = 6.7 / HIVE_SCALE; // hive units: the board's walkers match the flying bees
   const paintWorldBeeWalk = (c) => paintBee(c, BEE_WORLD_LEN, 'walk');
   const paintWorldBeeFan = (c) => paintBee(c, BEE_WORLD_LEN, 'fan');
   const BOX_KEYS = ['hive.box.0', 'hive.box.1', 'hive.box.2', 'hive.box.3'];
@@ -1397,9 +1482,32 @@
   let hullN = 0;
   function hullAdd(x, y, h, sx, sy) { hullX[hullN] = x + sx * h; hullY[hullN] = y + sy * h; hullN++; }
 
+  /** From afar the hive is the hub of the garden: a soft honey-gold warmth on
+   *  the ground round the entrance, as strong as the traffic through it. */
+  const GLOW_R = 96, GLOW_ZOOM = [0.95, 0.65], GLOW_ALPHA = 0.34;
+  let trafficGlow = null;
+  function paintTrafficGlow() {
+    const c = BH.makeCanvas(128, 128), g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,214,110,1)'); gr.addColorStop(0.35, 'rgba(255,201,74,0.65)'); gr.addColorStop(1, 'rgba(255,190,60,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return c;
+  }
+  function drawTrafficGlow(ctx, view) {
+    const far = smooth(GLOW_ZOOM[0], GLOW_ZOOM[1], view.zoom);
+    const e = env(), lit = e ? 1 - (e.darkness || 0) : 1;
+    const a = GLOW_ALPHA * far * lit * smooth(0.3, 5, colony.traffic);
+    if (a < 0.01) return;
+    const E = Hive.entrance, r = GLOW_R;
+    ctx.globalAlpha = a;
+    ctx.drawImage(trafficGlow || (trafficGlow = paintTrafficGlow()), E.x - r, E.y + 8 - r * 0.62, r * 2, r * 1.24);
+    ctx.globalAlpha = 1;
+  }
+
   function drawShadows(ctx, view) {
     const hx = Hive.x, hy = Hive.y, S = HIVE_SCALE;
     if (!view.inView(hx, hy, 320)) return;
+    drawTrafficGlow(ctx, view);
     const ao = BH.sprites.get('hive.ao', 72, 28, 36, 14, view.scale * S, paintAO);
     BH.sprites.draw(ctx, ao, hx, hy - 5 * S, 0, S);
     const sun = env() && env().sun;
@@ -1428,7 +1536,9 @@
     }
     const c = shadowMask.ctx;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.clearRect(0, 0, cw, ch);
+    // clear all of it: smoothing samples a pixel past the blitted sub-rect, and stale
+    // shadow there (from a longer shadow earlier) shows as a faint outline
+    c.clearRect(0, 0, shadowMask.canvas.width, shadowMask.canvas.height);
     c.setTransform(rs, 0, 0, rs, -x0 * rs, -y0 * rs);
     c.fillStyle = SHADOW_COLOR; c.strokeStyle = SHADOW_COLOR;
     c.beginPath();
@@ -2246,19 +2356,29 @@
   //   drawShadows, hitTest, enter, deposit, advertise, recruit, needs,
   //   onBeeDied, stats, renderComb, combHit.
   // Additions (all optional for readers):
+  //   entrance.slotZ    altitude of the entrance slot the bees walk up into
   //   supers            number of honey supers on the stack (0..3)
   //   frames            live per-frame info: {index, box, slot, kind 'brood'|'super',
   //                     name, short, cols, rows, count, built, honey, nectar, brood,
-  //                     pollen, empty, building} (renderComb opts.frame indexes this)
+  //                     pollen, empty, building, capped, storeCells, storeBuilt,
+  //                     storeUsed} (renderComb opts.frame indexes this)
   //   queen             {alive, laying, frame, cell, eggsLaid, rate (eggs/day)}
   //   dances[i]         {id, bee, beeId, x, y, quality, speciesId, angle (rad, waggle
   //                     angle clockwise from "up" = from the sun's azimuth), distance,
   //                     runDur (s), profit, start, until}
   //   stats() extras    supers, cellsBuilding, abstractForagers, pollenToday,
   //                     bornToday, diedToday, bornTotal, storesDays, traffic
-  //                     (arrivals / sim s), dances, needs, capacity (g), status
+  //                     (arrivals / sim s), dances, needs, capacity (g), status,
+  //                     depositedTodayG (= nectarToday: nectar the house bees took
+  //                     in today, g), cellsDrawn (monotonic), honeyBound,
+  //                     boxes [{name, kind 'brood'|'super', built, count, honey, capped}]
+  //                     (combProgress is drawn cells ÷ every cell the hive can ever
+  //                     hold, so it never drops when a super goes on)
   //   status()          short text of what the colony is doing
-  //   addSuper()        add a super now (normally automatic at ~70 % comb use)
+  //   addSuper()        add a super now (normally automatic: the brood box drawn
+  //                     out and filling, then each super about half drawn)
+  //   harvestReady()    true when the supers are mostly sealed honey and the hive
+  //                     is (nearly) honey-bound — the beekeeper's cue
   //   harvest()         take the capped honey from the supers → grams
   //   cellInfo(f, k)    tooltip object for cell k of frame f
   //   frameNames(), queenFrame()
@@ -2266,9 +2386,12 @@
   //                     'larvae'|'pupae'|'pollen'|'empty'|'building'|'unbuilt' (dims
   //                     everything else) or {x, y} in view px (rings that cell)}
   //   combHit()         also reports the queen and waggle dancers
-  //   milestone kinds   firstBorn, firstCapped, honey, population, super, comb,
-  //                     starving, harvest
+  //   milestone kinds   firstBorn, firstCapped, firstLoad (daily: the first
+  //                     nectar home), honey, population, super, comb, starving,
+  //                     full (honey-bound, once per episode), harvest
   //   debug             live internals for the console
+  // Deposits ripen by sugar: Hive.deposit reads bee.tripSugar (Σ mg × sugar),
+  // so rich nectar makes more honey than watery, rain-diluted nectar.
   const Hive = (BH.Hive = {
     x: 0, y: 0, entrance: { x: 0, y: 0, z: 9 },
     dances,
@@ -2281,8 +2404,12 @@
       if (frames.length) return;   // main initialises each module once
       const h = (BH.layout && BH.layout.hive) || { x: BH.WORLD_W / 2, y: BH.WORLD_H / 2 };
       this.x = h.x; this.y = h.y;
-      const e = h.entrance || { x: h.x, y: h.y + 6, z: 9 };
-      this.entrance = { x: e.x, y: e.y, z: e.z };
+      // the entrance's ground point comes from the layout; its heights follow the
+      // painted board and slot at HIVE_SCALE (bees land at (x, y + 0.5) at altitude
+      // z, then walk ~2.5 units back and up to slotZ)
+      const e = h.entrance || { x: h.x, y: h.y + 6 };
+      const dy = e.y - h.y;
+      this.entrance = { x: e.x, y: e.y, z: dy + 0.5 + BOARD_LIP_H * HIVE_SCALE, slotZ: dy - 2.5 + SLOT_H * HIVE_SCALE };
       hiveDrawable.x = h.x; hiveDrawable.y = h.y;
       rng = BH.rng.fork(0x48495645);
       for (let s = 0; s < BROOD_FRAMES; s++) addFrame(0, s, BROOD_ROWS);
@@ -2290,6 +2417,7 @@
       seedColony(BH.sim.time);
       rebuildOrders();             // the build queue only holds what is still foundation
       scanCells(0, BH.sim.time, 0, 1);
+      tallyBoxes();
       computeNeeds();
       primeMilestones();
       BH.events.on('newDay', () => {
@@ -2333,13 +2461,25 @@
 
     deposit(bee, nectarMg, pollenMg, pollenColor) {
       const now = BH.sim.time;
-      const n = Number.isFinite(nectarMg) && nectarMg > 0 ? storeNectar(nectarMg, now) : 0;
+      let n = 0, eq = 0;
+      if (Number.isFinite(nectarMg) && nectarMg > 0) {
+        // the honey a load makes follows its sugar: rich lavender nectar goes
+        // further than watery, rain-diluted nectar (stored as reference nectar)
+        const sugar = bee && bee.tripSugar > 0 && bee.nectar > 0 ? bee.tripSugar / bee.nectar : SUGAR_REF;
+        const k = clamp(sugar / SUGAR_REF, SUGAR_GAIN[0], SUGAR_GAIN[1]);
+        eq = storeNectar(nectarMg * k, now);
+        n = eq / k;                                  // raw mg the house bees accepted
+        if (colony.firstLoadDay !== BH.sim.day && n > 0.5 && !(env() && env().isNight)) {
+          colony.firstLoadDay = BH.sim.day;
+          milestone('firstLoad', BH.sim.day, (bee && bee.name ? bee.name : 'A forager') + ' brought home the first nectar of the day');
+        }
+      }
       const room = Math.max(0, pollenDailyNeed() * POLLEN_MAX_DAYS - cnt.pollen);
       const pIn = Number.isFinite(pollenMg) && pollenMg > 0 ? Math.min(pollenMg, room) : 0;
       const p = pIn > 0 ? storePollen(pIn, pollenColorIndex(pollenColor, speciesOf(bee)), now) : 0;
       cnt.pollen += p;
       colony.nectarToday += n; colony.pollenToday += p;
-      colony.entityDeposit += n; colony.depositEq += n * NECTAR_TO_HONEY;
+      colony.entityDeposit += eq; colony.depositEq += eq * NECTAR_TO_HONEY;
       return { nectar: n, pollen: p };
     },
 
@@ -2403,6 +2543,8 @@
     status: statusText,
     /** Add a honey super now (normally automatic at ~70 % comb use). */
     addSuper,
+    /** True when the supers are mostly sealed honey and the hive is (nearly) honey-bound. */
+    harvestReady,
     /** The beekeeper takes the sealed honey from the supers. → grams taken. */
     harvest() {
       let mg = 0;
@@ -2413,7 +2555,11 @@
       }
       honeyHint = 0;
       if (mg > 0) {
-        scanCells(0, now, 0, 1); colony.version++;
+        scanCells(0, now, 0, 1); tallyBoxes(); computeNeeds(); checkBound(); colony.version++;
+        // the stores refill from here: their milestones count again
+        const g = cnt.honey / 1000;
+        milestones.honey = 0;
+        while (milestones.honey < HONEY_MILESTONES.length && g >= HONEY_MILESTONES[milestones.honey]) milestones.honey++;
         milestone('harvest', mg / 1000, 'The beekeeper harvested ' + BH.fmt.grams(mg / 1000) + ' of capped honey');
       }
       return mg / 1000;

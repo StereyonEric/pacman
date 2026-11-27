@@ -392,30 +392,63 @@
   /** Sprite cache: pre-render vector art once per (key, resolution bucket).
    *  get(key, w, h, ox, oy, pxScale, drawFn) → sprite; drawFn(ctx) draws in
    *  logical units with the origin already moved to (ox, oy).
-   *  draw(ctx, sprite, x, y, rot?, scale?) blits it with its origin at (x, y). */
+   *  draw(ctx, sprite, x, y, rot?, scale?) blits it with its origin at (x, y).
+   *  has(key, pxScale) → is that bucket cached; stats() → {n, bytes, limitBytes, …}.
+   *
+   *  Byte-capped LRU (recency refreshed at most once per rendered frame, so hits stay
+   *  O(1)). Eviction never takes a sprite used in the last few frames: when the visible
+   *  working set alone exceeds the budget the cache runs over it rather than thrash.
+   *  Evicted canvases are only dropped, never zeroed — callers may still hold a sprite
+   *  (Flowers keeps each plant's current one) and must keep drawing it correctly. */
   const SCALE_BUCKETS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+  const MB = 1024 * 1024;
+  const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const KEEP_FRAMES = 3;     // sprites drawn this recently are never evicted
   BH.sprites = {
     cache: new Map(),
-    limit: 3000,
+    limit: 3000,                               // entries
+    limitBytes: (coarse ? 28 : 48) * MB,       // phones/tablets: canvas memory is scarce (iOS)
+    bytes: 0,
+    hits: 0, misses: 0, evictions: 0,
     bucket(pxScale) {
       for (let i = 0; i < SCALE_BUCKETS.length; i++) if (SCALE_BUCKETS[i] >= pxScale * 0.95) return SCALE_BUCKETS[i];
       return SCALE_BUCKETS[SCALE_BUCKETS.length - 1];
     },
+    has(key, pxScale) { return this.cache.has(key + '@' + this.bucket(pxScale)); },
     get(key, w, h, ox, oy, pxScale, drawFn) {
       const b = this.bucket(pxScale);
       const k = key + '@' + b;
+      const fr = BH.view ? BH.view.frame : 0;
       let s = this.cache.get(k);
-      if (s) return s;
+      if (s) {
+        this.hits++;
+        if (s.used !== fr) { s.used = fr; this.cache.delete(k); this.cache.set(k, s); }   // most recent last
+        return s;
+      }
+      this.misses++;
       const pad = 2;
       const cw = Math.ceil(w * b) + pad * 2, ch = Math.ceil(h * b) + pad * 2;
       const canvas = BH.makeCanvas(cw, ch);
       const c = canvas.getContext('2d');
       c.translate(pad, pad); c.scale(b, b); c.translate(ox, oy);
       drawFn(c);
-      s = { canvas, w, h, ox, oy, scale: b, pad };
-      if (this.cache.size >= this.limit) this.cache.delete(this.cache.keys().next().value);
+      s = { canvas, w, h, ox, oy, scale: b, pad, used: fr, bytes: canvas.width * canvas.height * 4 };
       this.cache.set(k, s);
+      this.bytes += s.bytes;
+      this.evict(fr);
       return s;
+    },
+    /** Drop least-recently-used sprites until under both caps (never recent ones). */
+    evict(fr) {
+      while (this.cache.size > this.limit || this.bytes > this.limitBytes) {
+        const first = this.cache.keys().next();
+        if (first.done) break;
+        const s = this.cache.get(first.value);
+        if (fr - s.used < KEEP_FRAMES) break;   // everything left is in use right now
+        this.cache.delete(first.value);
+        this.bytes -= s.bytes;
+        this.evictions++;
+      }
     },
     draw(ctx, s, x, y, rot = 0, scale = 1) {
       const k = scale / s.scale;
@@ -427,7 +460,8 @@
         ctx.restore();
       }
     },
-    clear() { this.cache.clear(); },
+    clear() { this.cache.clear(); this.bytes = 0; },
+    stats() { return { n: this.cache.size, bytes: this.bytes, mb: +(this.bytes / MB).toFixed(1), limitBytes: this.limitBytes, hits: this.hits, misses: this.misses, evictions: this.evictions }; },
   };
 
   // ------------------------------------------------------------- events
@@ -464,8 +498,9 @@
       if (day !== sim.day) { const prev = sim.day; sim.day = day; if (day > prev) BH.events.emit('newDay', { day }); }
     },
     update(dt) { sim.dt = dt; sim.time += dt; this.recompute(); },
-    /** Hours from now until the clock next reads `h`. */
-    hoursUntil(h) { let d = h - sim.hour; if (d <= 0) d += 24; return d; },
+    /** Hours from now until the clock next reads `h` (a clock already reading h — within float
+     *  noise — waits a full day, so repeated advanceToHour(h) calls each advance one day). */
+    hoursUntil(h) { let d = h - sim.hour; if (d <= 1e-6) d += 24; return d; },
     /** Jump the clock forward (never backward) to the next time it reads `h`. */
     setHour(h) {
       sim.time += this.hoursUntil(h) * BH.SECONDS_PER_HOUR;
