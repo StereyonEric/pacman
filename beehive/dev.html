@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Bloomhollow Apiary — a living, procedurally drawn beehive ecosystem.">
+<title>Bloomhollow Apiary</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="world" aria-label="An animated garden with a beehive, flowers and a small village. Bees fly out to collect nectar and bring it home."></canvas>
+<div id="ui"></div>
+<div id="loading"><div class="loading-inner"><div class="loading-bee"></div><p>Waking the colony…</p></div></div>
+<noscript><p style="position:fixed;inset:0;display:grid;place-items:center;font:16px system-ui;background:#fff8ea">This garden needs JavaScript to grow.</p></noscript>
+<!-- BUILD:SCRIPTS:BEGIN -->
+<script src="src/core.js"></script>
+<script src="src/layout.js"></script>
+<script>
+  /* Dev loader. Default: every real module. ?stub=bees,hive swaps listed
+   * modules for their stubs; ?real=bees uses stubs for everything EXCEPT the
+   * listed modules (isolated testing of one module against stable contracts). */
+  (function () {
+    var MODS = ['world', 'environment', 'flowers', 'hive', 'bees', 'life', 'audio', 'ui'];
+    var q = new URLSearchParams(location.search);
+    var real = q.get('real'), stub = q.get('stub');
+    var realSet = real ? real.split(',') : null, stubSet = stub ? stub.split(',') : [];
+    MODS.forEach(function (m) {
+      var useReal = realSet ? realSet.indexOf(m) >= 0 : stubSet.indexOf(m) < 0;
+      document.write('<script src="src/' + (useReal ? '' : 'stubs/') + m + '.js"><\/script>');
+    });
+    document.write('<script src="src/main.js"><\/script>');
+  })();
+</script>
+<!-- BUILD:SCRIPTS:END -->
+</body>
+</html>
