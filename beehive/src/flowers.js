@@ -3,9 +3,16 @@
  * BH.Flowers — the plants the bees live on.
  *
  *   species      13 botanically inspired species: look, nectar/pollen stats,
- *                opening hours, bloom-cycle length, inspector blurb.
+ *                opening hours, bloom-cycle length, inspector blurb, plurals.
  *   plants       one drawable clump per plant (several heads + foliage). The
  *                main head is drawn at (x + swayX, y − z): that is where bees land.
+ *                Clump-type species come in three forms: wild (airy), garden
+ *                (cultivated beds: fuller, on a leafy cushion) and hedge (rows:
+ *                wide mounds that knit into continuous bands).
+ *   beds         each bed gets its original sparse "anchor" planting, then is
+ *                filled in with companions of the neighbouring species (even
+ *                cover in cultivated beds, little drifts in meadows); every plant
+ *                carries an equal share of the bed's unchanged nectar budget.
  *   bloom cycle  bud → full bloom → fading → seed heads → regrow, on a
  *                multi-day cycle phased per patch, so the nectar landscape
  *                shifts over days and scouting matters.
@@ -20,8 +27,9 @@
  *   queries      spatial hash: query / findNearest / pick / harvest, patches
  *                (per bed and per planted cluster), cached stats.
  *   planting     plant(x, y, species) grows a small cluster from buds.
- *   overlay      nectar availability map (honey halos + patch labels) and
- *                ambient falling petals.
+ *   overlay      nectar availability map (honey halos cached in a layer +
+ *                patch labels) and ambient falling petals.
+ *   stats        cached totals incl. nearFraction (the beds round the hive).
  *
  * Time bases: dynamics integrate in-game hours read from the clock
  * (BH.Clock.totalHours), so clock jumps are caught up consistently; motion uses
@@ -48,6 +56,24 @@
   const VARIANTS = 6;               // structural / colour variants per species (sprites are shared)
   const PLANT_SCALE = [0.86, 1.12]; // per-plant size jitter
   const HASH_CELL = 64;
+  /* Lush beds: every bed is first planted with its original sparse "anchor" layout
+   * (the nectar economy is calibrated against it), then filled in with companion
+   * plants that take the species of their nearest neighbour, so drifts of one
+   * species grow into solid masses of colour. Each plant in the bed then carries
+   * an equal share of the bed's unchanged nectar and pollen budget (nectarScale). */
+  const LUSH = { cluster: 1.45, border: 1.5, drift: 1.9, scatter: 1.35, rows: 1 }; // plants per anchor
+  const COMPANION_K_SAME = 0.56;    // companion spacing next to its own species (× SPACING_K × mean footprint)…
+  const COMPANION_K_OTHER = 0.8;    // …and next to another species (keeps each drift a distinct clump)
+  const BEST_OF = 7;                // candidates per companion in filled beds (the roomiest wins: even cover)
+  const FRONT_SPILL = 4;            // world units fill-ins may stand in front of a rectangular bed
+  const CLUMP = [3, 6];             // meadows: companions gathered round an anchor (drifts of 4–7+)
+  const COMPANION_SALT = 0x6c8e9cf5; // companions draw from their own stream: anchors stay exactly as before
+  // structural forms of the clump-type species (variant = base variant + form × VARIANTS)
+  const FORM_WILD = 0, FORM_HEDGE = 1, FORM_GARDEN = 2;
+  // rows: each plant is a wide hedge-like mound, so a row reads as one continuous band
+  const HEDGE = { heads: 2.6, spread: 1.7, leaves: 1.3, base: 2.6, mound: [1.85, 3.1], low: 0.5 };
+  // cultivated beds: fuller clumps on a leafy cushion (wild plants stay airy)
+  const GARDEN = { heads: 1.3, spread: 1.12, leaves: 1.6, base: 1.5, len: 1.12, cushion: [0.44, 0.27] };
 
   // ---- bloom cycle: fraction of a species' cycle at which each stage begins ----
   const REGROW = 0, BUD = 1, BLOOM = 2, FADE = 3, SEED = 4;
@@ -86,10 +112,11 @@
   // lazily, so timing the drawing calls would not measure what they cost.
   const SPRITE_PAINTS_PER_FRAME = 8;  // new sprites painted per frame (old ones stand in meanwhile)
   const SPRITE_OVERSCALE = 1.1;     // render sprites a little denser than the zoom (plants scale ≤ 1.12)
-  const STRIP_ZOOM = 1.0;           // below this zoom plants are drawn from cached per-patch strips
+  const STRIP_ZOOM = [1.0, 1.0, 1.6]; // below this zoom plants are drawn from cached per-patch strips (by quality level)
   const STRIP_H = 24;               // depth of a strip (world units of base y)
   const STRIP_MAX_RES = 1.5;        // px per world unit cap for strip canvases (memory at dpr 2)
-  const STRIP_PLANTS_PER_FRAME = 300; // plants re-composited into stale strips per frame
+  const STRIP_PLANTS_PER_FRAME = 300; // plants re-composited into stale strips per frame…
+  const STRIP_SPRITE_CAP = 28;      // …and no further strips once this many new sprites were painted
   const STRIP_MIN_INTERVAL = 0.5;   // real s between re-composites of one strip (coalesces changes)
   const STRIP_GROW_EPS = 0.025;     // re-composite when a plant's size changed this much
   const SHADOW_RGB = '32,52,24';
@@ -111,7 +138,12 @@
   // ---- nectar overlay, patches & the event log -----------------------------------
   const HALO_CELL = 26;             // overlay: grid cell (world units) plants are pooled into…
   const HALO_PLANT_ZOOM = 1.5;      // …below this zoom; above it every plant gets its own glow
+  const OVERLAY_MARGIN = 0.12;      // extra view fraction the cached glow layer covers round the edges (small pans just shift it)
+  const OVERLAY_DROP_S = 8;         // real s after the map was switched off that its layer is freed
+  const OVERLAY_REFRESH_S = 0.4;    // real s between refreshes while time runs
+  const OVERLAY_REZOOM = 1.25;      // re-render once the zoom drifted this far from the layer's
   const DRAINED = 0.12;             // below this nectar fraction a plant (or patch) counts as drained
+  const NEAR_HIVE = [400, 600];     // stats().nearFraction: patches this far from the hive count fully … not at all
   const REFRESH_S = 0.5;            // patch totals and stats are refreshed this often (sim s)
   const NOTICE_MIN_PLANTS = 12;     // only patches this big make the event log…
   const NOTICE_QUIET_S = 30;        // …and not during the first sim seconds (initial state)
@@ -263,10 +295,18 @@
     },
   ];
 
+  /** Counting species in a sentence: "8 tulips", "9 clover plants" (mass nouns). */
+  const PLURALS = { lavender: 'lavender plants', sunflower: 'sunflowers', poppy: 'poppies', daisy: 'ox-eye daisies', cornflower: 'cornflowers', clover: 'clover plants',
+    foxglove: 'foxgloves', rose: 'roses', tulip: 'tulips', marigold: 'marigolds', borage: 'borage plants', salvia: 'salvia plants', primrose: 'evening primroses' };
+  const MASS_NOUNS = new Set(['lavender', 'clover', 'borage', 'salvia']);
+
   const species = Object.create(null);
   const speciesList = [];
   for (const d of SPECIES_DEFS) {
     const sp = Object.assign({ openRate: 2.2, nocturnal: false }, d);
+    sp.mass = MASS_NOUNS.has(sp.id);  // "the clover is…" rather than "the clovers are…"
+    sp.singular = sp.name.toLowerCase() + (sp.mass ? ' plant' : '');
+    sp.plural = PLURALS[sp.id] || sp.name.toLowerCase() + 's';
     sp.refillHours = sp.nectarMax / sp.nectarRegen;
     sp.hours = BH.Clock.format(sp.openHour) + '–' + BH.Clock.format(sp.closeHour);
     sp.struct = [];                 // built lazily: one structure per variant
@@ -338,29 +378,55 @@
   }
   function leafExt(st, l) { ext(st, l.x, l.y, l.wid + 0.5); ext(st, l.x + Math.cos(l.ang) * l.len, l.y + Math.sin(l.ang) * l.len, l.wid + 0.8); }
 
-  /** Generic clump: flowering stems fanning from a small base over a basal rosette. */
+  /** Generic clump: flowering stems fanning from a small base over a basal rosette.
+   *  Hedge variants (rows) are a wide mound with stems rising all along its top;
+   *  garden variants (cultivated beds) are fuller clumps on a leafy cushion. */
   function buildClump(sp, st, rng) {
-    const a = sp.art;
-    const n = rng.int(a.heads[0], a.heads[1]);
+    const a = sp.art, wide = st.wide, K = wide ? HEDGE : st.lush ? GARDEN : null;
+    const n = Math.round(rng.int(a.heads[0], a.heads[1]) * (K ? K.heads : 1));
+    const spread = a.spread * (K ? K.spread : 1);
     for (let i = 1; i < n; i++) {
-      const side = (i % 2 ? -1 : 1) * rng.range(0.3, 1);
-      const x = side * a.spread, y = -sp.z * rng.range(a.minH, 0.97);
-      st.heads.push({ bx: x * a.baseSpread + rng.range(-0.7, 0.7), by: rng.range(-0.4, 0.4), x, y, r: a.headR * rng.range(0.74, 0.95), bend: rng.range(-1, 1) * a.bend, main: false, t: rng() });
+      let x, bx;
+      if (wide) {
+        // evenly along the mound, a little jittered, so neighbours knit into one band
+        x = lerp(-1, 1, (i - 0.5 + rng.range(-0.35, 0.35)) / (n - 1)) * spread;
+        bx = x * 0.62 + rng.range(-0.6, 0.6);
+      } else {
+        x = (i % 2 ? -1 : 1) * rng.range(0.3, 1) * spread;
+        bx = x * a.baseSpread + rng.range(-0.7, 0.7);
+      }
+      // hedges: spikes rise all over the dome's upper face (lower towards its ends), so the
+      // top of a row reads as one purple band over the silvery foliage
+      const u = x / spread;
+      const y = wide ? -sp.z * rng.range(HEDGE.low, 1) * (1 - 0.22 * u * u) : -sp.z * rng.range(a.minH, 0.97);
+      st.heads.push({ bx, by: rng.range(-0.4, 0.4), x, y, r: a.headR * rng.range(0.74, 0.95), bend: rng.range(-1, 1) * a.bend, main: false, t: rng() });
     }
     st.heads.sort((p, q) => p.y - q.y);   // taller (further back in the clump) first
     st.heads.push({ bx: rng.range(-0.5, 0.5), by: 0, x: 0, y: -sp.z, r: a.headR, bend: rng.range(-1, 1) * a.bend * 0.6, main: true, t: rng() });
     for (const h of st.heads) { ext(st, h.x, h.y, h.r * 2 + (a.spikeLen || 0)); ext(st, h.bx, h.by, 1); }
+    if (wide) {
+      st.aoR = sp.footprint * 0.5 * HEDGE.spread;
+      if (a.mound) st.mound = [a.mound[0] * HEDGE.mound[0], a.mound[1] * HEDGE.mound[1]];
+    } else if (st.lush) {
+      st.aoR = sp.footprint * 0.5 * GARDEN.spread;
+      if (a.mound) st.mound = [a.mound[0] * GARDEN.spread, a.mound[1] * GARDEN.spread];
+      // a low cushion of foliage the stems rise out of, in three soft lobes
+      else st.cushion = { rx: sp.footprint * GARDEN.cushion[0], ry: sp.footprint * GARDEN.cushion[1], tilt: rng.range(-0.25, 0.25) };
+    }
+    if (st.mound) { ext(st, -st.mound[0], -st.mound[1], 0.5); ext(st, st.mound[0], 0, 0.5); }
+    if (st.cushion) { ext(st, -st.cushion.rx * 1.2, -st.cushion.ry * 2, 0.5); ext(st, st.cushion.rx * 1.2, 0, 0.5); }
     addRosette(sp, st, rng);
   }
 
   function addRosette(sp, st, rng) {
-    const a = sp.art;
-    const nl = rng.int(a.leafN[0], a.leafN[1]);
+    const a = sp.art, K = st.wide ? HEDGE : st.lush ? GARDEN : null;
+    const nl = Math.round(rng.int(a.leafN[0], a.leafN[1]) * (K ? K.leaves : 1));
+    const base = a.leafBase * (K ? K.base : 1), lenK = K && K.len ? K.len : 1;
     for (let i = 0; i < nl; i++) {
       const u = nl > 1 ? i / (nl - 1) : 0.5;
       // fan from up-left to up-right; outer leaves lie flatter
       const ang = lerp(-Math.PI + a.leafSpread, -a.leafSpread, u) + rng.range(-0.2, 0.2);
-      const l = { x: rng.range(-1, 1) * a.leafBase, y: rng.range(-0.4, 0.7), ang, len: a.leafLen * rng.range(0.72, 1.12), wid: a.leafWid * rng.range(0.8, 1.15), tone: rng(), curl: rng.range(-1, 1) * a.leafCurl };
+      const l = { x: rng.range(-1, 1) * base, y: rng.range(-0.4, 0.7), ang, len: a.leafLen * lenK * rng.range(0.72, 1.12), wid: a.leafWid * rng.range(0.8, 1.15), tone: rng(), curl: rng.range(-1, 1) * a.leafCurl };
       st.leaves.push(l); leafExt(st, l);
     }
     st.leaves.sort((p, q) => p.tone - q.tone);
@@ -368,10 +434,11 @@
 
   /** Bush: heads resting on a dome of small leaves (rose, marigold). */
   function buildBush(sp, st, rng) {
-    const a = sp.art;
-    const rx = a.moundRX, ry = a.moundRY;
+    const a = sp.art, K = st.lush ? GARDEN : null;
+    // garden bushes (cultivated beds) are a little broader and leafier, with more blooms
+    const rx = a.moundRX * (K ? K.spread * 1.04 : 1), ry = a.moundRY * (K ? K.spread * 0.96 : 1);
     st.mound = { rx, ry };
-    const nl = rng.int(a.leafN[0], a.leafN[1]);
+    const nl = Math.round(rng.int(a.leafN[0], a.leafN[1]) * (K ? 1.3 : 1));
     for (let i = 0; i < nl; i++) {
       // leaves scattered over the dome's visible face, denser near its outline
       const u = rng.range(-1, 1), v = Math.sqrt(rng());
@@ -381,16 +448,18 @@
       st.leaves.push(l); leafExt(st, l);
     }
     st.leaves.sort((p, q) => p.tone - q.tone);
-    const n = rng.int(a.heads[0], a.heads[1]);
+    const n = Math.round(rng.int(a.heads[0], a.heads[1]) * (K ? 1.25 : 1));
+    const spread = a.spread * (K ? K.spread : 1);
     for (let i = 1; i < n; i++) {
       const side = (i % 2 ? -1 : 1) * rng.range(0.35, 1);
-      const x = side * a.spread, y = -sp.z * rng.range(a.minH, 0.95);
+      const x = side * spread, y = -sp.z * rng.range(a.minH, 0.95);
       st.heads.push({ bx: x * 0.4, by: -1, x, y, r: a.headR * rng.range(0.72, 0.92), bend: rng.range(-1, 1), main: false, t: rng() });
     }
     st.heads.sort((p, q) => p.y - q.y);
     st.heads.push({ bx: 0, by: -1, x: 0, y: -sp.z, r: a.headR, bend: rng.range(-0.6, 0.6), main: true, t: rng() });
     for (const h of st.heads) ext(st, h.x, h.y, h.r * 1.9);
     ext(st, -rx, 0, 1); ext(st, rx, 0, 1); ext(st, 0, -ry, 1);
+    if (K) st.aoR = sp.footprint * 0.5 * K.spread;
   }
 
   /** Sunflower: one stout stem with heart leaves, sometimes a younger side stem. */
@@ -417,7 +486,17 @@
       }
       ext(st, h.x, h.y, h.r * 1.5);
     }
-    st.aoR = 8;
+    if (st.lush) {
+      // garden sunflowers: broad leaves sprawl at the foot of the stem and hide the soil
+      for (let i = 0; i < 3; i++) {
+        const s = i === 2 ? rng.sign() : i ? 1 : -1, len = rng.range(7.5, 9.5);
+        const ang = s > 0 ? rng.range(-0.35, 0.05) : Math.PI + rng.range(-0.05, 0.35);
+        const l = { x: s * rng.range(0.3, 1.2), y: rng.range(-1.2, 0.2), ang, len, wid: len * 0.5, tone: i === 2 ? 0.62 : rng.range(0.1, 0.35), curl: rng.range(0.4, 1.2), stemLeaf: true };
+        st.leaves.push(l); leafExt(st, l);
+      }
+      st.leaves.sort((p, q) => p.tone - q.tone);
+    }
+    st.aoR = st.lush ? 10 : 8;
   }
 
   /** Clover: a low mat of trefoils with round heads on short stalks. */
@@ -482,6 +561,8 @@
     if (st) return st;
     const rng = BH.makeRng(hashStr(sp.id) ^ Math.imul(vi + 1, 0x9e3779b1));
     st = newStruct(sp, vi, rng);
+    const form = Math.floor(vi / VARIANTS);
+    st.wide = form === FORM_HEDGE; st.lush = form === FORM_GARDEN;
     BUILDERS[sp.art.form](sp, st, rng);
     ext(st, -st.aoR, 0, 0.5); ext(st, st.aoR, 0, 0.5); ext(st, 0, st.aoR * 0.4, 0.5);
     st.minX -= 1; st.maxX += 1; st.minY -= 1; st.maxY += 0.5;
@@ -622,11 +703,19 @@
 
   /** Generic painter: rosette (back) → stems → rosette (front) → heads (main last). */
   function paintClump(c, sp, st, L, rng) {
-    const m = sp.art.mound;
+    const m = st.mound || sp.art.mound;
     if (m) {
       // lavender: a rounded cushion of silvery foliage under the blades
       const k = L.stage === REGROW ? 0.8 : 1, pal = st.pal;
       shadedBall(c, 0, -m[1] * 0.45 * k, m[0] * k, m[1] * 0.6 * k, pal.leaf, pal.leafLight, pal.leafDark);
+    }
+    const cu = st.cushion;
+    if (cu) {
+      // garden clumps: three overlapping lobes of foliage, back pair darker
+      const k = L.stage === REGROW ? 0.8 : 1, pal = st.pal, rx = cu.rx * k, ry = cu.ry * k;
+      const mid = leafTone(pal, 0.45), back = leafTone(pal, 0.15);
+      for (let s = -1; s <= 1; s += 2) shadedBall(c, s * rx * 0.5, -ry * (0.95 + 0.25 * s * cu.tilt), rx * 0.62, ry * 0.78, back, mix(back, pal.leafLight, 0.35), shade(pal.leafDark, -0.15));
+      shadedBall(c, 0, -ry * 0.6, rx * 0.78, ry * 0.72, mid, mix(mid, pal.leafLight, 0.5), pal.leafDark);
     }
     paintRosette(c, sp, st, L, false);
     paintStems(c, sp, st, L);
@@ -1276,7 +1365,8 @@
     const key = 'fl:' + p.species.id + ':' + p.variant + ':' + (code & 255);
     const known = key + '@' + frameBucket;
     // over this frame's painting budget: keep showing the old sprite (any bucket) for now
-    if (p.spr && spritePaints >= SPRITE_PAINTS_PER_FRAME && !knownSprites.has(known)) return;
+    // (a cache with eviction can answer for itself; otherwise remember what was painted)
+    if (p.spr && spritePaints >= SPRITE_PAINTS_PER_FRAME && !(typeof BH.sprites.has === 'function' ? BH.sprites.has(key, frameScale) : knownSprites.has(known))) return;
     const look = code & 15;
     LOOK.stage = LOOK_STAGE[look]; LOOK.open = LOOK_OPEN[look];
     LOOK.pale = !!((code >> 4) & 1);
@@ -1296,13 +1386,15 @@
   // ======================================================================
   // Plant
   // ======================================================================
-  function Plant(x, y, sp, patch, rng, th) {
+  function Plant(x, y, sp, patch, rng, th, form) {
     this.id = nextId++;
     this.kind = 'flower';
     this.x = x; this.y = y;
     this.species = sp;
     this.patch = patch;
-    this.variant = rng.int(0, VARIANTS - 1);
+    // clumps have hedge and garden forms; bushes and sunflowers a garden form; the rest one form
+    const fm = sp.art.form === 'clump' ? form || FORM_WILD : (sp.art.form === 'bush' || sp.art.form === 'sunflower') && form ? FORM_GARDEN : FORM_WILD;
+    this.variant = rng.int(0, VARIANTS - 1) + fm * VARIANTS;
     this.st = getStruct(sp, this.variant);
     this.scale = rng.range(PLANT_SCALE[0], PLANT_SCALE[1]);
     this.grow = 1;                          // continuous size factor (regrowth / sprouting)
@@ -1310,7 +1402,10 @@
     this.z = this.baseZ;                    // current head height (baseZ × grow)
     this.w = this.st.width * this.scale;
     this.vigor = rng.range(0.85, 1.15);
+    this.companion = false;                 // planted to fill a bed in (see densify)
+    this.nectarScale = 1;                   // this plant's share of its bed's nectar budget
     this.nectarMax = sp.nectarMax * this.vigor;
+    this.nectarRegen = sp.nectarRegen * this.vigor;   // mg per in-game hour at full secretion
     this.pollenMax = sp.pollenMax * this.vigor;
     this.nectar = 0; this.pollen = 0;
     this.sugar = sp.sugar; this.dilution = 0;
@@ -1353,6 +1448,14 @@
   }
   function stageAt(pos) {
     return pos < CYCLE_BLOOM ? BUD : pos < CYCLE_FADE ? BLOOM : pos < CYCLE_SEED ? FADE : pos < CYCLE_REGROW ? SEED : REGROW;
+  }
+  /** In-game hours until the plant's heads open into full bloom again (0 while flowering). */
+  function bloomsIn(p) {
+    const th = BH.Clock.totalHours();
+    if (p.growUntil > th) return p.growUntil - th;      // a planted cluster blooms as it finishes growing
+    if (isFlowering(p.stage)) return 0;
+    const pos = cyclePos(p, th);
+    return (pos < CYCLE_BLOOM ? CYCLE_BLOOM - pos : 1 - pos + CYCLE_BLOOM) * p.species.cycleDays * 24;
   }
   /** Set the phase so the plant is at cycle position `pos` at in-game hour `th`. */
   function setCyclePos(p, pos, th) {
@@ -1410,7 +1513,7 @@
       const lightF = NIGHT_SECRETION + (1 - NIGHT_SECRETION) * smooth(0.05, 0.6, sp.nocturnal ? 1 - e.light * 0.5 : e.light);
       const tempF = smooth(5, 15, e.temp) * (1 - 0.6 * smooth(29, 37, e.temp));
       const rainF = 1 - smooth(0.35, 0.8, e.rain);       // heavy rain: secretion pauses
-      const rate = sp.nectarRegen * p.vigor * tod * lightF * tempF * rainF * stageSecretion(stage, pos);
+      const rate = p.nectarRegen * tod * lightF * tempF * rainF * stageSecretion(stage, pos);
       p.nectar = Math.min(p.nectarMax, p.nectar + rate * dtH);
       // rain on open heads dilutes the nectar and washes a little out
       if (e.rain > 0.05) {
@@ -1421,7 +1524,7 @@
       }
       // pollen: anthers present it mostly in the morning while the head is open
       const morning = 1 + 0.6 * Math.exp(-((hour - 8) * (hour - 8)) / 6);
-      const pr = sp.pollenMax * p.vigor * POLLEN_REGEN * (stage === BLOOM ? 1 : 0.4) * morning * (p.open > 0.2 ? 1 : 0.25) * (1 - e.rain);
+      const pr = p.pollenMax * POLLEN_REGEN * (stage === BLOOM ? 1 : 0.4) * morning * (p.open > 0.2 ? 1 : 0.25) * (1 - e.rain);
       p.pollen = Math.min(p.pollenMax, p.pollen + pr * dtH - p.pollen * e.rain * p.open * 0.2 * dtH);
     } else {
       // not flowering: what is left is reabsorbed
@@ -1501,7 +1604,7 @@
   // Patches & stats
   // ======================================================================
   function makePatch(id, name, x, y, r, bed) {
-    const p = { id, name, x, y, r, bed: bed || null, flowers: [], nectar: 0, capacity: 0, fraction: 0, open: 0, blooming: 0, speciesId: null, color: '#f4a72b', planted: !bed,
+    const p = { id, name, x, y, r, bed: bed || null, flowers: [], nectar: 0, capacity: 0, fraction: 0, open: 0, blooming: 0, speciesId: null, color: '#f4a72b', planted: !bed, nectarScale: 1, pollenScale: 1, hiveW: 0,
       minX: x, maxX: x, minY: y, maxY: y, maxZ: 0, strips: null, shadow: null, growing: false, growSpecies: null, inBloom: false, highToday: 0, depletedDay: 0, phase0: 0, labelPct: -1, pctText: '', nameW: 0, labelW: 0 };
     patches.push(p);
     return p;
@@ -1528,8 +1631,10 @@
   /** ~2 Hz: patch totals, the cached stats object, bloom-wave and depletion notices. */
   function refreshPatches() {
     let total = 0, open = 0, nectar = 0, cap = 0, blooming = 0, budding = 0, seeding = 0, regrowing = 0, pollen = 0;
+    let nearN = 0, nearC = 0;
     const counts = {};
     for (const sp of speciesList) counts[sp.id] = 0;
+    const H = BH.Hive && Number.isFinite(BH.Hive.x) ? BH.Hive : BH.layout && BH.layout.hive;
     for (const pt of patches) {
       let pn = 0, pc = 0, po = 0, pb = 0;
       const fl = pt.flowers;
@@ -1544,11 +1649,21 @@
       }
       pt.nectar = pn; pt.capacity = pc; pt.fraction = pc > 0 ? pn / pc : 0; pt.open = po; pt.blooming = pb;
       total += fl.length; open += po; nectar += pn; cap += pc; blooming += pb;
+      // the beds the bees actually work: weight by closeness to the hive (big beds count from nearer their edge)
+      pt.hiveW = H ? 1 - smooth(NEAR_HIVE[0], NEAR_HIVE[1], Math.hypot(pt.x - H.x, pt.y - H.y) - pt.r * 0.5) : 0;
+      nearN += pn * pt.hiveW; nearC += pc * pt.hiveW;
       patchNotices(pt);
     }
     statsCache = { total, open, nectar, capacity: cap, fraction: cap > 0 ? nectar / cap : 0, species: counts,
+      nearNectar: nearN, nearCapacity: nearC, nearFraction: nearC > 0 ? nearN / nearC : 0,
       blooming, budding, seeding, regrowing, pollen, patches: patches.length, planted: plantedCount, harvestedToday, pollenToday };
   }
+
+  /** A patch's name mid-sentence: "the lavender bed", "your tulip patch". */
+  const theName = (pt) => (pt.planted ? pt.name : 'the ' + pt.name.toLowerCase());
+  const capFirst = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+  /** "1 tulip", "8 tulips", "9 clover plants". */
+  function countText(sp, n) { n = Math.round(n); return n + ' ' + (n === 1 ? sp.singular : sp.plural); }
 
   const noticeAt = new Map();       // notice text → in-game hour it was last emitted
   function notice(kind, pt, text) {
@@ -1571,8 +1686,9 @@
         pt.growing = false;
         pt.inBloom = true;
         const sp = pt.growSpecies || pt.flowers[0].species;
-        const where = pt.planted ? '' : ' in the ' + pt.name.toLowerCase();
-        notice('planted-bloom', pt, 'The ' + sp.name.toLowerCase() + ' you planted' + where + ' is in bloom');
+        const where = pt.planted ? '' : ' in ' + theName(pt);
+        notice('planted-bloom', pt, sp.mass ? 'The ' + sp.name.toLowerCase() + ' you planted' + where + ' is in bloom'
+          : 'The ' + sp.plural + ' you planted' + where + ' are in bloom');
       }
       return;
     }
@@ -1580,15 +1696,15 @@
     const frac = pt.blooming / n;
     if (!pt.inBloom && frac > 0.62) {
       pt.inBloom = true;
-      if (big && !pt.planted) notice('bloom', pt, pt.name + ' is in full bloom');
+      if (big && !pt.planted) notice('bloom', pt, capFirst(theName(pt)) + ' is in full bloom');
     } else if (pt.inBloom && frac < 0.3) {
       pt.inBloom = false;
-      if (big && !pt.planted) notice('seed', pt, pt.name + ' is going to seed');
+      if (big && !pt.planted) notice('seed', pt, capFirst(theName(pt)) + ' is going to seed');
     }
     // drained during the foraging day (not merely closed for the night, nor freshly planted)
     if (big && pt.capacity > 0 && pt.fraction < DRAINED && pt.highToday > 0.5 && env.light > 0.4 && pt.depletedDay !== sim.day) {
       pt.depletedDay = sim.day;
-      notice('depleted', pt, 'The bees have drained the ' + pt.name.toLowerCase() + ' — foragers range further');
+      notice('depleted', pt, 'The bees have drained ' + theName(pt) + ' — foragers range further');
     }
   }
 
@@ -1611,8 +1727,39 @@
     }
     return true;
   }
-  function addPlant(x, y, sp, patch, rng, th) {
-    const f = new Plant(x, y, sp, patch, rng, th);
+  /** How roomy (x, y) is for a companion of `sp`: nearest neighbour distance over the
+   *  allowed spacing (≥ 1 fits; bigger is roomier). Same-species neighbours may crowd closer.
+   *  `reuse`: scratch already holds the neighbours (neighbourSpecies just queried a wider radius). */
+  function roomScore(x, y, sp, reuse) {
+    if (!reuse) { scratch.length = 0; hash.query(x, y, 24, scratch); }
+    let best = Infinity;
+    for (let i = 0; i < scratch.length; i++) {
+      const o = scratch[i];
+      const d = (o.species.footprint + sp.footprint) * 0.5 * SPACING_K * (o.species === sp ? COMPANION_K_SAME : COMPANION_K_OTHER);
+      const s = Math.sqrt(M.dist2(x, y, o.x, o.y)) / d;
+      if (s < best) best = s;
+    }
+    scratch.length = 0;
+    return best;
+  }
+  /** Species of the plant nearest to (x, y) in this patch, so fill-ins extend the drifts.
+   *  Leaves the neighbours in scratch for roomScore(…, true). */
+  function neighbourSpecies(x, y, patch) {
+    scratch.length = 0;
+    hash.query(x, y, 40, scratch);
+    let best = null, bd = Infinity;
+    for (let i = 0; i < scratch.length; i++) {
+      const o = scratch[i];
+      if (o.patch !== patch) continue;
+      const d = M.dist2(x, y, o.x, o.y);
+      if (d < bd) { bd = d; best = o.species; }
+    }
+    return best;
+  }
+  /** Rows grow hedges, cultivated (soil) beds grow full garden clumps, the wild stay airy. */
+  const bedForm = (bed) => (bed.style === 'rows' ? FORM_HEDGE : bed.soil ? FORM_GARDEN : FORM_WILD);
+  function addPlant(x, y, sp, patch, rng, th, form) {
+    const f = new Plant(x, y, sp, patch, rng, th, form);
     list.push(f); hash.insert(f); addToPatch(patch, f);
     return f;
   }
@@ -1664,7 +1811,7 @@
           if (!G.shapeContains(bed.shape, x, y) || !canPlantHere(x, y)) continue;
           const sp = pick();
           if (!roomFor(x, y, sp, 0.7)) continue;
-          addPlant(x, y, sp, patch, rng, th);
+          addPlant(x, y, sp, patch, rng, th, bedForm(bed));
         }
       }
       return;
@@ -1682,19 +1829,92 @@
       }
       const sp = bed.style === 'scatter' ? pick() : driftSpecies(seeds, p.x, p.y, bed, rng);
       if (!canPlantHere(p.x, p.y) || !roomFor(p.x, p.y, sp, bed.style === 'scatter' ? 1.1 : 1)) continue;
-      addPlant(p.x, p.y, sp, patch, rng, th);
+      addPlant(p.x, p.y, sp, patch, rng, th, bedForm(bed));
       placed++;
     }
   }
 
+  /** Fill a bed in with companions (after every bed has its anchors, so the anchors
+   *  never see another bed's companions). Cultivated beds and borders are filled
+   *  evenly (best of several candidates: the roomiest spot wins), meadows grow
+   *  little drifts round some of their plants, leaving grassy gaps elsewhere. */
+  function densify(bed, patch, rng, th) {
+    const anchors = patch.flowers.length;
+    const want = Math.round(anchors * ((LUSH[bed.style] || 1) - 1));
+    if (!anchors || want <= 0) return;
+    let added = 0;
+    if (bed.style === 'drift' || bed.style === 'scatter') {
+      const hearts = rng.shuffle(patch.flowers.slice());
+      for (let h = 0; h < hearts.length && added < want; h++) {
+        const a = hearts[h], sp = a.species;
+        const n = rng.int(CLUMP[0], CLUMP[1]);
+        for (let j = 0, got = 0; got < n && added < want && j < n * 5; j++) {
+          const ang = rng.angle(), d = sp.footprint * (0.5 + 0.55 * Math.sqrt(rng()));
+          const x = a.x + Math.cos(ang) * d, y = a.y + Math.sin(ang) * d * 0.75;
+          if (!G.shapeContains(bed.shape, x, y) || roomScore(x, y, sp) < 1 || !canPlantHere(x, y)) continue;
+          addPlant(x, y, sp, patch, rng, th, bedForm(bed)).companion = true;
+          got++; added++;
+        }
+      }
+      return;
+    }
+    // plants stand up from their base, so the front rim would show bare soil: let the
+    // fill-ins spill a little over the front edging (overflowing, cottage-garden style)
+    const sh = bed.shape, area = sh.type === 'ellipse' ? { type: 'ellipse', x: sh.x, y: sh.y + sh.ry * 0.05, rx: sh.rx * 1.02, ry: sh.ry * 1.08 }
+      : sh.type === 'rect' ? { type: 'rect', x: sh.x, y: sh.y, w: sh.w, h: sh.h + FRONT_SPILL } : sh;
+    for (let misses = 0; added < want && misses < 12;) {
+      // score every candidate (cheap hash look-ups), then ask the world, roomiest first
+      let nc = 0;
+      for (let j = 0; j < BEST_OF; j++) {
+        const p = G.randomPointInShape(area, rng);
+        const near = neighbourSpecies(p.x, p.y, patch);
+        const sp = (rng() < 0.08 ? species[rng.weighted(bed.species)] : null) || near || species.daisy;
+        const s = roomScore(p.x, p.y, sp, true);
+        if (s < 1) continue;
+        const c = cand[nc++]; c.x = p.x; c.y = p.y; c.sp = sp; c.s = s;
+      }
+      let pick = null;
+      while (!pick) {
+        let bi = -1;
+        for (let j = 0; j < nc; j++) if (cand[j].s > 0 && (bi < 0 || cand[j].s > cand[bi].s)) bi = j;
+        if (bi < 0) break;
+        if (canPlantHere(cand[bi].x, cand[bi].y)) pick = cand[bi]; else cand[bi].s = 0;
+      }
+      if (!pick) { misses++; continue; }
+      addPlant(pick.x, pick.y, pick.sp, patch, rng, th, bedForm(bed)).companion = true;
+      added++;
+    }
+  }
+  const cand = [];
+  for (let i = 0; i < BEST_OF; i++) cand.push({ x: 0, y: 0, sp: null, s: 0 });
+
+  /** Share the bed's original nectar and pollen budget (what its anchors carried)
+   *  equally among all its plants, so a fuller bed doesn't feed the colony more. */
+  function shareBudget(patch) {
+    let nA = 0, nAll = 0, pA = 0, pAll = 0;
+    for (const f of patch.flowers) {
+      nAll += f.nectarMax; pAll += f.pollenMax;
+      if (!f.companion) { nA += f.nectarMax; pA += f.pollenMax; }
+    }
+    const kn = nAll > 0 ? nA / nAll : 1, kp = pAll > 0 ? pA / pAll : 1;
+    patch.nectarScale = kn; patch.pollenScale = kp;
+    if (kn === 1 && kp === 1) return;
+    for (const f of patch.flowers) scaleBudget(f, kn, kp);
+  }
+  function scaleBudget(f, kn, kp) {
+    f.nectarScale = kn;
+    f.nectarMax *= kn; f.nectarRegen *= kn; f.pollenMax *= kp;
+  }
+
   /** Initial bloom phases: the cultivated beds open the story in prime bloom; the wild
-   *  patches mostly too, but a few are still budding or already past their best. */
-  function seedPhases(rng, th) {
+   *  patches mostly too, but a few are still budding or already past their best.
+   *  Companions draw their jitter from their own stream (rngC). */
+  function seedPhases(rng, rngC, th) {
     for (const pt of patches) {
       const u = rng();
       pt.phase0 = pt.bed && pt.bed.soil ? rng.range(0.15, 0.4)
         : u < 0.7 ? rng.range(0.14, 0.55) : u < 0.85 ? rng.range(0.0, 0.07) : rng.range(0.6, 0.7);
-      for (const f of pt.flowers) setCyclePos(f, pt.phase0 + rng.range(-PHASE_JITTER, PHASE_JITTER), th);
+      for (const f of pt.flowers) setCyclePos(f, pt.phase0 + (f.companion ? rngC : rng).range(-PHASE_JITTER, PHASE_JITTER), th);
     }
   }
 
@@ -1935,58 +2155,136 @@
 
   /* Honey glows sized and brightened by how full each plant (or grid cell) is,
    * dimmer while the heads are closed; drained plants get small violet rings.
-   * Glows are a static sprite blitted with 'screen' straight onto the frame:
-   * they light the garden up (and glow at night) while the plants underneath
-   * stay visible, and dense beds saturate to warm gold rather than white. */
-  function drawNectarOverlay(ctx, view) {
-    const glow = getGlow();
-    const z = view.zoom;
-    const pooled = z < HALO_PLANT_ZOOM;
-    let nCells = 0;
+   * Glows light the garden up (and glow at night) while the plants underneath
+   * stay visible, and dense beds saturate to warm gold rather than white.
+   * Nectar levels change over minutes, so the glows are cached: they are drawn
+   * into a half-resolution layer covering the view plus a margin, refreshed a few
+   * times a second while time runs (or when the view leaves the layer or the zoom
+   * drifts), and the frame gets ONE 'screen' blit of it. The drained rings stay
+   * crisp: their positions are cached and stroked per frame. */
+  const ov = { canvas: null, ctx: null, x0: 0, y0: 0, x1: 0, y1: 0, cw: 0, ch: 0, zoom: 0, dpr: 0, pooled: false, at: -1e9, simT: -1,
+    bx0: 0, by0: 0, bx1: 0, by1: 0,           // world bounds of what the layer holds
+    used: 0,                                  // real time the overlay was last drawn
+    rings: new Float32Array(3 * 256), nRings: 0 };
+
+  function drawNectarOverlay(ctx, view, opts) {
+    const z = view.zoom, pooled = z < HALO_PLANT_ZOOM;
+    ov.used = view.realTime;
+    const due = view.realTime - ov.at >= OVERLAY_REFRESH_S;
+    const stale = !ov.canvas || pooled !== ov.pooled || view.dpr !== ov.dpr || z > ov.zoom * OVERLAY_REZOOM || z < ov.zoom / OVERLAY_REZOOM ||
+      view.left < ov.x0 || view.right > ov.x1 || view.top < ov.y0 || view.bottom > ov.y1 ||
+      (due && (sim.time !== ov.simT || z !== ov.zoom));      // nectar moved on, or the zoom settled elsewhere
+    if (stale) renderOverlay(view, pooled);
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    ctx.beginPath();                      // drained rings collect into one path
+    // blit only where the layer has glows and the view can see them (the blend costs per pixel)
+    const bx0 = Math.max(ov.bx0, view.left), by0 = Math.max(ov.by0, view.top), bx1 = Math.min(ov.bx1, view.right), by1 = Math.min(ov.by1, view.bottom);
+    if (bx1 > bx0 && by1 > by0) {
+      const res = ov.cw / (ov.x1 - ov.x0);              // layer px per world unit
+      const sx = Math.max(0, Math.floor((bx0 - ov.x0) * res)), sy = Math.max(0, Math.floor((by0 - ov.y0) * res));
+      const sw = Math.min(ov.cw, Math.ceil((bx1 - ov.x0) * res)) - sx, sh = Math.min(ov.ch, Math.ceil((by1 - ov.y0) * res)) - sy;
+      ctx.globalCompositeOperation = 'screen';
+      if (sw > 0 && sh > 0) {
+        if (z === ov.zoom) {
+          // same zoom: a whole-pixel blit in device space, no filtering (the soft glows may sit
+          // up to half a pixel off while the camera pans, and 2×2 blocks of a glow at least
+          // 20 px wide are invisible, so nobody can tell; resampling would cost ~4× more)
+          const k = Math.round(view.scale / res);
+          ctx.imageSmoothingEnabled = false;
+          const ex = view.dpr * (view.w / 2 - view.cx * z), ey = view.dpr * (view.h / 2 - view.cy * z);   // the world transform's offsets
+          const dx = Math.round(view.scale * ov.x0 + ex), dy = Math.round(view.scale * ov.y0 + ey);
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(ov.canvas, sx, sy, sw, sh, dx + sx * k, dy + sy * k, sw * k, sh * k);
+          ctx.setTransform(view.scale, 0, 0, view.scale, ex, ey);
+        } else ctx.drawImage(ov.canvas, sx, sy, sw, sh, ov.x0 + sx / res, ov.y0 + sy / res, sw / res, sh / res);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (ov.nRings) {
+      const R = ov.rings;
+      ctx.beginPath();
+      for (let i = 0, n = ov.nRings * 3; i < n; i += 3) { ctx.moveTo(R[i] + R[i + 2], R[i + 1]); ctx.arc(R[i], R[i + 1], R[i + 2], 0, TAU); }
+      ctx.strokeStyle = 'rgba(62,52,86,0.6)'; ctx.lineWidth = 1.2 / z;
+      ctx.stroke();
+    }
+    ctx.restore();
+    // patch labels (screen space); the UI passes {labels: false} when it draws its own
+    if (!opts || opts.labels !== false) drawPatchLabels(ctx, view);
+  }
+
+  function addRing(x, y, r) {
+    if ((ov.nRings + 1) * 3 > ov.rings.length) { const a = new Float32Array(ov.rings.length * 2); a.set(ov.rings); ov.rings = a; }
+    const i = ov.nRings++ * 3;
+    ov.rings[i] = x; ov.rings[i + 1] = y; ov.rings[i + 2] = r;
+  }
+
+  function grow(x, y, r) {
+    if (x - r < ov.bx0) ov.bx0 = x - r;
+    if (x + r > ov.bx1) ov.bx1 = x + r;
+    if (y - r < ov.by0) ov.by0 = y - r;
+    if (y + r > ov.by1) ov.by1 = y + r;
+  }
+  function renderOverlay(view, pooled) {
+    const glow = getGlow();
+    const mx = (view.right - view.left) * OVERLAY_MARGIN, my = (view.bottom - view.top) * OVERLAY_MARGIN;
+    const x0 = view.left - mx, y0 = view.top - my, x1 = view.right + mx, y1 = view.bottom + my;
+    // device resolution, so the blit is 1:1; half of it when zoomed in (the plant glows are
+    // big and soft there, and filling them is the expensive part) or on high-DPR screens
+    const res = view.scale / (view.dpr > 1.25 || !pooled ? 2 : 1);   // layer px per world unit
+    const cw = Math.ceil((x1 - x0) * res), ch = Math.ceil((y1 - y0) * res);
+    if (!ov.canvas || ov.canvas.width < cw || ov.canvas.height < ch) {
+      ov.canvas = BH.makeCanvas(Math.max(cw, ov.canvas ? ov.canvas.width : 0), Math.max(ch, ov.canvas ? ov.canvas.height : 0));
+      ov.ctx = ov.canvas.getContext('2d');
+    }
+    const c = ov.ctx;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, Math.max(cw, ov.cw), Math.max(ch, ov.ch));
+    c.setTransform(res, 0, 0, res, -x0 * res, -y0 * res);
+    c.globalCompositeOperation = 'screen';
+    ov.nRings = 0;
+    ov.bx0 = ov.by0 = Infinity; ov.bx1 = ov.by1 = -Infinity;
+    let nCells = 0;
     for (let pi = 0; pi < patches.length; pi++) {
       const pt = patches[pi];
-      if (!patchInView(pt, view)) continue;
+      if (pt.maxX < x0 - 20 || pt.minX > x1 + 20 || pt.maxY < y0 - 20 || pt.minY - pt.maxZ > y1 + 20) continue;
       const fl = pt.flowers;
       for (let i = 0; i < fl.length; i++) {
         const f = fl[i];
         if (!isFlowering(f.stage)) continue;
-        if (!view.inView(f.x, f.y, 30)) continue;
+        if (f.x < x0 - 30 || f.x > x1 + 30 || f.y < y0 - 30 || f.y > y1 + 30) continue;
         const cy = f.y - f.z * 0.45;
         if (pooled) {
-          const c = ((cy / HALO_CELL) | 0) * GRID_W + ((f.x / HALO_CELL) | 0);
-          if (c < 0 || c >= cellCap.length) continue;
-          if (cellCap[c] === 0) cellList[nCells++] = c;
-          cellCap[c] += f.nectarMax; cellNectar[c] += f.nectar; cellOpen[c] += f.open * f.nectarMax;
-          cellX[c] += f.x * f.nectarMax; cellY[c] += cy * f.nectarMax;
+          const k = ((cy / HALO_CELL) | 0) * GRID_W + ((f.x / HALO_CELL) | 0);
+          if (k < 0 || k >= cellCap.length) continue;
+          if (cellCap[k] === 0) cellList[nCells++] = k;
+          cellCap[k] += f.nectarMax; cellNectar[k] += f.nectar; cellOpen[k] += f.open * f.nectarMax;
+          cellX[k] += f.x * f.nectarMax; cellY[k] += cy * f.nectarMax;
           continue;
         }
         const fr = f.nectar / f.nectarMax;
-        if (fr < DRAINED) { const rr = Math.min(3.2, f.w * 0.18); ctx.moveTo(f.x + rr, cy); ctx.arc(f.x, cy, rr, 0, TAU); continue; }
+        if (fr < DRAINED) { addRing(f.x, cy, Math.min(3.2, f.w * 0.18)); continue; }
         const r = f.w * (0.3 + 0.45 * fr) + 3;
-        ctx.globalAlpha = (0.16 + 0.42 * fr) * (0.5 + 0.5 * f.open);
-        ctx.drawImage(glow, f.x - r, cy - r, r * 2, r * 2);
+        // filled-in beds have more, smaller plants: keep their glow as bright as before, not brighter
+        c.globalAlpha = (0.16 + 0.42 * fr) * (0.5 + 0.5 * f.open) * (0.55 + 0.45 * f.nectarScale);
+        c.drawImage(glow, f.x - r, cy - r, r * 2, r * 2);
+        grow(f.x, cy, r);
       }
     }
     for (let i = 0; i < nCells; i++) {
-      const c = cellList[i], cap = cellCap[c];
-      const fr = cellNectar[c] / cap, x = cellX[c] / cap, y = cellY[c] / cap;
-      if (fr < DRAINED) { const rr = 4; ctx.moveTo(x + rr, y); ctx.arc(x, y, rr, 0, TAU); }
+      const k = cellList[i], cap = cellCap[k];
+      const fr = cellNectar[k] / cap, x = cellX[k] / cap, y = cellY[k] / cap;
+      if (fr < DRAINED) addRing(x, y, 4);
       else {
         const r = HALO_CELL * (0.6 + 0.55 * fr);
-        ctx.globalAlpha = (0.2 + 0.5 * fr) * (0.5 + 0.5 * cellOpen[c] / cap);
-        ctx.drawImage(glow, x - r, y - r, r * 2, r * 2);
+        c.globalAlpha = (0.2 + 0.5 * fr) * (0.5 + 0.5 * cellOpen[k] / cap);
+        c.drawImage(glow, x - r, y - r, r * 2, r * 2);
+        grow(x, y, r);
       }
-      cellCap[c] = 0; cellNectar[c] = 0; cellOpen[c] = 0; cellX[c] = 0; cellY[c] = 0;
+      cellCap[k] = 0; cellNectar[k] = 0; cellOpen[k] = 0; cellX[k] = 0; cellY[k] = 0;
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.strokeStyle = 'rgba(62,52,86,0.6)'; ctx.lineWidth = 1.2 / z;
-    ctx.stroke();
-    ctx.restore();
-    drawPatchLabels(ctx, view);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+    ov.x0 = x0; ov.y0 = y0; ov.x1 = x0 + cw / res; ov.y1 = y0 + ch / res; ov.cw = cw; ov.ch = ch;
+    ov.zoom = view.zoom; ov.dpr = view.dpr; ov.pooled = pooled; ov.at = view.realTime; ov.simT = sim.time;
   }
 
   function patchInView(pt, view) {
@@ -2009,7 +2307,7 @@
     let nRects = 0;
     for (const pt of labelOrder) {
       const pct = Math.round(pt.fraction * 100);
-      if (!pt.nameW) { ctx.font = LABEL_FONT; pt.nameW = ctx.measureText(pt.name).width; }
+      if (!pt.nameW) { ctx.font = LABEL_FONT; pt.title = capFirst(pt.name); pt.nameW = ctx.measureText(pt.title).width; }
       if (pct !== pt.labelPct) { pt.labelPct = pct; pt.pctText = pct + '%'; ctx.font = LABEL_SMALL; pt.labelW = pt.nameW + ctx.measureText(pt.pctText).width + 34; }
       const sx = ((pt.minX + pt.maxX) / 2 - view.cx) * z + view.w / 2;
       const sy = (pt.minY - pt.maxZ * 0.6 - view.cy) * z + view.h / 2 - 12;
@@ -2026,7 +2324,7 @@
       ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(x0 + 11, sy, 4, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(60,40,20,0.25)'; ctx.stroke();
       ctx.fillStyle = '#3b2f22'; ctx.font = LABEL_FONT;
-      ctx.fillText(pt.name, x0 + 20, sy - 1.5);
+      ctx.fillText(pt.title, x0 + 20, sy - 1.5);
       // nectar bar under the text + percentage
       const bx = x0 + 20, bw = pt.nameW, by = sy + 6;
       ctx.fillStyle = 'rgba(120,90,40,0.16)'; ctx.fillRect(bx, by, bw, 2.5);
@@ -2051,6 +2349,7 @@
   const SLICES = 6;                 // plants are integrated in 6 interleaved slices (dynamics are slow)
   const visible = [];               // shedding plants in view this frame (petal sources)
   let stripMode = false;            // drawing from far-view strips (no sway)
+  let quality = 0;                  // BH.quality level: 0 full, 1 (no change here), 2 minimal (strips to mid zoom, no petals)
 
   const Flowers = (BH.Flowers = {
     species, speciesList, list, patches,
@@ -2066,23 +2365,27 @@
       const th = BH.Clock.totalHours();
       lastTh = th;
       readEnv();
+      // companions use a stream of their own (not a fork: that would shift BH.rng for
+      // every later module), so the anchor planting is exactly the original garden
+      const rngC = BH.makeRng((BH.seed ^ COMPANION_SALT) >>> 0);
       const beds = (BH.layout && BH.layout.beds) || [];
       for (const bed of beds) {
         const c = G.shapeCenter(bed.shape);
         const patch = makePatch(bed.id, bed.name || 'Flower bed', c.x, c.y, Math.sqrt(G.shapeArea(bed.shape) / Math.PI), bed);
         populateBed(bed, patch, rng, th);
-        patchSpecies(patch);
       }
+      for (const pt of patches) { densify(pt.bed, pt, rngC, th); shareBudget(pt); patchSpecies(pt); }
       for (let i = patches.length - 1; i >= 0; i--) if (!patches[i].flowers.length) patches.splice(i, 1);
-      seedPhases(rng, th);
+      seedPhases(rng, rngC, th);
       // start the story with the garden as the night left it: settled stage, full of nectar
       for (const f of list) {
+        const r = f.companion ? rngC : rng;
         f.lastH = th - 0.01;
         advance(f, th);
         f.open = openTarget(f, sim.hour, env);
         if (isFlowering(f.stage)) {
-          f.nectar = f.nectarMax * rng.range(0.82, 1);
-          f.pollen = f.pollenMax * rng.range(0.7, 1);
+          f.nectar = f.nectarMax * r.range(0.82, 1);
+          f.pollen = f.pollenMax * r.range(0.7, 1);
         }
         updateLook(f);
       }
@@ -2114,13 +2417,14 @@
       frameBucket = BH.sprites.bucket(frameScale);
       frameBucketBits = Math.round(frameBucket * 4) << 8;
       spritePaints = 0;
+      if (ov.canvas && view.realTime - ov.used > OVERLAY_DROP_S) { ov.canvas = null; ov.ctx = null; ov.cw = ov.ch = 0; }   // nectar map switched off
       prepareSway();
       const t = view.time;
-      const strips = view.zoom < STRIP_ZOOM;
+      const strips = view.zoom < STRIP_ZOOM[quality];
       if (strips && !stripMode) for (let i = 0; i < list.length; i++) { list[i].sway = 0; list[i].swayX = 0; list[i].dip = 0; }
       stripMode = strips;
       const droopQ = Math.round(droopNow * 100) / 100;
-      const petalsOn = view.zoom >= PETAL_MIN_ZOOM && view.dtAnim > 0;
+      const petalsOn = view.zoom >= PETAL_MIN_ZOOM && view.dtAnim > 0 && quality < 2;
       let budget = STRIP_PLANTS_PER_FRAME;
       // pale evening primroses catch the moonlight: register a few soft lights
       const E = BH.Env;
@@ -2136,13 +2440,16 @@
           for (let i = 0; i < pt.strips.length; i++) {
             const s = pt.strips[i];
             if (s.x1 < view.left || s.x0 > view.right || s.bottom < view.top || s.top > view.bottom) continue;
-            // a new zoom bucket re-renders at once; look changes are coalesced (STRIP_MIN_INTERVAL)
+            // a new zoom bucket re-renders first; look changes are coalesced (STRIP_MIN_INTERVAL).
+            // All within the per-frame budget: on the very first frames the beds fill in over a
+            // few frames (behind the fading loader) instead of stalling one long frame
             const due = !s.canvas || s.bucket !== frameBucket || ((s.dirty || s.droop !== droopQ) && view.realTime - s.renderedAt >= STRIP_MIN_INTERVAL);
-            if (due && (budget > 0 || !s.canvas)) {
+            if (due && budget > 0 && spritePaints < STRIP_SPRITE_CAP) {
               renderStrip(s, droopQ);
               s.renderedAt = view.realTime;
               budget -= s.plants.length;
             }
+            if (!s.canvas) continue;
             out.push(s);
             if (petalsOn) for (let j = 0; j < s.plants.length; j++) { const f = s.plants[j]; if (f.species.sheds && f.open > 0.4) visible.push(f); }
           }
@@ -2187,12 +2494,13 @@
         const moved = sh && t - sh.renderedAt >= SHADOW_MIN_INTERVAL &&
           (Math.abs(sh.sx - sun.shadowX) + Math.abs(sh.sy - sun.shadowY) > quant * (1 + Math.hypot(sun.shadowX, sun.shadowY)) || sim.time > sh.until);
         const stale = !sh || sh.res !== res || sh.n !== pt.flowers.length || moved;
-        if (stale && (budget > 0 || !sh)) {
+        if (stale && budget > 0) {
           renderPatchShadow(pt, sun.shadowX, sun.shadowY, res);
           pt.shadow.renderedAt = t;
           budget -= pt.flowers.length;
         }
         const s = pt.shadow;
+        if (!s) continue;                 // not rendered yet (first frames): next frame
         ctx.drawImage(s.canvas, 0, 0, s.cw, s.ch, s.x0, s.y0, s.w, s.h);
       }
       ctx.globalAlpha = 1;
@@ -2281,10 +2589,12 @@
       if (!patch) for (const pt of patches) if (pt.planted && pt.speciesId === sp.id && Math.hypot(pt.x - x, pt.y - y) < PLANT_MERGE_R) { patch = pt; break; }
       if (!patch) {
         plantedCount++;
-        patch = makePatch('planted-' + plantedCount, 'Your ' + sp.name.toLowerCase(), x, y, 20, null);
+        patch = makePatch('planted-' + plantedCount, 'your ' + sp.name.toLowerCase() + ' patch', x, y, 20, null);
       }
       for (const q of placedPts) {
-        const f = addPlant(q[0], q[1], sp, patch, rng, th);
+        const f = addPlant(q[0], q[1], sp, patch, rng, th, patch.bed ? bedForm(patch.bed) : FORM_GARDEN);
+        // planted into a filled-in bed: the same share of nectar per plant as its neighbours
+        if (patch.nectarScale !== 1 || patch.pollenScale !== 1) scaleBudget(f, patch.nectarScale, patch.pollenScale);
         f.growUntil = th + PLANT_GROW_HOURS * rng.range(0.85, 1.15);
         setCyclePos(f, CYCLE_BLOOM + 0.002, f.growUntil);
         f.lastH = th - 0.001;
@@ -2315,6 +2625,10 @@
 
     drawNectarOverlay,
 
+    /** Quality governor hook (main): 2 = minimal — plants come from the cached strips up to
+     *  mid zoom (no sway there) and no falling petals; 0/1 = full. */
+    setQuality(level) { quality = level >= 2 ? 2 : level >= 1 ? 1 : 0; },
+
     // ---- additive helpers -------------------------------------------------
     /** Forage value 0..1 of a plant right now (nectar on offer × sugar × bee preference). */
     quality(f) {
@@ -2331,18 +2645,22 @@
       }
       return best;
     },
-    /** Inspector-friendly description of a plant. */
+    /** Inspector-friendly description of a plant. Plants that are not flowering (in bud,
+     *  gone to seed, regrowing) have bloomsInHours (> 0) and refillHours null; flowering
+     *  ones have bloomsInHours 0. `place` is the patch name mid-sentence ("the lavender bed"). */
     info(f) {
       if (!f) return null;
-      const sp = f.species;
+      const sp = f.species, flowering = isFlowering(f.stage);
       return {
         name: sp.name, description: sp.description, color: sp.color, stage: STAGE_NAMES[f.stage],
-        open: f.open >= OPEN_THRESHOLD, openness: f.open, hours: sp.hours,
+        open: f.open >= OPEN_THRESHOLD, openness: f.open, hours: sp.hours, flowering,
         nectar: f.nectar, nectarMax: f.nectarMax, pollen: f.pollen, pollenMax: f.pollenMax, pollenColor: sp.pollenColor,
-        sugar: f.sugar, diluted: f.dilution > 0.25, visits: f.visits, patch: f.patch ? f.patch.name : '',
-        quality: Flowers.quality(f), refillHours: sp.refillHours,
+        sugar: f.sugar, diluted: f.dilution > 0.25, visits: f.visits, patch: f.patch ? f.patch.name : '', place: f.patch ? theName(f.patch) : '',
+        quality: Flowers.quality(f), refillHours: flowering ? sp.refillHours : null, bloomsInHours: bloomsIn(f),
       };
     },
+    /** "1 tulip", "8 tulips", "9 clover plants" (species object or id). */
+    countText(spOrId, n) { const sp = typeof spOrId === 'string' ? species[spOrId] : spOrId; return sp ? countText(sp, n) : String(n); },
     stageName(f) { return f ? STAGE_NAMES[f.stage] : ''; },
   });
 })();

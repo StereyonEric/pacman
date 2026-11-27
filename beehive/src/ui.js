@@ -3,21 +3,32 @@
  * BH.UI — everything the visitor touches and reads:
  *
  *   clock card     title, sun/moon arc dial, day · time · phase, weather and
- *                  forecast, speed controls, skip-to-dawn ("the night passes…")
- *   sidebar        hero stats, colony status, secondary tiles, garden nectar,
+ *                  forecast, speed controls (with a "running N×" chip when the
+ *                  device can't keep up), skip-to-morning ("the night passes…")
+ *   sidebar        hero stats, colony status, secondary tiles (comb per box,
+ *                  nectar gathered today and on the way), nectar near the hive,
  *                  live charts (history samples, day/night bands, hover
  *                  readout) and the live "Inside the hive" comb panel
  *   toolbar        weather, overlays (nectar map, trails, labels), plant mode
- *                  with a species tray and ghost preview, follow, sound, new
- *                  garden, help
- *   inspector      bee / flower / hive / creature cards for the selection,
- *                  with selection ring and target line drawn in the overlay
- *   journal        an event log fed by BH.events; chatty events (dances,
- *                  births, cappings…) are summed per in-game window
- *   toasts         short notices for the moments that matter
+ *                  with a species tray and ghost preview, follow, apiary /
+ *                  whole-garden view, sound, new garden, help
+ *   inspector      bee / flower / hive / creature / place cards for the
+ *                  selection, with selection ring and target line drawn in the
+ *                  overlay
+ *   journal        an event log fed by BH.events (collapsed to a one-line
+ *                  ticker by default); routine colony bookkeeping becomes one
+ *                  "colony" line per 3 in-game hours, day entries divide the
+ *                  days, and chips filter stories / colony / weather
+ *   toasts         at most two short notices, docked above the journal so they
+ *                  never sit on the scene; same-kind notices merge
  *   modals         help, and the large comb view (frame tabs, legend filters,
  *                  cell tooltips via Hive.combHit)
  *   keyboard       every shortcut except camera keys (main owns those)
+ *
+ * For main: UI.safeRect() is the canvas area the docked cards leave free (the
+ * camera frames the apiary inside it; 'safeRect' is emitted when it changes),
+ * UI.covering is true while a modal or the skip veil hides the world, and
+ * BH.requestRender() is asked for whenever an overlay changes while paused.
  *
  * Rendering rules: DOM text/bars are refreshed at most 5 Hz through change-
  * checking setters (no layout thrash); charts redraw at most 2 Hz (or on
@@ -38,28 +49,37 @@
   const CHART_INTERVAL = 0.5;        // real s between chart redraws (≤ 2 Hz) unless hovered
   const HOVER_INTERVAL = 0.066;      // real s between hover picks (~15 Hz)
   const SPEEDS = [0.5, 1, 2, 4, 8, 16];
-  const DAWN_HOUR = 5.5;             // skip-to-dawn lands at first light, just before the colony wakes
+  const MORNING_HOUR = 6 + 20 / 60;  // skip-to-morning lands at 06:20: sunrise glow, the first foragers lifting off
+  const DAWN_SUMMARY_HOUR = 5.5;     // yesterday's summary is posted once it is this light
   const NIGHTISH_FROM = 17;          // after this hour the skip is "the night passes", earlier "the hours pass"
   const SKIP_BUDGET_MS = 30;         // simulation work per animation frame while skipping
   const SKIP_SLICE_S = 0.5;          // sim seconds per fastForward call while skipping
   const SKIP_FADE_MS = 560;          // fade in/out of the night-pass veil
   const SKIP_MIN_MS = 1700;          // the night is spread over at least this long, so the moment reads
-  const TOAST_LIFE_MS = 5200, TOAST_MAX = 3, TOAST_GAP_MS = 650, TOAST_QUEUE = 6;
+  const TOAST_LIFE_MS = 5200, TOAST_MAX = 2, TOAST_GAP_MS = 650, TOAST_QUEUE = 6;
   const TOAST_STALE_S = 30;          // sim s (3 in-game h): a queued notice older than this is dropped (it is in the journal)
-  const JOURNAL_MAX = 40;
-  const AGG_WINDOW_S = 15;           // sim s (1.5 in-game h) over which chatty events become one journal line
+  const JOURNAL_MAX = 120;
+  const AGG_WINDOW_S = 30;           // sim s (3 in-game h) over which routine colony events become one journal line
   const DISCOVERY_REPEAT_H = 3;      // a place's discovery is logged again only after this many in-game hours
   const PICK_BEE_PX = 16, PICK_FLOWER_PX = 12, PICK_LIFE_PX = 14; // screen-px pick radii
+  const PICK_OVER_HIVE_PX = 6;       // over the hive body a bee wins only this close (and not at the entrance)
+  const PICK_FLOWER_BIAS_PX = 4;     // a flower beats a passing bee unless the bee is clearly nearer…
+  const PICK_ON_BEE_PX = 5;          // …or right under the pointer
   const FOLLOW_ZOOM = 2.6;           // zoom used when starting to follow from far out
   const INTRO_MS = 10000;
   const CHART_MIN_SPAN_S = 120;      // 12 in-game hours: a young history still reads as a timeline
+  const RENDER_ASK_S = 0.066;        // while something animates in the overlay, ask main for a frame at ~15 Hz
+  const SLOW_SHOW = 0.8, SLOW_HIDE = 0.9; // "running N×" shows below 80 % of the chosen speed, hides above 90 %
   const LAYOUT_NARROW = '(max-width: 860px)';
   const LAYOUT_MEDIUM = '(max-width: 1279px)';
-  const PREFS_KEY = 'bloomhollow.ui.v1';
+  const PREFS_KEY = 'bloomhollow.ui.v2';
   const DEFAULT_SUNRISE = 5.75, DEFAULT_SUNSET = 20.25;
+  const HAS = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   /** Milestone kinds that deserve a toast (the rest only go to the journal). */
-  const TOAST_MILESTONES = { super: 1, honey: 1, population: 1, firstCapped: 1, firstBorn: 1, harvest: 1, starving: 1, comb: 1, trips: 1, firstFlight: 1, 'planted-bloom': 1 };
+  const TOAST_MILESTONES = { super: 1, honey: 1, population: 1, firstCapped: 1, firstBorn: 1, harvest: 1, starving: 1, comb: 1, trips: 1, firstFlight: 1, 'planted-bloom': 1, full: 1 };
+  /** Milestone kinds whose toast only makes sense during the phase of day it was raised in. */
+  const PHASE_MILESTONES = { firstFlight: 1 };
   /** Weather types whose arrival is announced with a toast. */
   const TOAST_WEATHER = { rain: 1, storm: 1, fog: 1 };
   const WEATHER_OPTIONS = [
@@ -172,6 +192,9 @@
     skull: '<path d="M12 4.5c-3.9 0-6.6 2.6-6.6 6.2 0 2.1 1 3.6 2.4 4.5v2.6h8.4v-2.6c1.4-.9 2.4-2.4 2.4-4.5 0-3.6-2.7-6.2-6.6-6.2z"/><circle cx="9.4" cy="11" r="1.3"/><circle cx="14.6" cy="11" r="1.3"/>',
     clock: '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.2V12l3.2 2"/>',
     sheet: '<path d="M6 15l6-6 6 6"/>',
+    map: '<path d="M3.6 6.5l5.4-2.2 6 2.2 5.4-2.2v13.3l-5.4 2.2-6-2.2-5.4 2.2z"/><path d="M9 4.3v13.3M15 6.5v13.3"/>',
+    house: '<path d="M3.8 11.4 12 4.6l8.2 6.8"/><path d="M6.2 9.6v9.8h11.6V9.6"/><path d="M10.2 19.4v-4.9h3.6v4.9"/>',
+    tree: '<path d="M12 20.6v-6.2"/><path d="M12 14.4c-4.3 0-7-2.3-7-5.5 0-3 2.7-5.3 7-5.3s7 2.3 7 5.3c0 3.2-2.7 5.5-7 5.5z"/><path d="M9.4 20.6h5.2"/><path d="M12 14.4l-2.4-2.4M12 12.6l2.2-2"/>',
   };
   const SVG_OPEN = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">';
   const icon = (name) => SVG_OPEN + (ICONS[name] || '') + '</svg>';
@@ -230,13 +253,32 @@
   const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const finePointer = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
 
-  function speciesOf(id) { const S = BH.Flowers && BH.Flowers.species; return (S && id && S[id]) || null; }
+  function speciesOf(id) { const S = BH.Flowers && BH.Flowers.species; return (S && id && HAS(S, id) && S[id]) || null; }
   function speciesName(id) { const s = speciesOf(id); return s ? s.name : id ? cap(id) : ''; }
-  function weatherWord(type) {
+  /** A species as a quantity in a sentence: "ox-eye daisies", "lavender" (mass nouns stay singular). */
+  function speciesMass(id) {
+    const s = speciesOf(id);
+    if (!s) return id ? String(id) : 'flowers';
+    return s.mass ? s.name.toLowerCase() : s.plural || s.name.toLowerCase() + 's';
+  }
+  /** "8 tulips", "9 clover plants", "1 rose" (Flowers.countText when present). */
+  function speciesCount(id, n) {
+    const F = BH.Flowers;
+    if (F && typeof F.countText === 'function') { const t = ask('Flowers', 'countText', id, n); if (t) return t; }
+    const s = speciesOf(id);
+    n = Math.round(n);
+    return n + ' ' + (n === 1 ? (s ? s.singular || s.name.toLowerCase() : 'plant') : speciesMass(id));
+  }
+  /** Weather word; "Clear" rather than "Sunny" at night (Env.weatherLabel takes {night}). */
+  function weatherWord(type, night) {
     const E = BH.Env;
-    if (E && typeof E.weatherLabel === 'function') { try { return E.weatherLabel(type); } catch (e) { /* fall through */ } }
+    if (night === undefined) night = !!(E && E.isNight);
+    if (E && typeof E.weatherLabel === 'function') { try { return E.weatherLabel(type, { night }); } catch (e) { /* fall through */ } }
+    if (night && type === 'clear') return 'Clear';
     return WEATHER_WORDS[type] || cap(type || '');
   }
+  /** Ask main for a fresh frame (it may skip rendering while paused or idle). */
+  function askRender() { const f = BH.requestRender; if (typeof f === 'function') { try { f(); } catch (e) { /* main mid-rewrite */ } } }
   function weatherIcon(type, night) {
     const E = BH.Env;
     if (E && E.rainbow > 0.35 && !night) return 'rainbow';
@@ -255,14 +297,25 @@
     const names = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
     return names[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
   }
-  /** A friendly name for a garden spot: its bed, else a compass bearing from the hive. */
+  /** A patch's name mid-sentence: "the marigold bed", "your tulip patch". */
+  function patchPhrase(pt) {
+    const n = String(pt.name || '');
+    if (pt.planted || /^(your|the) /i.test(n)) return n.charAt(0).toLowerCase() + n.slice(1);
+    return 'the ' + n.charAt(0).toLowerCase() + n.slice(1);
+  }
+  /** A friendly name for a garden spot, mid-sentence: its bed, else a bearing from the hive. */
   function placeName(x, y) {
     const pt = ask('Flowers', 'patchAt', x, y, 40);
-    if (pt && pt.name) return pt.name;
+    if (pt && pt.name) return patchPhrase(pt);
     const H = BH.Hive;
     if (!H || !Number.isFinite(H.x)) return 'the garden';
     const d = Math.hypot(x - H.x, y - H.y);
     return (d < 260 ? 'near the hive' : 'out to the ' + compass(x - H.x, y - H.y));
+  }
+  /** "in the marigold bed" / "near the hive" / "out to the north-east". */
+  function placePhrase(x, y) {
+    const p = placeName(x, y);
+    return p.indexOf('near ') === 0 || p.indexOf('out to') === 0 ? p : 'in ' + p;
   }
   const qualityWord = (q) => (q >= 0.7 ? 'rich' : q >= 0.4 ? 'good' : 'modest');
 
@@ -313,10 +366,21 @@
   }
   const viewDpr = () => (BH.view && BH.view.dpr) || Math.min(window.devicePixelRatio || 1, 2);
 
-  // ---- persistence (per-viewer conveniences only; everything works without it)
-  const PREF_DEFAULTS = { sidebar: false, journal: false, sheet: false, tab: 'honey', species: 'lavender' };
+  // ---- persistence (per-viewer conveniences only; everything works without it).
+  // journal: true = collapsed to its one-line ticker (the default, so the scene stays clear).
+  // Only own keys whose type matches the default are taken, so a tampered or stale value
+  // ('__proto__', a number for a flag…) can never break the HUD; enum-like keys are checked
+  // against their tables where they are used.
+  const PREF_DEFAULTS = { sidebar: false, journal: true, sheet: false, tab: 'honey', species: 'lavender', jfilter: 'all' };
   const prefs = (function () {
-    try { return Object.assign({}, PREF_DEFAULTS, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch (e) { return Object.assign({}, PREF_DEFAULTS); }
+    const p = Object.assign({}, PREF_DEFAULTS);
+    try {
+      const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        for (const k in PREF_DEFAULTS) if (HAS(raw, k) && typeof raw[k] === typeof PREF_DEFAULTS[k]) p[k] = raw[k];
+      }
+    } catch (e) { /* blocked or malformed storage: defaults */ }
+    return p;
   })();
   function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* private mode */ } }
 
@@ -325,16 +389,19 @@
   // ======================================================================
   let root = null, built = false;
   let FONT = 'system-ui, sans-serif';
-  let domAcc = 0, hoverAcc = 0;
+  let domAcc = 0, hoverAcc = 0, renderAcc = 0;
   const R = {};                                         // element references
-  const hover = { active: false, wx: 0, wy: 0, sx: 0, sy: 0, type: null, ref: null, plantOk: false };
+  // psx/psy: the screen point of the last hover pick, so a click there reuses its result
+  const hover = { active: false, wx: 0, wy: 0, sx: 0, sy: 0, psx: NaN, psy: NaN, type: null, ref: null, plantOk: false };
   const plant = { on: false, species: prefs.species, fx: [] };
   const layout = { narrow: false, medium: false };
-  let skip = null;                                     // active skip-to-dawn
+  let skip = null;                                     // active skip-to-morning
+  let veil = false;                                    // the night veil is up (skip or new garden)
   let pop = null;                                      // open popover {el, anchor}
   let modal = null;                                    // open modal
   let lastFocus = null;
-  const today = { nectar: 0, honey: 0, born: 0, trips: 0 };
+  // nectar: g sipped (gathered) today; stored: g deposited today
+  const today = { nectar: 0, stored: 0, honey: 0, born: 0, trips: 0 };
   let pendingDawn = null;
 
   // ======================================================================
@@ -377,8 +444,9 @@
         R.phase = h('span', { class: 'c-phase', text: 'Dawn' }),
       ]),
       h('div', { class: 'clock-time' }, [
-        R.time = h('span', { class: 'c-time', text: '05:36' }),
+        R.time = h('span', { class: 'c-time', text: '' }),
         R.pausedChip = h('span', { class: 'chip chip-paused', text: 'Paused', hidden: true }),
+        R.slowChip = h('span', { class: 'chip chip-slow', text: '', hidden: true }),
       ]),
       h('div', { class: 'wx-line' }, [R.wxIcon = h('span', { class: 'wx-icon', html: icon('sun') }), R.wxText = h('span', { class: 'wx-text', text: '' })]),
     ]);
@@ -398,7 +466,7 @@
       return b;
     });
     speedRow.appendChild(seg);
-    R.skip = iconBtn('dawn', 'Skip to dawn', 'Skip to dawn', () => skipToDawn(), 'skip-btn');
+    R.skip = iconBtn('dawn', 'Skip to morning', 'Skip to morning', () => skipToMorning(), 'skip-btn');
     speedRow.appendChild(R.skip);
     card.appendChild(speedRow);
     return card;
@@ -443,26 +511,29 @@
     setIcon(R.wxIcon, weatherIcon(wtype, !!E.isNight));
     let desc = typeof E.describe === 'function' ? (ask('Env', 'describe') || '') : '';
     if (desc && desc.indexOf('°') < 0 && Number.isFinite(E.temperature)) desc += ' · ' + fmt.temp(E.temperature);
-    setText(R.wxText, desc || weatherWord(wtype));
+    setText(R.wxText, desc || weatherWord(wtype, !!E.isNight));
     const fc = forecastText(E);
     setText(R.forecast, fc);
     setHidden(R.forecast.parentNode, !fc);
     // skip button wording follows the time of day
-    const label = hr >= NIGHTISH_FROM || hr < DAWN_HOUR ? 'Skip to dawn' : 'Skip to tomorrow’s dawn';
+    const label = hr >= NIGHTISH_FROM || hr < MORNING_HOUR - 0.05 ? 'Skip to morning' : 'Skip to tomorrow morning';
     setAttr(R.skip, 'data-tip', label);
     setAttr(R.skip, 'aria-label', label);
   }
 
   function forecastText(E) {
-    if (E.weatherMode && E.weatherMode !== 'auto') return 'Weather held: ' + weatherWord(E.weatherMode) + ' · set Auto to release';
+    if (E.weatherMode && E.weatherMode !== 'auto') return 'Weather held: ' + weatherWord(E.weatherMode, false) + ' · set Auto to release';
     const n = E.next;
     if (!n || !n.weather) return '';
-    const word = n.label || weatherWord(n.weather);
-    if (n.weather === E.weather) return 'Settled for now';
     const hrs = num(n.inHours);
+    // Env labels the forecast for the moment it arrives; otherwise name it for then ourselves
+    const at = (sim.hour + hrs) % 24;
+    const word = n.label || weatherWord(n.weather, at < sunrise() || at >= sunset());
+    if (n.weather === E.weather) return 'Settled for now';
     return 'Next: ' + word + (hrs < 1 ? ' within the hour' : ' in ~' + Math.round(hrs) + ' h');
   }
 
+  let slowShown = false;
   function refreshSpeed() {
     const paused = !!sim.paused;
     setIcon(R.play, paused ? 'play' : 'pause');
@@ -471,9 +542,20 @@
     for (let i = 0; i < SPEEDS.length; i++) setPressed(R.speedBtns[i], !paused && Math.abs(sim.speed - SPEEDS[i]) < 1e-6);
     setHidden(R.pausedChip, !paused);
     setClass(R.clock, 'is-paused', paused);
+    // main measures the speed it really achieves; say so when the device can't keep up
+    const eff = sim.effectiveSpeed, want = num(sim.speed);
+    if (paused || skip || !Number.isFinite(eff) || want < 1.5) slowShown = false;
+    else if (eff < want * SLOW_SHOW) slowShown = true;
+    else if (eff > want * SLOW_HIDE) slowShown = false;
+    if (slowShown) {
+      const n = eff >= 2 ? Math.round(eff) : Math.round(eff * 2) / 2;
+      setText(R.slowChip, 'running ' + speedLabel(Math.max(0.5, n)));
+      setAttr(R.slowChip, 'title', 'This device can’t keep up with ' + speedLabel(want) + ' right now, so the garden runs at about ' + speedLabel(Math.max(0.5, n)));
+    }
+    setHidden(R.slowChip, !slowShown);
   }
 
-  function setSpeed(s) { if (BH.setSpeed) BH.setSpeed(s); refreshSpeed(); }
+  function setSpeed(s) { if (BH.setSpeed) BH.setSpeed(s); slowShown = false; refreshSpeed(); }
   function stepSpeed(dir) {
     let idx = 0, best = Infinity;
     for (let i = 0; i < SPEEDS.length; i++) { const d = Math.abs(Math.log(SPEEDS[i] / Math.max(0.01, sim.speed))); if (d < best) { best = d; idx = i; } }
@@ -481,25 +563,33 @@
   }
 
   // ======================================================================
-  // Skip to dawn — fast-forward behind a gentle veil
+  // Skip to morning — fast-forward behind a gentle veil to 06:20, when the
+  // sunrise glows and the first foragers lift off
   // ======================================================================
-  function skipToDawn() {
+  function skipToMorning() {
     if (skip || !BH.fastForward) return;
-    const hours = BH.Clock.hoursUntil(DAWN_HOUR);
-    const nightish = sim.hour >= NIGHTISH_FROM || sim.hour < DAWN_HOUR;
+    const hours = BH.Clock.hoursUntil(MORNING_HOUR);
+    const nightish = sim.hour >= NIGHTISH_FROM || sim.hour < MORNING_HOUR;
     skip = { total: hours * BH.SECONDS_PER_HOUR, remaining: hours * BH.SECONDS_PER_HOUR, wasPaused: !!sim.paused, t0: 0 };
     closePop();
+    dismissIntro();
+    if (modal) closeModal();
     for (const c of R.toasts.children) dismissToast(c);
     setText(R.npClock, BH.Clock.format(sim.hour));
     setText(R.npTitle, nightish ? 'The night passes…' : 'The hours pass…');
     setText(R.npSub, nightish ? 'The colony clusters, fanning and ripening nectar' : 'The bees work on through the day');
     setBar(R.npBar, 0);
     drawVeil(0);
+    showVeil();
+    if (BH.setPaused) BH.setPaused(true);    // nothing else advances the clock while we do
+    setTimeout(runSkip, reducedMotion ? 30 : SKIP_FADE_MS);
+  }
+  function showVeil() {
     R.night.hidden = false;
     void R.night.offsetWidth;                // start the fade from transparent
     R.night.classList.add('show');
-    if (BH.setPaused) BH.setPaused(true);    // nothing else advances the clock while we do
-    setTimeout(runSkip, reducedMotion ? 30 : SKIP_FADE_MS);
+    veil = true;
+    updateCovering();
   }
   function runSkip() {
     if (!skip) return;
@@ -534,6 +624,9 @@
     if (BH.setPaused) BH.setPaused(was);
     refreshAll();
     R.night.classList.remove('show');
+    // the world shows through the fading veil: let main draw it again now
+    veil = false;
+    updateCovering();
     flushAgg(true);
     // notices raised during the skip are all in the journal; the dawn summary is the one toast,
     // shown once the veil has lifted
@@ -544,10 +637,12 @@
   // ======================================================================
   // Sidebar — hero stats, tiles, garden nectar, charts, comb panel
   // ======================================================================
-  function tile(iconName, label, refKey) {
+  /** A small stat tile: icon + value, caption, and an optional live sub-line (R[refKey + 'Sub']). */
+  function tile(iconName, label, refKey, withSub) {
     return h('div', { class: 'mini' }, [
       h('div', { class: 'mini-top' }, [h('span', { class: 'mini-ico', html: icon(iconName) }), R[refKey] = h('span', { class: 'mini-val', text: '–' })]),
-      h('span', { class: 'mini-lbl', text: label }),
+      R[refKey + 'Lbl'] = h('span', { class: 'mini-lbl', text: label }),
+      withSub ? (R[refKey + 'Sub'] = h('span', { class: 'mini-sub', text: '' })) : null,
     ]);
   }
   function heroTile(iconName, label, cls, kids) {
@@ -555,20 +650,20 @@
   }
   function buildSidebar() {
     const side = h('aside', { class: 'card sidebar', 'aria-label': 'Colony statistics' });
-    const head = h('header', { class: 'side-head' }, [
+    const head = R.sideHead = h('header', { class: 'side-head' }, [
       h('span', { class: 'side-ico', html: icon('hive') }),
       h('h2', { class: 'side-title', text: 'The colony' }),
       R.sideSummary = h('span', { class: 'side-summary', text: '' }),
     ]);
     R.sideToggle = iconBtn('chevron', 'Collapse statistics', 'Hide statistics (I)', () => setSidebarCollapsed(!sidebarCollapsed()), 'side-toggle');
     head.appendChild(R.sideToggle);
-    head.addEventListener('click', (ev) => { if (layout.narrow && ev.target === head) setSidebarCollapsed(prefs.sheet); });
+    head.addEventListener('click', (ev) => { if (layout.narrow && ev.target === head) setSidebarCollapsed(!sidebarCollapsed()); });
     side.appendChild(head);
 
     const body = R.sideBody = h('div', { class: 'side-body' });
     // hero stats
     const hero = h('div', { class: 'hero' });
-    hero.appendChild(heroTile('jar', 'Honey stores', 'honey', [
+    hero.appendChild(R.honeyTile = heroTile('jar', 'Honey stores', 'honey', [
       R.honey = h('span', { class: 'hero-val', text: '–' }),
       h('div', { class: 'hero-bar', title: 'Share of the comb’s honey capacity' }, [R.honeyBar = h('i')]),
       R.honeySub = h('span', { class: 'hero-sub', text: '' }),
@@ -588,21 +683,28 @@
 
     body.appendChild(h('p', { class: 'status-line' }, [h('span', { class: 'pulse' }), R.status = h('span', { class: 'status-text', text: 'Waking up…' })]));
 
+    // what the foragers bring in today is the first thing a morning viewer wants to see,
+    // so it leads the grid (with the nectar still on the way home); comb progress is told
+    // as cells drawn plus a bar per box, so adding a super never makes it seem to shrink
     const grid = h('div', { class: 'mini-grid' });
-    grid.appendChild(tile('flask', 'Nectar ripening', 'mNectar'));
-    grid.appendChild(tile('pollen', 'Pollen stored', 'mPollen'));
-    grid.appendChild(tile('hex', 'Comb built', 'mComb'));
-    grid.appendChild(tile('capped', 'Capped cells', 'mCapped'));
+    const todayTile = tile('basket', 'Nectar gathered today', 'mToday', true);
+    todayTile.classList.add('wide');
+    grid.appendChild(todayTile);
+    const combTile = tile('hex', 'Cells drawn', 'mComb', true);
+    R.boxBar = h('div', { class: 'box-bar', 'aria-hidden': 'true' });
+    combTile.insertBefore(R.boxBar, R.mCombLbl);
+    grid.appendChild(combTile);
+    grid.appendChild(tile('flask', 'Nectar ripening', 'mNectar', true));
     grid.appendChild(tile('egg', 'Brood', 'mBrood'));
-    grid.appendChild(tile('basket', 'Nectar today', 'mToday'));
+    grid.appendChild(tile('pollen', 'Pollen stored', 'mPollen'));
     body.appendChild(grid);
 
-    body.appendChild(h('div', { class: 'garden' }, [
+    body.appendChild(R.garden = h('div', { class: 'garden' }, [
       h('div', { class: 'garden-top' }, [
-        h('span', { class: 'sec-lbl' }, [h('span', { class: 'hero-ico', html: icon('flower') }), 'Garden nectar']),
+        R.gardenLbl = h('span', { class: 'sec-lbl' }, [h('span', { class: 'hero-ico', html: icon('flower') }), R.gardenLblText = h('span', { text: 'Nectar near the hive' })]),
         R.gardenPct = h('span', { class: 'garden-pct', text: '–' }),
       ]),
-      h('div', { class: 'garden-bar' }, [R.gardenBar = h('i')]),
+      h('div', { class: 'garden-bar' }, [R.gardenBar = h('i'), R.gardenWhole = h('b', { class: 'garden-mark', title: 'The whole garden' })]),
       R.gardenSub = h('span', { class: 'garden-sub', text: '' }),
     ]));
 
@@ -612,12 +714,22 @@
     return side;
   }
 
+  let sheetHidden = false;   // phones: the sheet is tucked away while planting or inspecting
   function setSidebarCollapsed(collapsed) {
-    if (layout.narrow) { prefs.sheet = !collapsed; } else prefs.sidebar = collapsed;
+    if (layout.narrow) {
+      prefs.sheet = !collapsed; sheetHidden = false;
+      if (!collapsed) dismissIntro();          // the hint would sit on the open sheet
+    } else prefs.sidebar = collapsed;
     savePrefs();
     applySidebarState();
   }
-  function sidebarCollapsed() { return layout.narrow ? !prefs.sheet : prefs.sidebar; }
+  function sidebarCollapsed() { return layout.narrow ? !prefs.sheet || sheetHidden : prefs.sidebar; }
+  /** Phones: close the colony sheet while something needs the map (planting, a selection); it
+   *  comes back as the viewer left it once that is over. */
+  function sheetAside(aside) {
+    aside = !!aside && layout.narrow;
+    if (sheetHidden !== aside) { sheetHidden = aside; applySidebarState(); }
+  }
   function applySidebarState() {
     const c = sidebarCollapsed();
     setClass(R.side, 'collapsed', c);
@@ -626,16 +738,62 @@
     setAttr(R.sideToggle, 'data-tip', label + ' (I)');
     setAttr(R.sideToggle, 'aria-expanded', c ? 'false' : 'true');
     chart.dirty = true;
+    markSafeDirty();
   }
 
+  /** Per-box comb progress: Hive.stats().boxes, else summed from the hive's frames. */
+  const boxTmp = [];
+  function hiveBoxes(hs) {
+    if (Array.isArray(hs.boxes) && hs.boxes.length) return hs.boxes;
+    const F = BH.Hive && BH.Hive.frames;
+    if (!F || !F.length) return null;
+    let n = 0;
+    for (const f of F) {
+      const bi = num(f.box);
+      if (bi + 1 > n) n = bi + 1;
+      let b = boxTmp[bi];
+      if (!b) b = boxTmp[bi] = { name: '', kind: '', built: 0, count: 0, honey: 0 };
+      if (b._seen !== domTick) { b._seen = domTick; b.name = bi === 0 ? 'Brood box' : 'Super ' + bi; b.kind = bi === 0 ? 'brood' : 'super'; b.built = b.count = b.honey = 0; }
+      b.built += num(f.built); b.count += num(f.count); b.honey += num(f.honey);
+    }
+    boxTmp.length = n;
+    return boxTmp;
+  }
+  /** Nectar in the crops of bees out in the garden or on their way home (mg). */
+  function carriedMg() {
+    const c = BH.Bees && BH.Bees.colony;
+    if (c && Number.isFinite(c.carriedMg)) return c.carriedMg;
+    const L = BH.Bees && BH.Bees.list;
+    let mg = 0;
+    if (L) for (let i = 0; i < L.length; i++) { const b = L[i]; if (b && !b.dead && !b.inHive && b.visible) mg += num(b.nectar); }
+    return mg;
+  }
+  /** Nectar the foragers sipped from flowers today (mg), or NaN without a bees module. */
+  function sippedTodayMg() {
+    const c = BH.Bees && BH.Bees.colony;
+    if (!c) return NaN;
+    return Number.isFinite(c.sippedTodayMg) ? c.sippedTodayMg : Number.isFinite(c.nectarToday) ? c.nectarToday : NaN;
+  }
+  /** Nectar stored in the comb today (g). */
+  const storedTodayG = (hs) => num(Number.isFinite(hs.depositedTodayG) ? hs.depositedTodayG : hs.nectarToday);
+  const pctOf = (built, count) => (count > 0 ? Math.min(100, Math.floor((built / count) * 100)) : 0) + '%';
+  let domTick = 0;
+
   function refreshStats() {
-    const hs = hiveStats(), bc = beeCounts(), fs = flowerStats();
+    domTick++;
+    const hs = hiveStats(), bc = beeCounts(), fs = flowerStats(), E = envObj();
     const honey = num(hs.honey);
     setText(R.honey, fmt.grams(honey));
     setBar(R.honeyBar, hs.capacity ? honey / hs.capacity : 0);
-    if (Number.isFinite(hs.storesDays)) {
-      setText(R.honeySub, hs.storesDays < 1 ? 'less than a day of food' : '≈ ' + (hs.storesDays < 10 ? hs.storesDays.toFixed(1) : Math.round(hs.storesDays)) + ' days of food');
-    } else setText(R.honeySub, '+' + fmt.grams(num(hs.honeyToday)) + ' today');
+    // honey: today's gain is the rewarding number; days of food (which falls as the colony grows) is the fallback
+    const gain = num(hs.honeyToday), days = hs.storesDays;
+    const daysText = Number.isFinite(days) ? (days < 1 ? 'less than a day of food' : '≈ ' + (days < 10 ? days.toFixed(1) : Math.round(days)) + ' days of food') : '';
+    const short = Number.isFinite(days) && days < 1.5;
+    if (gain >= 0.005 && !short) setText(R.honeySub, '+' + fmt.grams(gain) + ' today');
+    else setText(R.honeySub, daysText || '+' + fmt.grams(gain) + ' today');
+    setClass(R.honeySub, 'up', gain >= 0.005 && !short);
+    setClass(R.honeySub, 'warn', short);
+    setAttr(R.honeyTile, 'title', 'Honey stores' + (daysText ? ' · ' + daysText : '') + (gain > 0 ? ' · +' + fmt.grams(gain) + ' ripened today' : ''));
     const pop = num(hs.population) || num(bc.total);
     setText(R.pop, fmt.int(pop));
     setText(R.popSub, fmt.int(num(hs.houseBees)) + ' house · ' + fmt.int(num(hs.foragers) || num(bc.total)) + ' foragers');
@@ -651,37 +809,85 @@
       setAttr(R.outSegs[i], 'title', g.name + ': ' + n);
     }
     setClass(R.outSegs[0].parentNode, 'empty', shown === 0);
-    setText(R.outSub, out ? 'of ' + fmt.int(num(bc.total)) + ' foragers' : (envObj().isNight ? 'all home for the night' : 'all inside'));
+    setText(R.outSub, out ? 'of ' + fmt.int(num(bc.total)) + ' foragers' : (E.isNight ? 'all home for the night' : 'all inside'));
     // status line
     const st = ask('Hive', 'status') || hs.status || '';
     const q = hs.queen;
     const queen = q ? (q.alive === false ? 'No queen!' : q.laying ? 'Queen laying' + (q.rate ? ' · ' + Math.round(q.rate) + ' eggs/day' : '') : 'Queen resting') : '';
     setText(R.status, st && queen ? st + ' — ' + queen : st || queen || 'All is well');
-    // tiles
+    // today: gathered from the flowers, what is still on the way home, what was stored
+    const sipped = sippedTodayMg(), carried = carriedMg(), stored = storedTodayG(hs);
+    if (Number.isFinite(sipped)) {
+      setText(R.mToday, fmt.grams(sipped / 1000));
+      setText(R.mTodayLbl, 'Nectar gathered today');
+      let sub = '';
+      if (carried >= 5) sub = fmt.grams(carried / 1000) + ' on the way home';
+      else if (sipped >= 5) sub = 'all brought home';
+      else if (out > 0) sub = 'the first foragers are out';
+      else if (today.yesterday > 0.005) sub = 'yesterday ' + fmt.grams(today.yesterday);
+      setText(R.mTodaySub, sub);
+      setAttr(R.mToday.parentNode.parentNode, 'title', 'Nectar the foragers sipped from the flowers today: ' + fmt.grams(sipped / 1000) + ' · still in their crops: ' + fmt.grams(carried / 1000) + ' · stored in the comb: ' + fmt.grams(stored));
+    } else {
+      setText(R.mToday, fmt.grams(stored));
+      setText(R.mTodayLbl, 'Nectar stored today');
+      setText(R.mTodaySub, '');
+    }
+    setHidden(R.mTodaySub, !R.mTodaySub._t);
     setText(R.mNectar, fmt.grams(num(hs.nectarStored)));
+    // what the house bees took in today, as it ripens toward honey
+    setText(R.mNectarSub, stored >= 0.005 ? '+' + fmt.grams(stored) + ' today' : '');
+    setHidden(R.mNectarSub, !R.mNectarSub._t);
     setText(R.mPollen, fmt.grams(num(hs.pollen)));
-    setText(R.mComb, fmt.pct(num(hs.combProgress)) + (hs.supers ? ' · ' + hs.supers + ' super' + (hs.supers > 1 ? 's' : '') : ''));
-    setText(R.mCapped, fmt.int(num(hs.cellsCapped)));
+    // comb: cells drawn (never drops) and a bar per box
+    const boxes = hiveBoxes(hs);
+    const drawn = Number.isFinite(hs.cellsDrawn) ? hs.cellsDrawn : num(hs.cellsBuilt);
+    setText(R.mComb, fmt.int(drawn));
+    refreshBoxBar(boxes);
+    if (boxes && boxes.length) {
+      let act = null;
+      for (const b of boxes) if (num(b.count) > 0 && num(b.built) < num(b.count) * 0.995) { act = b; break; }
+      setText(R.mCombSub, act ? act.name + ' ' + pctOf(num(act.built), num(act.count)) : boxes.length > 1 ? 'all ' + boxes.length + ' boxes' : 'brood box full');
+      let tip = '';
+      for (const b of boxes) tip += (tip ? ' · ' : '') + b.name + ' ' + pctOf(num(b.built), num(b.count));
+      setAttr(R.mComb.parentNode.parentNode, 'title', tip + ' · ' + fmt.int(num(hs.cellsCapped)) + ' cells capped');
+    } else setText(R.mCombSub, fmt.pct(num(hs.combProgress)));
     setText(R.mBrood, fmt.int(num(hs.brood)));
     setAttr(R.mBrood.parentNode.parentNode, 'title', fmt.int(num(hs.eggs)) + ' eggs · ' + fmt.int(num(hs.larvae)) + ' larvae · ' + fmt.int(num(hs.pupae)) + ' capped');
-    setText(R.mToday, fmt.grams(num(hs.nectarToday)));
-    // garden
-    const fr = num(fs.fraction);
+    // nectar near the hive (the beds the bees actually work) against the whole garden
+    const whole = num(fs.fraction), hasNear = Number.isFinite(fs.nearFraction) && num(fs.nearCapacity) !== 0;
+    const fr = hasNear ? fs.nearFraction : whole;
+    setText(R.gardenLblText, hasNear ? 'Nectar near the hive' : 'Garden nectar');
     setText(R.gardenPct, fmt.pct(fr));
     setBar(R.gardenBar, fr);
     setClass(R.gardenBar.parentNode, 'low', fr < 0.25);
+    setHidden(R.gardenWhole, !hasNear);
+    if (hasNear) setStyle(R.gardenWhole, 'left', (clamp(whole, 0, 1) * 100).toFixed(1) + '%');
     const parts = [];
-    if (fs.total) parts.push(fmt.int(num(fs.open)) + ' of ' + fmt.int(fs.total) + ' plants open');
-    if (Number.isFinite(fs.blooming)) parts.push(fmt.int(fs.blooming) + ' in bloom');
+    if (hasNear) parts.push('whole garden ' + fmt.pct(whole));
+    if (Number.isFinite(fs.blooming)) parts.push(fmt.int(fs.blooming) + ' blooming');
+    else if (fs.total) parts.push(fmt.int(fs.total) + ' plants');
+    if (fs.total) parts.push(fmt.int(num(fs.open)) + ' open now');
     setText(R.gardenSub, parts.join(' · '));
+    setAttr(R.garden, 'title', (hasNear ? 'Nectar left in the beds within a short flight of the hive — they drain by day and refill overnight. ' : '') + 'Flowers close at night and in the rain.');
     setText(R.sideSummary, fmt.grams(honey) + ' · ' + fmt.int(pop) + ' bees · ' + out + ' out');
     const qf = queenFrame(), fname = frameName(qf);
     setText(R.combCaption, fname ? fname + ' · the queen’s frame' : '');
     hiveLabel = fmt.grams(honey) + ' honey';
   }
+  /** One small bar per hive box (brood box, then each super), filled to its drawn share. */
+  function refreshBoxBar(boxes) {
+    const n = boxes ? boxes.length : 0;
+    if (R.boxBar._n !== n) {
+      R.boxBar._n = n;
+      R.boxBar.textContent = '';
+      R.boxSegs = [];
+      for (let i = 0; i < n; i++) { const fill = h('i'); R.boxBar.appendChild(h('span', { class: i ? 'super' : 'brood' }, [fill])); R.boxSegs.push(fill); }
+    }
+    for (let i = 0; i < n; i++) setBar(R.boxSegs[i], num(boxes[i].count) > 0 ? num(boxes[i].built) / num(boxes[i].count) : 0);
+  }
 
   // ---------------------------------------------------------------- charts
-  const chart = { canvas: null, ctx: null, w: 0, h: 0, tab: CHARTS[prefs.tab] ? prefs.tab : 'honey', dirty: true, acc: 0, hoverX: -1, hoverDirty: false };
+  const chart = { canvas: null, ctx: null, w: 0, h: 0, tab: HAS(CHARTS, prefs.tab) ? prefs.tab : 'honey', dirty: true, acc: 0, hoverX: -1, hoverDirty: false };
   function buildTrends() {
     const sec = h('section', { class: 'trends', 'aria-label': 'Trends over time' });
     const head = h('div', { class: 'sec-head' }, [h('span', { class: 'sec-lbl' }, [h('span', { class: 'hero-ico', html: icon('clock') }), 'Trends'])]);
@@ -689,7 +895,7 @@
     R.chartTabs = {};
     for (const k in CHARTS) {
       const b = h('button', { type: 'button', class: 'tab', role: 'tab', 'aria-selected': k === chart.tab ? 'true' : 'false', text: CHARTS[k].tab });
-      b.addEventListener('click', () => setChartTab(k));
+      b.addEventListener('click', () => { setChartTab(k); prefs.tab = chart.tab; savePrefs(); });
       R.chartTabs[k] = b;
       tabs.appendChild(b);
     }
@@ -712,7 +918,8 @@
     return sec;
   }
   function setChartTab(k) {
-    chart.tab = k; prefs.tab = k; savePrefs();
+    if (!HAS(CHARTS, k)) k = 'honey';
+    chart.tab = k;
     for (const key in R.chartTabs) { setAttr(R.chartTabs[key], 'aria-selected', key === k ? 'true' : 'false'); setClass(R.chartTabs[key], 'on', key === k); }
     const spec = CHARTS[k];
     setText(R.chartName, spec.title);
@@ -748,9 +955,9 @@
     const S = (BH.history && BH.history.samples) || [];
     const last = S[S.length - 1];
     setText(R.chartNow, last ? spec.series.map((s) => spec.format(num(last[s.key]) * (s.scale || 1)) + ' ' + s.short).join(' · ') : '');
-    ctx.font = '600 10px ' + FONT;
+    ctx.font = '700 10px ' + FONT;
     if (S.length < 2) {
-      ctx.fillStyle = '#9a8466'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = CHART_INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('Gathering the first readings…', W / 2, H / 2);
       return;
     }
@@ -770,29 +977,32 @@
       if (night && ns < 0) ns = s.t;
       if (ns >= 0 && (!night || i === S.length - 1)) { const a = x0 + (ns - t0) * kx, b = x0 + (s.t - t0) * kx; ctx.fillRect(a, y0 - 4, Math.max(1, b - a), y1 - y0 + 4); ns = -1; }
     }
-    // grid & labels (recessive)
+    // grid lines (recessive; their labels are drawn last, haloed, so the series never hides them)
     ctx.strokeStyle = 'rgba(120,90,40,0.14)'; ctx.lineWidth = 1;
-    ctx.fillStyle = '#a18c6d'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    for (let g = 0; g <= 2; g++) {
-      const v = (vmax * g) / 2, y = Math.round(y1 - v * ky) + 0.5;
+    for (let g = 1; g <= 2; g++) {
+      const y = Math.round(y1 - ((vmax * g) / 2) * ky) + 0.5;
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
-      if (g > 0) ctx.fillText(spec.format(v), x0 + 2, y - 2);
     }
-    // day boundaries
+    // day boundaries: "Day 7", or "D7" when days are narrow; a label that would collide with
+    // the previous one is skipped, and the last one is kept inside the chart
     ctx.setLineDash(DASH_CHART);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+    const dayPx = 24 * BH.SECONDS_PER_HOUR * kx;
+    const longLabels = dayPx >= 46;
+    let lastRight = -1e9;
     for (let i = 1; i < S.length; i++) {
       if (S[i].day === S[i - 1].day) continue;
       const x = Math.round(x0 + (S[i].t - t0) * kx) + 0.5;
       ctx.strokeStyle = 'rgba(120,90,40,0.32)';
       ctx.beginPath(); ctx.moveTo(x, y0 - 12); ctx.lineTo(x, y1); ctx.stroke();
-      ctx.fillStyle = '#8a7556';
-      // near the right edge the label sits left of its line
-      const right = x + 40 > W;
-      ctx.textAlign = right ? 'right' : 'left';
-      ctx.fillText('Day ' + S[i].day, right ? x - 3 : x + 3, 1);
+      const txt = (longLabels ? 'Day ' : 'D') + S[i].day;
+      const tw = ctx.measureText(txt).width;
+      const lx = Math.min(x + 3, W - 2 - tw);
+      if (lx < lastRight + 6) continue;
+      lastRight = lx + tw;
+      ctx.fillStyle = CHART_INK;
+      ctx.fillText(txt, lx, 1);
     }
-    ctx.textAlign = 'left';
     ctx.setLineDash(NO_DASH);
     // series: areas first, then lines on top
     for (const s of spec.series) {
@@ -813,6 +1023,13 @@
     // "now" dots
     const lx = x0 + (last.t - t0) * kx;
     for (const s of spec.series) dot(ctx, lx, y1 - num(last[s.key]) * (s.scale || 1) * ky, s.color, 3.2);
+    // y-axis values with a cream halo, readable over the area fill
+    ctx.font = '700 10px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,250,240,0.92)'; ctx.fillStyle = CHART_INK;
+    for (let g = 1; g <= 2; g++) {
+      const v = (vmax * g) / 2, y = Math.round(y1 - v * ky) - 1.5, t = spec.format(v);
+      ctx.strokeText(t, x0 + 3, y); ctx.fillText(t, x0 + 3, y);
+    }
     // hover readout: crosshair + dots + a small card
     if (chart.hoverX >= 0) {
       const tq = t0 + (chart.hoverX - x0) / kx;
@@ -847,6 +1064,7 @@
     }
   }
   const DASH_CHART = [2, 3], NO_DASH = [];
+  const CHART_INK = '#6f5b40';                // axis text: ≥ 4.5:1 on the cream chart well
   function dot(ctx, x, y, color, r) {
     ctx.beginPath(); ctx.arc(x, y, r + 1.6, 0, TAU); ctx.fillStyle = '#fffaf0'; ctx.fill();
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = color; ctx.fill();
@@ -920,6 +1138,8 @@
     R.frameTabs = h('div', { class: 'frame-tabs', role: 'tablist', 'aria-label': 'Comb frames' });
     m.body.appendChild(R.frameTabs);
     const main = h('div', { class: 'comb-main' });
+    const leftCol = h('div', { class: 'comb-left' });
+    // the stage takes the frame's own proportions (set in refreshCombModal), so the comb fills it
     const stage = R.combStage = h('div', { class: 'comb-stage' });
     combBig.canvas = h('canvas', { class: 'comb-big', role: 'img', 'aria-label': 'A frame of honeycomb with bees at work' });
     combBig.ctx = combBig.canvas.getContext('2d');
@@ -930,21 +1150,23 @@
       combTip(ev, combBig.hl.x, combBig.hl.y, combBig.w, combBig.h);
     });
     stage.addEventListener('pointerleave', () => { combBig.hovering = false; hideTip(); });
-    main.appendChild(stage);
-
-    const side = h('div', { class: 'comb-side' });
-    side.appendChild(h('h3', { class: 'side-h', text: 'This frame' }));
-    R.frameStats = h('dl', { class: 'kv' });
-    side.appendChild(R.frameStats);
-    side.appendChild(h('h3', { class: 'side-h', text: 'Show only' }));
-    const legend = h('div', { class: 'comb-legend', role: 'group', 'aria-label': 'Highlight cells' });
+    leftCol.appendChild(stage);
+    // the legend doubles as a filter, laid out under the frame like a picture key
+    const legend = h('div', { class: 'comb-legend', role: 'group', 'aria-label': 'Show only these cells' });
+    legend.appendChild(h('span', { class: 'side-h lg-title', text: 'Show only' }));
     R.legendBtns = COMB_LEGEND.map((L) => {
       const b = h('button', { type: 'button', class: 'lg-btn', 'aria-pressed': 'false', html: hexSwatch(L) + '<span>' + L.label + '</span>' });
       b.addEventListener('click', () => { combBig.filter = combBig.filter === L.key ? null : L.key; refreshLegend(); });
       legend.appendChild(b);
       return b;
     });
-    side.appendChild(legend);
+    leftCol.appendChild(legend);
+    main.appendChild(leftCol);
+
+    const side = h('div', { class: 'comb-side' });
+    side.appendChild(h('h3', { class: 'side-h', text: 'This frame' }));
+    R.frameStats = h('dl', { class: 'kv' });
+    side.appendChild(R.frameStats);
     side.appendChild(h('h3', { class: 'side-h', text: 'The colony' }));
     R.colonyKv = h('dl', { class: 'kv' });
     side.appendChild(R.colonyKv);
@@ -954,6 +1176,8 @@
       if (g > 0) toast('You harvested ' + fmt.grams(g) + ' of golden honey', 'milestone'); else toast('There is no capped honey in the supers yet', 'info');
     }));
     side.appendChild(R.harvestBtn);
+    R.harvestHint = h('p', { class: 'hint harvest-hint', hidden: true, text: 'The hive is full of honey — harvest the supers to give the bees room.' });
+    side.appendChild(R.harvestHint);
     side.appendChild(h('p', { class: 'hint', text: finePointer ? 'Hover a cell, a dancer or the queen to learn more.' : 'Tap a cell to learn more.' }));
     main.appendChild(side);
     m.body.appendChild(main);
@@ -1032,6 +1256,21 @@
       ['Eggs · larvae · capped', fmt.int(num(hs.eggs)) + ' · ' + fmt.int(num(hs.larvae)) + ' · ' + fmt.int(num(hs.pupae))], ['Queen', q.alive === false ? 'Missing' : q.laying ? 'Laying' + (q.rate ? ' (' + Math.round(q.rate) + '/day)' : '') : 'Resting'],
       ['Dances now', fmt.int(num(hs.dances) || ((BH.Hive && BH.Hive.dances) || []).length)]]);
     setHidden(R.harvestBtn, !(BH.Hive && typeof BH.Hive.harvest === 'function' && num(hs.supers) > 0));
+    const ready = !!ask('Hive', 'harvestReady');
+    setClass(R.harvestBtn, 'primary', ready);
+    setHidden(R.harvestHint, !ready || R.harvestBtn._h === true);
+    setCombAspect(F);
+  }
+  /** Give comb views the proportions of a brood frame (the tallest), so the comb fills them. */
+  function setCombAspect(F) {
+    const f = F && F[0];
+    if (!f || !(f.cols > 0) || !(f.rows > 0)) return;
+    // the frame as Hive.renderComb lays it out (in hex radii); its margin is 3.5 % of the
+    // shorter side all round, so a w × h stage fits it exactly when w/h = 0.93·ar + 0.07
+    const fw = Math.sqrt(3) * (f.cols + 0.5) + 2 * 1.0 + 2 * 2.4, fh = 1.5 * f.rows + 0.5 + 1.7 + 0.9;
+    const ar = (fw / fh) * 0.93 + 0.07;
+    const v = ar.toFixed(3);
+    if (root._ar !== v) { root._ar = v; root.style.setProperty('--comb-ar', v); }
   }
   /** Fill a <dl> with [term, value] rows, reusing nodes. */
   function kvFill(dl, rows) {
@@ -1061,6 +1300,7 @@
     if (modal === m) return;
     if (modal) closeModal();
     closePop();
+    dismissIntro();
     lastFocus = document.activeElement;
     modal = m;
     m.back.hidden = false;
@@ -1069,6 +1309,7 @@
     if (m.onOpen) m.onOpen();
     m.panel.focus({ preventScroll: true });   // the dialog itself takes focus; Tab moves into it
     hideTip();
+    updateCovering();
   }
   function closeModal() {
     const m = modal;
@@ -1078,6 +1319,15 @@
     setTimeout(() => { if (modal !== m) m.back.hidden = true; }, reducedMotion ? 0 : 220);
     hideTip();
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+    updateCovering();
+  }
+  /** UI.covering: a modal or the veil hides most of the world (main may throttle rendering). */
+  function updateCovering() {
+    const c = !!(modal || veil);
+    if (UI.covering === c) return;
+    UI.covering = c;
+    BH.events.emit('covering', { covering: c });
+    askRender();
   }
   function trapFocus(ev) {
     if (ev.key !== 'Tab') return;
@@ -1150,14 +1400,27 @@
     bar.appendChild(h('span', { class: 'tb-sep', 'aria-hidden': 'true' }));
     R.tPlant = iconBtn('sprout', 'Plant flowers', 'Plant flowers (P)', () => setPlantMode(!plant.on), 'toggle');
     R.tFollow = iconBtn('target', 'Follow a bee', 'Follow a random bee (F)', () => followRandomBee(), 'toggle');
-    bar.appendChild(h('div', { class: 'tb-group' }, [R.tPlant, R.tFollow]));
+    R.tView = iconBtn('map', 'See the whole garden', 'See the whole garden (0)', () => toggleView(), 'toggle');
+    bar.appendChild(h('div', { class: 'tb-group' }, [R.tPlant, R.tFollow, R.tView]));
     bar.appendChild(h('span', { class: 'tb-sep', 'aria-hidden': 'true' }));
     R.tSound = iconBtn('mute', 'Sound', 'Sound (M)', () => toggleSound(), 'toggle');
     R.tNew = iconBtn('seed', 'New garden', 'Grow a new garden', () => confirmPop(R.tNew, 'Plant a brand-new garden? This colony and garden will be left behind.', 'New garden', newGarden));
     R.tHelp = iconBtn('help', 'Help', 'Help & shortcuts (?)', () => toggleHelp());
     bar.appendChild(h('div', { class: 'tb-group' }, [R.tSound, R.tNew, R.tHelp]));
-    for (const b of [R.tNectar, R.tTrails, R.tLabels, R.tPlant, R.tFollow, R.tSound]) b.setAttribute('aria-pressed', 'false');
+    for (const b of [R.tNectar, R.tTrails, R.tLabels, R.tPlant, R.tFollow, R.tView, R.tSound]) b.setAttribute('aria-pressed', 'false');
+    // the toolbar's tooltips must never hide under the intro pill; touching the tools retires it
+    bar.addEventListener('pointerenter', dismissIntro);
+    bar.addEventListener('focusin', dismissIntro);
     return bar;
+  }
+  /** Apiary ⇄ whole garden (main's camera.toggleView; '0' / Home do the same). */
+  function toggleView() {
+    const C = BH.camera;
+    if (!C) return;
+    stopFollow();
+    if (typeof C.toggleView === 'function') { try { C.toggleView(); } catch (e) { console.warn('[BH.UI] camera.toggleView failed', e); } }
+    else if (typeof C.reset === 'function') C.reset(false);
+    refreshToggles();
   }
   function buildWeatherMenu() {
     const menu = h('div', { class: 'card pop wx-menu', role: 'menu', 'aria-label': 'Weather', hidden: true });
@@ -1185,10 +1448,11 @@
 
   function setOverlay(name, on) {
     on = !!on;
-    if (!(name in UI.overlays)) return;
+    if (!HAS(UI.overlays, name)) return;
     UI.overlays[name] = on;
     if (name === 'trails') ask('Bees', 'setTrails', on);
     refreshToggles();
+    askRender();
   }
   function refreshToggles() {
     setPressed(R.tNectar, UI.overlays.nectar);
@@ -1198,6 +1462,13 @@
     const following = !!(BH.camera && BH.camera.following);
     setPressed(R.tFollow, following);
     setAttr(R.tFollow, 'data-tip', following ? 'Stop following (F)' : 'Follow a random bee (F)');
+    // view toggle: the button offers the other framing; pressed while the whole garden is shown
+    const C = BH.camera, overview = !!(C && C.view === 'overview');
+    setPressed(R.tView, overview);
+    setIcon(R.tView, overview ? 'hive' : 'map');
+    const vt = overview ? 'Back to the apiary' : 'See the whole garden';
+    setAttr(R.tView, 'aria-label', vt);
+    setAttr(R.tView, 'data-tip', vt + ' (0)');
     const A = BH.Audio;
     const on = !!(A && A.enabled);
     setPressed(R.tSound, on);
@@ -1218,9 +1489,7 @@
     setText(R.npTitle, 'A new garden is growing…');
     setText(R.npSub, 'Fresh beds, a new colony');
     setBar(R.npBar, 1);
-    R.night.hidden = false;
-    void R.night.offsetWidth;
-    R.night.classList.add('show');
+    showVeil();
     setTimeout(() => { location.search = q.toString(); }, reducedMotion ? 0 : 420);
   }
 
@@ -1237,7 +1506,7 @@
     const tray = h('div', { class: 'card tray', role: 'dialog', 'aria-label': 'Choose a flower to plant', hidden: true });
     const head = h('div', { class: 'tray-head' }, [
       h('span', { class: 'hero-ico', html: icon('sprout') }),
-      h('div', { class: 'tray-titles' }, [h('b', { text: 'Plant flowers' }), R.trayHint = h('span', { text: 'Pick a flower, then click the garden' })]),
+      h('div', { class: 'tray-titles' }, [h('b', { text: 'Plant flowers' }), R.trayHint = h('span', { text: 'Pick a flower, then ' + (finePointer ? 'click' : 'tap') + ' the garden' })]),
       iconBtn('close', 'Stop planting', 'Done planting (P)', () => setPlantMode(false), 'close-btn'),
     ]);
     tray.appendChild(head);
@@ -1269,17 +1538,24 @@
     if (!R.chips) return;
     for (const id in R.chips) { setAttr(R.chips[id], 'aria-checked', id === plant.species ? 'true' : 'false'); }
     const sp = speciesOf(plant.species);
-    setText(R.trayHint, sp ? 'Click the garden to plant ' + sp.name.toLowerCase() : 'Pick a flower, then click the garden');
+    const act = finePointer ? 'Click' : 'Tap';
+    setText(R.trayHint, sp ? act + ' the garden to plant ' + speciesMass(sp.id) : 'Pick a flower, then ' + act.toLowerCase() + ' the garden');
   }
   function setPlantMode(on, speciesId) {
     if (!BH.Flowers || typeof BH.Flowers.plant !== 'function') on = false;
+    const was = plant.on;
     plant.on = !!on;
     if (speciesId && speciesOf(speciesId)) { plant.species = speciesId; prefs.species = speciesId; savePrefs(); }
-    if (plant.on) { closePop(); fillPlantTray(); refreshPlantTray(); }
+    if (plant.on) { closePop(); fillPlantTray(); refreshPlantTray(); dismissIntro(); }
     R.tray.hidden = !plant.on;
+    setClass(root, 'planting', plant.on);
     if (BH.canvas) setClass(BH.canvas, 'bh-planting', plant.on);
+    // phones: the sheet steps aside while planting so the garden stays tappable
+    if (plant.on !== was) sheetAside(plant.on || !!UI.selected);
     hoverAcc = HOVER_INTERVAL;
     refreshToggles();
+    markSafeDirty();
+    askRender();
   }
   function canPlantAt(x, y) {
     if (!(x > 4 && y > 4 && x < BH.WORLD_W - 4 && y < BH.WORLD_H - 4)) return false;
@@ -1306,12 +1582,21 @@
     const cur = UI.selected;
     if (cur && cur.ref === ref && cur.type === type) return;
     UI.selected = type && ref ? { type, ref } : null;
+    insp.cause = null;
     buildInspector();
     BH.events.emit('select', UI.selected ? { type, ref } : { type: null, ref: null });
+    sheetAside(!!UI.selected || plant.on);
+    if (layout.narrow) markSafeDirty();
+    askRender();
   }
   function followBee(b) {
     if (!BH.camera) return;
     BH.camera.follow(b, BH.view.zoom < FOLLOW_ZOOM ? FOLLOW_ZOOM : undefined);
+  }
+  /** Follow a villager, the cat, a duck… (the camera follows anything with x, y). */
+  function followCreature(o) {
+    if (!BH.camera || !o || !Number.isFinite(o.x)) return;
+    BH.camera.follow(o, BH.view.zoom < 2.2 ? 2.2 : undefined);
   }
   function stopFollow() { if (BH.camera && BH.camera.following) BH.camera.follow(null); }
   /** Follow a random bee that is out working (F); pressing again stops, unless `fresh`. */
@@ -1337,18 +1622,20 @@
     BH.camera.focus(x, y, Math.max(BH.view.zoom, zMin), 0.9);
   }
 
-  const insp = { kind: null, refs: {} };
+  const insp = { kind: null, refs: {}, cause: null };
   function buildInspector() {
     const card = R.insp;
     card.textContent = '';
     insp.refs = {};
     const sel = UI.selected;
     insp.kind = sel ? sel.type : null;
+    setClass(card, 'dead', false);
     if (!sel) { card.hidden = true; return; }
     card.hidden = false;
     if (sel.type === 'bee') buildBeeCard(card, sel.ref);
     else if (sel.type === 'flower') buildFlowerCard(card, sel.ref);
     else if (sel.type === 'hive') buildHiveCard(card);
+    else if (sel.type === 'place') buildPlaceCard(card, sel.ref);
     else buildLifeCard(card, sel.ref);
     card.classList.remove('pop-in'); void card.offsetWidth; card.classList.add('pop-in');
     refreshInspector();
@@ -1369,21 +1656,28 @@
     ]);
   }
   function stat(label, refKey) { return h('div', { class: 'st' }, [insp.refs[refKey] = h('b', { text: '–' }), h('span', { text: label })]); }
+  /** A status line: coloured dot, bold state, then what is going on. */
+  function activityLine() {
+    const r = insp.refs;
+    return h('p', { class: 'insp-activity' }, [r.stateDot = h('i', { class: 'state-dot' }), r.state = h('b', { text: '' }), r.activity = h('span', { text: '' })]);
+  }
   function buildBeeCard(card, b) {
     cardHead(card, BEE_ART, 'bee', 'name', 'role');
     const r = insp.refs;
-    card.appendChild(h('p', { class: 'insp-activity' }, [r.stateDot = h('i', { class: 'state-dot' }), r.state = h('b', { text: '' }), r.activity = h('span', { text: '' })]));
-    card.appendChild(meter('Energy', 'energy', 'energy'));
-    card.appendChild(meter('Nectar', 'crop', 'honey'));
-    card.appendChild(h('div', { class: 'meter pollen' }, [h('span', { class: 'm-lbl', text: 'Pollen' }), r.pollenSw = h('i', { class: 'swatch' }), r.pollenVal = h('span', { class: 'm-val wide', text: '' })]));
-    card.appendChild(h('div', { class: 'stats4' }, [stat('Trips', 'trips'), stat('Nectar', 'life'), stat('Flowers', 'visited'), stat('Age (d)', 'age')]));
+    card.appendChild(activityLine());
+    card.appendChild(r.meters = h('div', { class: 'meters' }, [
+      meter('Energy', 'energy', 'energy'),
+      meter('Nectar', 'crop', 'honey'),
+      h('div', { class: 'meter pollen' }, [h('span', { class: 'm-lbl', text: 'Pollen' }), r.pollenSw = h('i', { class: 'swatch' }), r.pollenVal = h('span', { class: 'm-val wide', text: '' })]),
+    ]));
+    card.appendChild(h('div', { class: 'stats4' }, [stat('Trips', 'trips'), stat('Nectar', 'life'), stat('Flowers', 'visited'), stat('Age', 'age')]));
     card.appendChild(r.note = h('p', { class: 'insp-note', text: '' }));
     const act = h('div', { class: 'insp-actions' });
     r.follow = h('button', { type: 'button', class: 'btn primary', html: icon('target') + '<span>Follow</span>' });
     r.follow.addEventListener('click', () => { if (BH.camera && BH.camera.following === b) stopFollow(); else followBee(b); refreshInspector(); refreshToggles(); });
-    const other = h('button', { type: 'button', class: 'btn ghost', html: icon('bees') + '<span>Another bee</span>' });
-    other.addEventListener('click', () => followRandomBee(true));
-    act.appendChild(r.follow); act.appendChild(other);
+    r.other = h('button', { type: 'button', class: 'btn ghost', html: icon('bees') + '<span>Another bee</span>' });
+    r.other.addEventListener('click', () => followRandomBee(true));
+    act.appendChild(r.follow); act.appendChild(r.other);
     card.appendChild(act);
   }
   function buildFlowerCard(card, f) {
@@ -1411,7 +1705,7 @@
     const r = insp.refs;
     setText(r.name, 'The hive');
     card.appendChild(r.desc = h('p', { class: 'insp-desc', text: 'A painted wooden hive with a glass observation window. Honey supers are stacked on top as the comb fills.' }));
-    card.appendChild(h('div', { class: 'stats4 six' }, [stat('Honey', 'honey'), stat('Bees', 'pop'), stat('Brood', 'brood'), stat('Comb built', 'comb'), stat('Supers', 'supers'), stat('Queen', 'queen')]));
+    card.appendChild(h('div', { class: 'stats4 six' }, [stat('Honey', 'honey'), stat('Bees', 'pop'), stat('Brood', 'brood'), stat('Comb', 'comb'), stat('Supers', 'supers'), stat('Queen', 'queen')]));
     card.appendChild(meter('In use', 'fill', 'honey'));
     const act = h('div', { class: 'insp-actions' });
     const look = h('button', { type: 'button', class: 'btn primary', html: icon('eye') + '<span>Look inside</span>' });
@@ -1422,11 +1716,111 @@
     card.appendChild(act);
   }
   function buildLifeCard(card, o) {
-    cardHead(card, icon('leaf'), 'life', 'name', 'kind');
+    const villager = o.kind === 'villager' || o.kind === 'beekeeper';
+    cardHead(card, villager ? icon('house') : icon('leaf'), 'life', 'name', 'kind');
     const r = insp.refs;
-    card.appendChild(r.desc = h('p', { class: 'insp-desc', text: '' }));
+    card.appendChild(activityLine());
+    card.appendChild(r.desc = h('p', { class: 'insp-desc', text: o.description || '' }));
+    card.appendChild(r.note = h('p', { class: 'insp-note', text: '' }));
+    const act = h('div', { class: 'insp-actions' });
+    r.follow = h('button', { type: 'button', class: 'btn primary', html: icon('target') + '<span>Follow</span>' });
+    r.follow.addEventListener('click', () => { if (BH.camera && BH.camera.following === o) stopFollow(); else followCreature(o); refreshInspector(); refreshToggles(); });
+    const zoom = h('button', { type: 'button', class: 'btn ghost', html: icon('pin') + '<span>Zoom in</span>' });
+    zoom.addEventListener('click', () => focusOn(o.x, o.y - num(o.z) - 8, 2.6));
+    act.appendChild(r.follow); act.appendChild(zoom);
+    card.appendChild(act);
   }
 
+  // ---- places: houses, trees and props (World.pick)
+  const PLACE_BLURBS = {
+    cottage: 'A cottage in the village, with a little garden by the door.',
+    bakery: 'The bakery: bread before dawn, honey cake by noon.',
+    barn: 'The big barn, full of hay and swallows.',
+    shed: 'The beekeeper’s shed: veils, smokers, spare frames and empty jars waiting for honey.',
+    windmill: 'The old windmill on the hill grinds the village’s flour when the wind is up.',
+    well: 'The village well, where neighbours stop for a chat.',
+    stall: 'The honey stall: jars of Bloomhollow honey and an honesty box.',
+    oak: 'An old oak, home to beetles, birds and a hundred kinds of moth.',
+    pine: 'A Scots pine, sticky with resin the bees gather for propolis.',
+    birch: 'A silver birch, pale and quick in the breeze.',
+    willow: 'A weeping willow trailing its branches toward the water.',
+    fruit: 'An apple tree. Its blossom is a feast for the bees.',
+    bush: 'A thick hedge bush where the robins nest.',
+    lamp: 'A lamp post. At night moths circle its warm glow.',
+    bench: 'A bench to sit and watch the bees.',
+  };
+  const placeWraps = new WeakMap();
+  /** A stable wrapper per picked object, so selection identity survives repeated picks. */
+  function placeOf(w) {
+    const ref = w && w.ref;
+    if (!ref || typeof ref !== 'object') return null;
+    let p = placeWraps.get(ref);
+    if (!p) {
+      p = { type: w.type, name: w.name || 'A place', ref, x: num(ref.x), y: num(ref.y), size: placeSize(w.type, ref) };
+      placeWraps.set(ref, p);
+    }
+    return p;
+  }
+  function placeSize(type, ref) {
+    if (type === 'house') return num(ref.w) * 0.5 || 60;
+    if (type === 'tree') return num(ref.r) * 0.6 || 30;
+    return num(ref.w) * 0.5 || num(ref.r) * 0.5 || 16;
+  }
+  function placeKind(p) {
+    const ref = p.ref;
+    if (p.type === 'house') return ref.kind === 'bakery' ? 'Bakery' : ref.kind === 'barn' ? 'Barn' : 'Cottage';
+    if (p.type === 'tree') return 'Tree';
+    return ref.kind === 'shed' ? 'Apiary shed' : cap(String(ref.kind || 'Place'));
+  }
+  /** Villagers who live here (Life villagers' .home: a house id, or Life's door point for it). */
+  function residentsOf(ref) {
+    const out = [];
+    const V = BH.Life && BH.Life.villagers;
+    if (!V || !ref) return out;
+    for (const v of V) {
+      const hm = v.home;
+      let match = false;
+      if (hm && typeof hm === 'object' && hm.house) match = hm.house === ref;
+      else {
+        const id = typeof hm === 'string' ? hm : v.homeId || (v.def && v.def.home);
+        match = id != null && (id === ref.id || (id === 'shed' && ref.kind === 'shed'));
+      }
+      if (match) out.push(v);
+    }
+    return out;
+  }
+  function buildPlaceCard(card, p) {
+    const ref = p.ref;
+    cardHead(card, icon(p.type === 'house' || ref.kind === 'shed' ? 'house' : p.type === 'tree' ? 'tree' : 'pin'), 'place', 'name', 'kind');
+    const r = insp.refs;
+    setText(r.name, p.name);
+    setText(r.kind, placeKind(p));
+    const blurb = (HAS(PLACE_BLURBS, ref.kind) && PLACE_BLURBS[ref.kind]) || (p.type === 'house' ? PLACE_BLURBS.cottage : '');
+    card.appendChild(r.desc = h('p', { class: 'insp-desc', text: ref.description || blurb }));
+    setHidden(r.desc, !r.desc.textContent);
+    r.residents = residentsOf(ref);
+    if (r.residents.length) {
+      card.appendChild(h('h4', { class: 'insp-sub', text: r.residents.length === 1 ? 'Lives here' : 'Live here' }));
+      const list = h('ul', { class: 'residents' });
+      r.resRows = r.residents.map((v) => {
+        const text = h('span', { text: '' });
+        const row = h('li', {}, [h('span', { class: 'res-dot' }), h('span', { class: 'res-text' }, [h('b', { text: v.name || 'A neighbour' }), text])]);
+        const btn = h('button', { type: 'button', class: 'btn tiny', text: 'Find' });
+        btn.addEventListener('click', () => { if (v.visible) { select('life', v); followCreature(v); } });
+        row.appendChild(btn);
+        list.appendChild(row);
+        return { v, text, btn };
+      });
+      card.appendChild(list);
+    }
+    const act = h('div', { class: 'insp-actions' });
+    const zoom = h('button', { type: 'button', class: 'btn ghost', html: icon('pin') + '<span>Zoom in</span>' });
+    zoom.addEventListener('click', () => focusOn(p.x, p.y - (p.type === 'tree' ? num(ref.r) * 0.8 : 24), p.type === 'tree' ? 2 : 2.2));
+    act.appendChild(zoom);
+    card.appendChild(act);
+  }
+
+  const ageDays = (b) => num(b.age) / (24 * BH.SECONDS_PER_HOUR);
   function refreshInspector() {
     const sel = UI.selected;
     if (!sel) return;
@@ -1436,37 +1830,49 @@
       const info = ask('Bees', 'info', b) || {};
       const labels = (BH.Bees && BH.Bees.STATE_LABELS) || EMPTY;
       const colors = (BH.Bees && BH.Bees.STATE_COLORS) || EMPTY;
+      const dead = !!b.dead;
       setText(r.name, b.name || 'Bee #' + b.id);
-      setText(r.role, b.dead ? 'Departed' : info.roleLabel || cap(b.role || 'forager'));
-      setText(r.state, b.dead ? 'At rest' : info.stateLabel || labels[b.state] || cap(b.state || ''));
-      setStyle(r.stateDot, 'background', colors[b.state] || '#e89a1e');
-      setText(r.activity, ' · ' + (b.activity || info.activity || stateWords(b)));
-      setBar(r.energyBar, num(b.energy));
-      setText(r.energyVal, fmt.pct(num(b.energy)));
-      setClass(r.energyBar.parentNode, 'low', num(b.energy) < 0.3);
-      const capMg = num(b.nectarCap) || 1;
-      setBar(r.cropBar, num(b.nectar) / capMg);
-      const nec = num(b.nectar);
-      setText(r.cropVal, (nec < 10 ? nec.toFixed(1) : Math.round(nec)) + ' / ' + Math.round(capMg) + ' mg');
-      const pol = num(b.pollen);
-      setStyle(r.pollenSw, 'background', pol > 0.05 && b.pollenColor ? b.pollenColor : 'transparent');
-      setClass(r.pollenSw, 'none', !(pol > 0.05));
-      setText(r.pollenVal, pol > 0.05 ? fmt.mg(pol) + ' in her baskets' : 'empty baskets');
+      setText(r.role, dead ? 'Departed' : info.roleLabel || cap(b.role || 'forager'));
+      setText(r.state, dead ? 'At rest' : info.stateLabel || labels[b.state] || cap(b.state || ''));
+      setStyle(r.stateDot, 'background', dead ? '#a89a86' : colors[b.state] || '#e89a1e');
+      const cause = insp.cause;
+      setText(r.activity, ' · ' + (dead ? (cause === 'age' || cause === 'old age' ? 'she died of old age after a full summer’s work' : cause ? 'she did not make it home' : 'her work is done') : b.activity || info.activity || stateWords(b)));
+      setHidden(r.meters, dead);
+      if (!dead) {
+        setBar(r.energyBar, num(b.energy));
+        setText(r.energyVal, fmt.pct(num(b.energy)));
+        setClass(r.energyBar.parentNode, 'low', num(b.energy) < 0.3);
+        const capMg = num(b.nectarCap) || 1;
+        setBar(r.cropBar, num(b.nectar) / capMg);
+        const nec = num(b.nectar);
+        setText(r.cropVal, (nec < 10 ? nec.toFixed(1) : Math.round(nec)) + ' / ' + Math.round(capMg) + ' mg');
+        const pol = num(b.pollen);
+        setStyle(r.pollenSw, 'background', pol > 0.05 && b.pollenColor ? b.pollenColor : 'transparent');
+        setClass(r.pollenSw, 'none', !(pol > 0.05));
+        setText(r.pollenVal, pol > 0.05 ? fmt.mg(pol) + ' in her baskets' : 'empty baskets');
+      }
       setText(r.trips, fmt.int(num(b.trips)));
       setText(r.life, fmt.mg(num(b.lifetimeNectar)));
       setText(r.visited, fmt.int(num(b.flowersVisited)));
-      const DAY = 24 * BH.SECONDS_PER_HOUR;
-      setText(r.age, (num(b.age) / DAY).toFixed(1) + (b.lifespan ? ' / ' + (b.lifespan / DAY).toFixed(0) : ''));
+      const DAY = 24 * BH.SECONDS_PER_HOUR, days = ageDays(b);
+      setText(r.age, days.toFixed(1) + ' d');
+      if (b.lifespan) setAttr(r.age.parentNode, 'title', dead ? 'She lived ' + days.toFixed(1) + ' days' : days.toFixed(1) + ' days old, of a summer life of about ' + Math.round(b.lifespan / DAY) + ' days');
       const notes = [];
-      if (info.favourite && info.favourite.name) notes.push('Favourite: ' + info.favourite.name);
-      if (info.memory && info.memory.name) notes.push('Knows ' + info.memory.name + ' (' + qualityWord(num(info.memory.quality)) + ')');
-      else if (b.memory && Number.isFinite(b.memory.x)) notes.push('Remembers a ' + qualityWord(num(b.memory.quality)) + ' patch ' + placeName(b.memory.x, b.memory.y));
+      if (dead) notes.push('Lived ' + days.toFixed(1) + ' days · ' + fmt.int(num(b.trips)) + ' trip' + (num(b.trips) === 1 ? '' : 's') + ' · ' + fmt.mg(num(b.lifetimeNectar)) + ' of nectar');
+      else {
+        if (info.favourite && info.favourite.name) notes.push('Favourite: ' + info.favourite.name);
+        if (info.memory && info.memory.name) notes.push('Knows ' + info.memory.name + ' (' + qualityWord(num(info.memory.quality)) + ')');
+        else if (b.memory && Number.isFinite(b.memory.x)) notes.push('Remembers a ' + qualityWord(num(b.memory.quality)) + ' patch ' + placeName(b.memory.x, b.memory.y));
+      }
       setText(r.note, notes.join(' · '));
       setHidden(r.note, !notes.length);
       const following = !!(BH.camera && BH.camera.following === b);
       if (r.follow._on !== following) { r.follow._on = following; r.follow.innerHTML = icon(following ? 'close' : 'target') + '<span>' + (following ? 'Stop following' : 'Follow') + '</span>'; }
-      if (r.follow.disabled !== !!b.dead) r.follow.disabled = !!b.dead;
-      setClass(R.insp, 'dead', !!b.dead);
+      // a departed bee can't be followed: offer another one instead
+      setHidden(r.follow, dead);
+      setClass(r.other, 'primary', dead);
+      setClass(r.other, 'ghost', !dead);
+      setClass(R.insp, 'dead', dead);
     } else if (sel.type === 'flower') {
       const f = sel.ref;
       const info = ask('Flowers', 'info', f) || {};
@@ -1487,12 +1893,19 @@
       const appeal = Number.isFinite(info.quality) ? info.quality : null;
       setText(r.appeal, appeal == null ? '–' : fmt.pct(appeal));
       const hours = info.hours || (Number.isFinite(sp.openHour) ? BH.Clock.format(sp.openHour) + '–' + BH.Clock.format(sp.closeHour) : '');
-      const bed = info.patch || (f.patch && f.patch.name) || '';
+      const place = info.place || (info.patch ? 'the ' + String(info.patch).replace(/^the /i, '') : f.patch && f.patch.name ? patchPhrase(f.patch) : '');
       const notes = [];
-      if (bed) notes.push('In the ' + bed.replace(/^the /i, ''));
-      if (hours) notes.push('open ' + hours);
-      if (info.diluted) notes.push('nectar diluted by rain');
-      if (Number.isFinite(info.refillHours)) notes.push('refills in ~' + Math.round(info.refillHours) + '\u00a0h');
+      if (place) notes.push('in ' + place);
+      // a plant that is not flowering promises its next bloom, not opening hours or a refill
+      const resting = info.flowering === false || num(info.bloomsInHours) > 0;
+      if (resting) {
+        const bh = num(info.bloomsInHours);
+        if (bh > 0) notes.push((info.stage === 'In bud' ? 'blooms ' : 'blooms again ') + (bh < 1 ? 'within the hour' : bh < 36 ? 'in ~' + Math.round(bh) + ' h' : 'in ~' + Math.round(bh / 24) + ' days'));
+      } else {
+        if (hours) notes.push('open ' + hours);
+        if (info.diluted) notes.push('nectar diluted by rain');
+        if (Number.isFinite(info.refillHours)) notes.push('refills in ~' + Math.round(info.refillHours) + ' h');
+      }
       setText(r.note, cap(notes.join(' · ')));
       setHidden(r.note, !notes.length);
     } else if (sel.type === 'hive') {
@@ -1501,18 +1914,42 @@
       setText(r.honey, fmt.grams(num(hs.honey)));
       setText(r.pop, fmt.int(num(hs.population)));
       setText(r.brood, fmt.int(num(hs.brood)));
-      setText(r.comb, fmt.pct(num(hs.combProgress)));
+      setText(r.comb, fmt.int(Number.isFinite(hs.cellsDrawn) ? hs.cellsDrawn : num(hs.cellsBuilt)) + ' cells');
       setText(r.supers, String(num(hs.supers)));
       const q = hs.queen || EMPTY;
       setText(r.queen, q.alive === false ? 'Missing' : q.laying ? 'Laying' : 'Resting');
       const used = num(hs.cellsBuilt) ? (num(hs.cellsHoney) + num(hs.cellsNectar) + num(hs.cellsPollen) + num(hs.brood)) / num(hs.cellsBuilt) : 0;
       setBar(r.fillBar, used);
       setText(r.fillVal, fmt.pct(clamp(used, 0, 1)));
+    } else if (sel.type === 'place') {
+      if (r.resRows) {
+        for (const row of r.resRows) {
+          const v = row.v;
+          setText(row.text, ' · ' + (v.visible ? v.activity || 'Out and about' : 'At home'));
+          if (row.btn.disabled !== !v.visible) row.btn.disabled = !v.visible;
+        }
+      }
     } else {
       const o = sel.ref;
+      const villager = o.kind === 'villager' || o.kind === 'beekeeper';
       setText(r.name, o.name || cap(o.kind || 'Creature'));
-      setText(r.kind, cap(o.kind || o.type || ''));
-      setText(r.desc, o.activity || o.description || o.label || '');
+      setText(r.kind, villager && o.def && o.def.title ? cap(o.def.title) : cap(o.kind === 'beekeeper' ? 'the beekeeper' : o.kind || o.type || ''));
+      const away = villager && !o.visible;
+      setText(r.state, away ? 'Indoors' : villager ? 'Out and about' : 'Nearby');
+      setStyle(r.stateDot, 'background', away ? '#a89a86' : '#8cc06a');
+      setText(r.activity, ' · ' + (o.activity || (away ? 'at home' : 'going about the day')));
+      setText(r.desc, o.description || o.label || '');
+      setHidden(r.desc, !r.desc._t);
+      let note = '';
+      if (villager) {
+        const hm = o.home && o.home.house;
+        if (hm && hm.name) note = 'Lives at ' + hm.name;
+      }
+      setText(r.note, note);
+      setHidden(r.note, !note);
+      const following = !!(BH.camera && BH.camera.following === o);
+      if (r.follow._on !== following) { r.follow._on = following; r.follow.innerHTML = icon(following ? 'close' : 'target') + '<span>' + (following ? 'Stop following' : 'Follow') + '</span>'; }
+      if (r.follow.disabled !== !!away) r.follow.disabled = !!away;
     }
   }
   /** Plain words for a bee state when the bees module gives no activity line. */
@@ -1547,30 +1984,50 @@
   }
   function hideTip() { if (R.tip && R.tip._h !== true) { R.tip._h = true; R.tip.hidden = true; } }
 
+  /** Bees at the entrance (landing, taking off, unloading) crowd the hive body: they never steal a hive click. */
+  const ENTRANCE_STATES = { entering: 1, leaving: 1, unloading: 1, orienting: 1, inHive: 1, dancing: 1 };
+  /** What is under a world point: the nearest thing on screen, with the hive and flowers
+   *  favoured over the bees passing in front of them; houses, trees and props come last. */
   function pickAt(wx, wy, out) {
     const z = BH.view.zoom;
     out.type = null; out.ref = null;
     const bee = ask('Bees', 'pick', wx, wy, Math.max(3, PICK_BEE_PX / z));
-    if (bee) { out.type = 'bee'; out.ref = bee; return out; }
+    const beePx = bee ? Math.hypot(bee.x - wx, bee.y - num(bee.z) - wy) * z : Infinity;
+    if (ask('Hive', 'hitTest', wx, wy)) {
+      // over the hive body a bee wins only right under the pointer and when she is not at the entrance
+      if (bee && beePx <= PICK_OVER_HIVE_PX && !ENTRANCE_STATES[bee.state]) { out.type = 'bee'; out.ref = bee; return out; }
+      out.type = 'hive'; out.ref = BH.Hive; return out;
+    }
     const fl = ask('Flowers', 'pick', wx, wy, Math.max(3, PICK_FLOWER_PX / z));
+    if (fl && bee) {
+      const flPx = Math.hypot(fl.x + num(fl.swayX) - wx, fl.y - num(fl.z) - wy) * z;
+      // a bee right under the pointer is meant; otherwise the flower unless the bee is clearly nearer
+      if (beePx <= PICK_ON_BEE_PX || beePx + PICK_FLOWER_BIAS_PX < flPx) { out.type = 'bee'; out.ref = bee; } else { out.type = 'flower'; out.ref = fl; }
+      return out;
+    }
+    if (bee) { out.type = 'bee'; out.ref = bee; return out; }
     if (fl) { out.type = 'flower'; out.ref = fl; return out; }
-    if (ask('Hive', 'hitTest', wx, wy)) { out.type = 'hive'; out.ref = BH.Hive; return out; }
     const life = ask('Life', 'pick', wx, wy, Math.max(3, PICK_LIFE_PX / z));
     if (life) { out.type = 'life'; out.ref = life; return out; }
+    const place = placeOf(ask('World', 'pick', wx, wy));
+    if (place) { out.type = 'place'; out.ref = place; }
     return out;
   }
   function updateHover() {
-    if (!hover.active || modal || skip) { if (hover.ref || hover.type) { hover.ref = null; hover.type = null; setClass(BH.canvas, 'bh-pointer', false); } return; }
+    if (!hover.active || modal || skip) { if (hover.ref || hover.type) { hover.ref = null; hover.type = null; setClass(BH.canvas, 'bh-pointer', false); askRender(); } return; }
     if (plant.on) {
       const ok = canPlantAt(hover.wx, hover.wy);
       hover.plantOk = ok;
       hover.ref = null; hover.type = null;
       setClass(BH.canvas, 'bh-pointer', false);
       const sp = speciesOf(plant.species);
-      if (finePointer) showTip(hover.sx, hover.sy, ok ? 'Plant ' + (sp ? sp.name.toLowerCase() : 'flowers') + ' here' : 'Can’t plant here', ok ? 'Click to sow a small cluster' : 'Paths, water, houses and the hive clearing stay clear');
+      if (finePointer) showTip(hover.sx, hover.sy, ok ? 'Plant ' + speciesMass(plant.species) + ' here' : 'Can’t plant here', ok ? 'Click to sow a small cluster' : 'Paths, water, houses and the hive clearing stay clear');
       return;
     }
+    const prev = hover.ref;
     pickAt(hover.wx, hover.wy, hover);
+    hover.psx = hover.sx; hover.psy = hover.sy;
+    if (hover.ref !== prev) askRender();
     setClass(BH.canvas, 'bh-pointer', !!hover.ref);
     if (!finePointer || !hover.ref) { hideTip(); return; }
     const o = hover.ref;
@@ -1584,6 +2041,9 @@
     } else if (hover.type === 'hive') {
       const hs = hiveStats();
       showTip(hover.sx, hover.sy, 'The hive · ' + fmt.grams(num(hs.honey)) + ' honey', 'Click to inspect · H to look inside');
+    } else if (hover.type === 'place') {
+      const res = residentsOf(o.ref);
+      showTip(hover.sx, hover.sy, o.name, (res.length ? 'Home of ' + res.map((v) => (v.first || String(v.name || '').split(' ')[0])).join(' & ') + ' · ' : '') + 'Click to inspect');
     } else {
       showTip(hover.sx, hover.sy, o.name || cap(o.kind || 'Creature'), o.activity || '');
     }
@@ -1593,215 +2053,292 @@
   // Journal (event log) & aggregation of chatty events
   // ======================================================================
   const journal = { entries: [], pending: [], unread: 0 };
-  const JOURNAL_ICONS = { dance: 'dance', born: 'egg', died: 'skull', capped: 'capped', built: 'hex', found: 'flower', milestone: 'star', weather: 'cloud', day: 'sun', plant: 'sprout', warn: 'warn', info: 'leaf', bloom: 'flower', harvest: 'jar' };
+  const JOURNAL_ICONS = { dance: 'dance', colony: 'hive', born: 'egg', died: 'skull', capped: 'capped', built: 'hex', found: 'flower', milestone: 'star', weather: 'cloud', day: 'sun', plant: 'sprout', warn: 'warn', info: 'leaf', bloom: 'flower', harvest: 'jar', life: 'house' };
+  /** Filter category per entry kind. Day entries divide the days and show under every filter. */
+  const JOURNAL_CATS = { colony: 'colony', dance: 'colony', born: 'colony', died: 'colony', capped: 'colony', built: 'colony', weather: 'weather', day: 'day' };
+  const JOURNAL_FILTERS = [['all', 'All'], ['stories', 'Stories'], ['colony', 'Colony'], ['weather', 'Weather']];
   function buildJournal() {
     const sec = h('section', { class: 'card journal', 'aria-label': 'Garden journal' });
-    const head = h('header', { class: 'j-head' }, [
+    const head = R.jHead = h('header', { class: 'j-head' }, [
       h('span', { class: 'hero-ico', html: icon('book') }),
       h('h2', { class: 'j-title', text: 'Garden journal' }),
       R.jBadge = h('span', { class: 'badge', hidden: true, text: '' }),
       R.jTicker = h('span', { class: 'j-ticker', text: '' }),
     ]);
-    R.jToggle = iconBtn('caret', 'Collapse the journal', 'Collapse journal (J)', () => setJournalCollapsed(!prefs.journal), 'j-toggle');
+    R.jToggle = iconBtn('caret', 'Expand the journal', 'Expand journal (J)', () => setJournalCollapsed(!prefs.journal, true), 'j-toggle');
     head.appendChild(R.jToggle);
+    // the collapsed one-line ticker opens the journal when clicked anywhere
+    head.addEventListener('click', (ev) => { if (prefs.journal && !R.jToggle.contains(ev.target)) setJournalCollapsed(false, true); });
     sec.appendChild(head);
+    const chips = R.jChips = h('div', { class: 'j-chips', role: 'group', 'aria-label': 'Show in the journal' });
+    R.jChipBtns = JOURNAL_FILTERS.map(([key, label]) => {
+      const b = h('button', { type: 'button', class: 'j-chip', 'aria-pressed': 'false', text: label });
+      b.addEventListener('click', () => { setJournalFilter(key); savePrefs(); });
+      chips.appendChild(b);
+      return b;
+    });
+    sec.appendChild(chips);
     R.jList = h('ol', { class: 'j-list', 'aria-live': 'off' });
     sec.appendChild(R.jList);
     return sec;
   }
-  function setJournalCollapsed(c) {
-    prefs.journal = !!c; savePrefs();
+  function setJournalFilter(key) {
+    if (!JOURNAL_FILTERS.some((f) => f[0] === key)) key = 'all';
+    prefs.jfilter = key;
+    R.jList.dataset.f = key;
+    for (let i = 0; i < JOURNAL_FILTERS.length; i++) setPressed(R.jChipBtns[i], JOURNAL_FILTERS[i][0] === key);
+    R.jList.scrollTop = 0;
+  }
+  /** Collapse (the one-line ticker) or open the journal; `save` when the viewer chose it. */
+  function setJournalCollapsed(c, save) {
+    prefs.journal = !!c;
+    if (save) savePrefs();
     setClass(R.journal, 'collapsed', prefs.journal);
     setAttr(R.jToggle, 'aria-expanded', prefs.journal ? 'false' : 'true');
     setAttr(R.jToggle, 'aria-label', prefs.journal ? 'Expand the journal' : 'Collapse the journal');
     setAttr(R.jToggle, 'data-tip', (prefs.journal ? 'Expand' : 'Collapse') + ' journal (J)');
+    setAttr(R.jHead, 'title', prefs.journal ? 'Open the garden journal (J)' : '');
     if (!prefs.journal) { journal.unread = 0; setHidden(R.jBadge, true); }
   }
-  /** Add a journal line (public as UI.log). kind picks the colour and default icon. */
+  /** Add a journal line (public as UI.log). kind picks the colour, icon and filter category. */
   function log(text, kind, iconName) {
     if (!text) return;
     const k = kind || 'info';
-    const e = { text: String(text), kind: k, icon: ICONS[iconName] ? iconName : JOURNAL_ICONS[k] || 'leaf', day: sim.day, hour: sim.hour };
+    const e = { text: String(text), kind: k, cat: JOURNAL_CATS[k] || 'stories', icon: ICONS[iconName] ? iconName : JOURNAL_ICONS[k] || 'leaf', day: sim.day, hour: sim.hour };
     journal.entries.push(e);
     if (journal.entries.length > JOURNAL_MAX) journal.entries.shift();
     journal.pending.push(e);
     if (journal.pending.length > JOURNAL_MAX) journal.pending.shift();
   }
-  /** Write pending entries to the DOM in one batch (called at ≤ 5 Hz). */
+  /** Write pending entries to the DOM in one batch (called at ≤ 5 Hz). Newest first. */
   function flushJournal() {
     if (!journal.pending.length || !R.jList) return;
     const frag = document.createDocumentFragment();
+    let fresh = 0;
     for (let i = journal.pending.length - 1; i >= 0; i--) {
       const e = journal.pending[i];
-      frag.appendChild(h('li', { class: 'j-item k-' + e.kind }, [
+      if (e.kind !== 'day') fresh++;
+      frag.appendChild(h('li', { class: 'j-item k-' + e.kind + ' c-' + e.cat }, [
         h('span', { class: 'j-ico', html: icon(e.icon) }),
         h('span', { class: 'j-text', text: e.text }),
-        h('time', { class: 'j-time', text: clockStamp(e.day, e.hour) }),
+        h('time', { class: 'j-time', title: 'Day ' + e.day + ' · ' + BH.Clock.format(e.hour), text: e.kind === 'day' ? 'Day ' + e.day : BH.Clock.format(e.hour) }),
       ]));
     }
     const latest = journal.pending[journal.pending.length - 1];
-    if (prefs.journal) { journal.unread += journal.pending.length; setText(R.jBadge, journal.unread > 9 ? '9+' : String(journal.unread)); setHidden(R.jBadge, false); }
+    if (prefs.journal && fresh) { journal.unread += fresh; setText(R.jBadge, journal.unread > 9 ? '9+' : String(journal.unread)); setHidden(R.jBadge, false); }
     journal.pending.length = 0;
     R.jList.insertBefore(frag, R.jList.firstChild);
     while (R.jList.children.length > JOURNAL_MAX) R.jList.removeChild(R.jList.lastChild);
-    setText(R.jTicker, latest.text);
+    if (R.jTicker._t !== latest.text) {
+      setText(R.jTicker, latest.text);
+      R.jTicker.classList.remove('tick'); void R.jTicker.offsetWidth; R.jTicker.classList.add('tick');
+    }
   }
 
+  // Routine bookkeeping becomes one "colony" line per window; dances one line per window.
   const agg = {
     dance: { n: 0, since: -1, places: new Map() },
-    born: { n: 0, foragers: 0, since: -1 },
-    died: { n: 0, since: -1, age: 0 },
-    capped: { n: 0, since: -1 },
-    built: { n: 0, since: -1 },
+    colony: { since: -1, born: 0, foragers: 0, died: 0, oldAge: 0, capped: 0, built: 0 },
   };
   function aggTouch(b) { if (b.since < 0) b.since = sim.time; }
+  const plural = (n, one, many) => (n === 1 ? one : n + ' ' + many);
   function flushAgg(force) {
     const now = sim.time;
     const due = (b) => b.since >= 0 && (force || now - b.since >= AGG_WINDOW_S);
-    let b = agg.dance;
-    if (due(b)) {
+    const d = agg.dance;
+    if (due(d)) {
       let top = '', tn = 0;
-      for (const [k, v] of b.places) if (v > tn) { tn = v; top = k; }
-      log(b.n === 1 ? 'A forager waggle-danced about ' + top : 'Foragers waggle-danced ' + b.n + ' times' + (top ? ' — mostly about ' + top : ''), 'dance');
-      b.n = 0; b.since = -1; b.places.clear();
+      for (const [k, v] of d.places) if (v > tn) { tn = v; top = k; }
+      log(d.n === 1 ? 'A forager waggle-danced about ' + (top || 'a patch') : 'Foragers waggle-danced ' + d.n + ' times' + (top ? ' — mostly about ' + top : ''), 'dance');
+      d.n = 0; d.since = -1; d.places.clear();
     }
-    b = agg.born;
-    if (due(b)) {
+    const c = agg.colony;
+    if (due(c)) {
       const parts = [];
-      if (b.n) parts.push(b.n === 1 ? 'A young bee emerged from her cell' : b.n + ' young bees emerged from their cells');
-      if (b.foragers) parts.push(b.foragers === 1 ? 'one house bee became a forager' : b.foragers + ' house bees became foragers');
-      if (parts.length) log(cap(parts.join(' · ')), 'born');
-      b.n = 0; b.foragers = 0; b.since = -1;
+      if (c.born) parts.push(plural(c.born, 'a young bee emerged', 'young bees emerged'));
+      if (c.foragers) parts.push(plural(c.foragers, 'one house bee took up foraging', 'took up foraging'));
+      if (c.oldAge) parts.push(plural(c.oldAge, 'an old forager died', 'old foragers died'));
+      const lost = c.died - c.oldAge;
+      if (lost > 0) parts.push(plural(lost, 'one forager was lost', 'foragers were lost'));
+      if (c.built) parts.push(plural(c.built, 'one new cell drawn', 'new cells drawn'));
+      if (c.capped) parts.push(plural(c.capped, 'one cell capped', 'cells capped'));
+      if (parts.length) log(cap(parts.join(' · ')), 'colony');
+      c.since = -1; c.born = c.foragers = c.died = c.oldAge = c.capped = c.built = 0;
     }
-    b = agg.died;
-    if (due(b)) {
-      const lost = b.n - b.age;
-      const parts = [];
-      if (b.age) parts.push(b.age === 1 ? 'an old forager died peacefully' : b.age + ' old foragers died peacefully');
-      if (lost > 0) parts.push(lost === 1 ? 'one forager was lost in the garden' : lost + ' foragers were lost in the garden');
-      if (parts.length) log(cap(parts.join(' · ')), 'died');
-      b.n = 0; b.age = 0; b.since = -1;
+  }
+
+  /** Words for a change of weather (night-aware: a clear night is never "sunny"). */
+  function weatherText(d) {
+    const night = !!envObj().isNight;
+    const rainy = (t) => t === 'rain' || t === 'storm';
+    const w = d.weather;
+    if (rainy(d.prev) && !rainy(w)) {
+      if (w === 'fog') return 'The rain has passed and fog settles in';
+      if (w === 'overcast') return 'The rain has passed — the sky stays grey';
+      if (night) return 'The rain has passed — the sky clears';
+      return w === 'partly' ? 'The rain has passed — sunshine between the clouds' : 'The rain has passed — sunny skies';
     }
-    b = agg.capped;
-    if (due(b)) { log('House bees sealed ' + b.n + ' cell' + (b.n === 1 ? '' : 's') + ' with fresh wax caps', 'capped'); b.n = 0; b.since = -1; }
-    b = agg.built;
-    if (due(b)) { log('Builders drew out ' + b.n + ' new cell' + (b.n === 1 ? '' : 's') + ' of comb', 'built'); b.n = 0; b.since = -1; }
+    if (w === 'storm') return 'A thunderstorm rolls in — the foragers hurry home';
+    if (w === 'rain') return 'Rain begins to fall — the bees shelter';
+    if (w === 'fog') return 'Fog settles over the garden';
+    if (w === 'clear') return night ? 'The clouds part — a clear night' : 'The clouds part — sunshine';
+    return 'The weather turns ' + weatherWord(w, night).toLowerCase();
   }
 
   const discovered = new Map();             // place → in-game total hours of the last logged discovery
   function wireEvents() {
     const E = BH.events;
     E.on('speed', refreshSpeed);
-    E.on('follow', () => { refreshToggles(); refreshFollowPill(); if (insp.kind === 'bee') refreshInspector(); });
+    E.on('follow', () => { refreshToggles(); refreshFollowPill(); if (insp.kind === 'bee' || insp.kind === 'life') refreshInspector(); askRender(); });
     E.on('audio', refreshToggles);
-    E.on('sample', (s) => { chart.dirty = true; snapshotDay(); flushAgg(false); checkDawn(); });
+    E.on('sample', () => { chart.dirty = true; snapshotDay(); flushAgg(false); checkDawn(); });
     E.on('timeJump', () => { chart.dirty = true; });
     E.on('newDay', (d) => {
-      pendingDawn = { day: d && d.day ? d.day : sim.day, nectar: today.nectar, honey: today.honey, born: today.born, trips: today.trips };
+      pendingDawn = { day: d && d.day ? d.day : sim.day, nectar: today.nectar, stored: today.stored, honey: today.honey, born: today.born, trips: today.trips };
+      today.yesterday = today.nectar;
     });
     E.on('weather', (d) => {
       refreshWeatherBtn();
       if (!d || d.weather === d.prev) return;
-      const w = weatherWord(d.weather);
+      const text = weatherText(d);
       const rainy = (t) => t === 'rain' || t === 'storm';
-      let text;
-      if (rainy(d.prev) && !rainy(d.weather)) text = 'The rain has passed — ' + w.toLowerCase() + ' skies';
-      else if (d.weather === 'storm') text = 'A thunderstorm rolls in — the foragers hurry home';
-      else if (d.weather === 'rain') text = 'Rain begins to fall — the bees shelter';
-      else if (d.weather === 'fog') text = 'Fog settles over the garden';
-      else text = 'The weather turns ' + w.toLowerCase();
       const wi = weatherIcon(d.weather, !!envObj().isNight);
       log(text, 'weather', wi);
-      if (TOAST_WEATHER[d.weather] || (rainy(d.prev) && !rainy(d.weather))) toast(text, 'weather', wi);
+      if (TOAST_WEATHER[d.weather] || (rainy(d.prev) && !rainy(d.weather))) toast(text, 'weather', wi, { key: 'weather' });
     });
     E.on('patchFound', (d) => {
       if (!d) return;
-      const name = d.name || placeName(d.x, d.y);
+      const where = Number.isFinite(d.x) ? placePhrase(d.x, d.y) : d.name ? 'in ' + d.name : '';
       const th = BH.Clock.totalHours();
-      const last = discovered.get(name);
+      const last = discovered.get(where);
       if (last !== undefined && th - last < DISCOVERY_REPEAT_H) return;
-      discovered.set(name, th);
+      discovered.set(where, th);
       // bees are named after plants, so say who is speaking: "Scout Borage found…"
       const who = d.bee && d.bee.name ? (d.bee.role === 'scout' ? 'Scout ' : 'Forager ') + d.bee.name : 'A scout';
-      const sp = speciesName(d.speciesId);
-      log(who + ' found ' + qualityWord(num(d.quality)) + ' ' + (sp ? sp.toLowerCase() : 'flowers') + ' in ' + name, 'found');
+      log(who + ' found ' + qualityWord(num(d.quality)) + ' ' + speciesMass(d.speciesId) + (where ? ' ' + where : ''), 'found');
     });
     E.on('dance', (d) => {
       if (!d) return;
       aggTouch(agg.dance); agg.dance.n++;
-      const sp = speciesName(d.speciesId);
-      const place = Number.isFinite(d.x) ? placeName(d.x, d.y) : sp || 'a patch';
+      const place = Number.isFinite(d.x) ? placeName(d.x, d.y) : speciesMass(d.speciesId);
       agg.dance.places.set(place, (agg.dance.places.get(place) || 0) + 1);
     });
     E.on('beeBorn', (d) => {
       if (!d || d.initial) return;
-      aggTouch(agg.born);
-      if (d.house) agg.born.n++; else agg.born.foragers++;
+      aggTouch(agg.colony);
+      if (d.house) agg.colony.born++; else agg.colony.foragers++;
     });
     E.on('beeDied', (d) => {
       if (!d) return;
-      aggTouch(agg.died); agg.died.n++;
-      if (d.cause === 'age' || d.cause === 'old age') agg.died.age++;
+      aggTouch(agg.colony); agg.colony.died++;
+      if (d.cause === 'age' || d.cause === 'old age') agg.colony.oldAge++;
       const sel = UI.selected;
-      if (sel && sel.type === 'bee' && sel.ref === d.bee) toast((d.bee.name || 'Your bee') + (d.cause === 'age' ? ' has died of old age' : ' did not come home'), 'warn');
+      if (sel && sel.type === 'bee' && sel.ref === d.bee) {
+        insp.cause = d.cause || 'unknown';
+        toast((d.bee.name || 'Your bee') + (d.cause === 'age' || d.cause === 'old age' ? ' has died of old age' : ' did not come home'), 'warn', null, { about: d.bee });
+        refreshInspector();
+      }
     });
-    E.on('cellCapped', (d) => { aggTouch(agg.capped); agg.capped.n += num(d && d.count) || 1; });
-    E.on('cellBuilt', (d) => { aggTouch(agg.built); agg.built.n += num(d && d.count) || 1; });
+    E.on('cellCapped', (d) => { aggTouch(agg.colony); agg.colony.capped += num(d && d.count) || 1; });
+    E.on('cellBuilt', (d) => { aggTouch(agg.colony); agg.colony.built += num(d && d.count) || 1; });
     E.on('milestone', (d) => {
       if (!d || !d.text) return;
       const k = d.kind || '';
-      const kind = k === 'starving' ? 'warn' : k === 'harvest' ? 'harvest' : k === 'bloom' || k === 'seed' || k === 'planted-bloom' ? 'bloom' : k === 'depleted' ? 'info' : 'milestone';
-      log(d.text, kind);
-      if (TOAST_MILESTONES[k]) toast(d.text, k === 'starving' ? 'warn' : 'milestone');
+      const kind = k === 'starving' || k === 'full' ? 'warn' : k === 'harvest' ? 'harvest' : k === 'bloom' || k === 'seed' || k === 'planted-bloom' ? 'bloom' : k === 'depleted' ? 'info' : 'milestone';
+      log(d.text, kind, k === 'full' ? 'jar' : null);
+      if (!TOAST_MILESTONES[k]) return;
+      // a honey-bound hive needs the viewer: point at the harvest button in the comb view
+      const opts = k === 'full' ? { key: 'full', action: { label: 'Look inside', fn: openComb } } : { phase: !!PHASE_MILESTONES[k] };
+      toast(d.text, k === 'starving' || k === 'full' ? 'warn' : 'milestone', k === 'full' ? 'jar' : null, opts);
     });
     E.on('planted', (d) => {
       if (!d) return;
-      const sp = speciesName(d.speciesId).toLowerCase();
-      const where = placeName(d.x, d.y);
-      log('You planted ' + num(d.count) + ' ' + sp + ' ' + (where.indexOf('near') === 0 || where.indexOf('out to') === 0 ? where : 'in ' + where), 'plant');
-      toast('Planted ' + num(d.count) + ' ' + sp + ' — they’ll bloom within the hour', 'good');
+      const n = num(d.count);
+      log('You planted ' + speciesCount(d.speciesId, n) + ' ' + placePhrase(d.x, d.y), 'plant');
+      // repeated planting merges into one notice that counts the clusters
+      const first = 'Planted ' + speciesCount(d.speciesId, n) + ' — they’ll bloom within the hour';
+      toast(first, 'good', null, { key: 'plant', merge: (count) => (count === 1 ? first : 'Planted ' + count + ' clusters — they’ll bloom within the hour') });
+    });
+    // villagers' stories: the beekeeper's visits and harvests
+    E.on('lifeEvent', (d) => {
+      if (!d || !d.text) return;
+      const ic = d.kind === 'harvest' ? 'jar' : d.kind === 'beekeeper' ? 'hive' : 'house';
+      log(d.text, d.kind === 'harvest' ? 'harvest' : 'life', ic);
+      const ref = d.ref && Number.isFinite(d.ref.x) ? d.ref : null;
+      toast(d.text, 'life', ic, { key: 'life:' + (d.kind || ''), action: ref ? { label: 'Watch', fn: () => { select('life', ref); followCreature(ref); } } : null });
     });
   }
   function snapshotDay() {
     const hs = hiveStats();
-    today.nectar = num(hs.nectarToday); today.honey = num(hs.honeyToday); today.born = num(hs.bornToday);
+    const sipped = sippedTodayMg();
+    today.stored = storedTodayG(hs);
+    today.nectar = Number.isFinite(sipped) ? sipped / 1000 : today.stored;
+    today.honey = num(hs.honeyToday); today.born = num(hs.bornToday);
     const c = BH.Bees && BH.Bees.colony;
     today.trips = c ? num(c.tripsToday) : 0;
   }
-  /** Post yesterday's summary once the sun is up on the new day. */
+  /** Post yesterday's summary once the sky lightens on the new day. The journal line (which
+   *  divides the days) is written on time even during a skip; the toast waits for the veil. */
   function checkDawn() {
-    if (!pendingDawn || skip) return;
-    if (sim.day === pendingDawn.day && sim.hour < Math.min(DAWN_HOUR, sunrise() - 0.2) - 0.05) return;
     const p = pendingDawn;
+    if (!p) return;
+    if (sim.day === p.day && sim.hour < Math.min(DAWN_SUMMARY_HOUR, sunrise() - 0.2) - 0.05) return;
+    if (!p.text) {
+      let text = 'Day ' + p.day + ' dawns';
+      if (p.nectar >= 0.05) text += ' — yesterday the colony gathered ' + fmt.grams(p.nectar) + ' of nectar' + (p.trips ? ' on ' + fmt.int(p.trips) + ' trips' : '') + (p.honey >= 0.05 ? ' and made ' + fmt.grams(p.honey) + ' of honey' : '');
+      else text += ' over a quiet hive';
+      p.text = text;
+      log(text, 'day');
+    }
+    if (skip) return;
     pendingDawn = null;
-    let text = 'Day ' + p.day + ' dawns';
-    if (p.nectar >= 0.05) text += ' — yesterday the colony gathered ' + fmt.grams(p.nectar) + ' of nectar' + (p.trips ? ' on ' + fmt.int(p.trips) + ' trips' : '');
-    else text += ' over a quiet hive';
-    log(text, 'day');
-    toast(text, 'day');
+    toast(p.text, 'day', null, { phase: true });
   }
 
   // ======================================================================
-  // Toasts
+  // Toasts — docked above the journal (phones: under the clock card)
   // ======================================================================
   const toastQ = [];
   let toastNext = 0, toastTimer = 0;
-  const TOAST_ICONS = { info: 'leaf', good: 'sprout', warn: 'warn', milestone: 'star', weather: 'cloud', day: 'sun' };
-  /** Show a short notice. kind: info|good|warn|milestone|weather|day; iconName overrides the kind's icon. */
-  function toast(text, kind, iconName) {
+  const TOAST_ICONS = { info: 'leaf', good: 'sprout', warn: 'warn', milestone: 'star', weather: 'cloud', day: 'sun', life: 'house' };
+  /** Kinds that wait while the viewer follows a bee (they are in the journal). */
+  const TOAST_QUIET_FOLLOWING = { milestone: 1, day: 1, info: 1, life: 1 };
+  /** Show a short notice. kind: info|good|warn|milestone|weather|day|life; iconName overrides the
+   *  kind's icon. opts: {key, merge(count) → text} folds repeats into one card; {action: {label, fn}}
+   *  adds a button; {about: obj} still shows while following obj; {phase: true} retires the card
+   *  when the time of day moves on. */
+  function toast(text, kind, iconName, opts) {
     if (!text) return;
     text = String(text);
+    opts = opts || EMPTY;
+    const k = TOAST_ICONS[kind] ? kind : 'info';
+    const f = BH.camera && BH.camera.following;
+    if (f && TOAST_QUIET_FOLLOWING[k] && opts.about !== f) return;
     for (const q of toastQ) if (q.text === text) return;
     if (R.toasts) for (const c of R.toasts.children) if (c._text === text && !c.classList.contains('out')) return;
-    const k = TOAST_ICONS[kind] ? kind : 'info';
-    if (k === 'weather') {
-      // the sky changes quickly at high speed: a new weather notice replaces the previous one
-      for (let i = toastQ.length - 1; i >= 0; i--) if (toastQ[i].kind === 'weather') toastQ.splice(i, 1);
-      if (R.toasts) for (const c of R.toasts.children) if (c.classList.contains('k-weather')) dismissToast(c);
+    if (opts.key) {
+      // same key: update the card on screen (or the queued one) instead of stacking another
+      if (R.toasts) for (const c of R.toasts.children) {
+        if (c._key !== opts.key || c.classList.contains('out')) continue;
+        c._count++;
+        const t = opts.merge ? opts.merge(c._count) : text;
+        c._text = t; setText(c._textEl, t);
+        if (iconName && ICONS[iconName]) setIcon(c._icoEl, iconName);
+        armToast(c);
+        c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
+        return;
+      }
+      for (const q of toastQ) if (q.key === opts.key) { q.count++; q.text = opts.merge ? opts.merge(q.count) : text; q.at = sim.time; if (iconName && ICONS[iconName]) q.icon = iconName; return; }
     }
-    toastQ.push({ text, kind: k, icon: ICONS[iconName] ? iconName : TOAST_ICONS[k], at: sim.time });
+    toastQ.push({ text, kind: k, icon: ICONS[iconName] ? iconName : TOAST_ICONS[k], at: sim.time, key: opts.key || null, count: 1, merge: opts.merge || null, action: opts.action || null, phase: opts.phase ? BH.Clock.phase(sim.hour) : null });
     while (toastQ.length > TOAST_QUEUE) toastQ.shift();
     pumpToasts();
+  }
+  /** (Re)start a card's life: shorter at high speed, so a notice never outlives its moment. */
+  function armToast(el) {
+    clearTimeout(el._timer);
+    const life = TOAST_LIFE_MS * clamp(4 / Math.max(1, num(sim.speed)), 0.5, 1);
+    el._timer = setTimeout(() => dismissToast(el), life);
   }
   function pumpToasts() {
     while (toastQ.length && sim.time - toastQ[0].at > TOAST_STALE_S) toastQ.shift();
@@ -1815,11 +2352,19 @@
     for (const c of R.toasts.children) if (!c.classList.contains('out')) live.push(c);
     while (live.length >= TOAST_MAX) dismissToast(live.shift());
     const t = toastQ.shift();
-    const el = h('div', { class: 'card toast k-' + t.kind, role: 'status' }, [h('span', { class: 'toast-ico', html: icon(t.icon) }), h('span', { class: 'toast-text', text: t.text })]);
-    el._text = t.text;
+    const textEl = h('span', { class: 'toast-text', text: t.text });
+    const icoEl = h('span', { class: 'toast-ico', html: icon(t.icon) });
+    icoEl._i = t.icon;
+    const el = h('div', { class: 'card toast k-' + t.kind, role: 'status' }, [icoEl, textEl]);
+    if (t.action) {
+      const b = h('button', { type: 'button', class: 'btn tiny toast-act', text: t.action.label });
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); try { t.action.fn(); } catch (e) { console.warn('[BH.UI] toast action failed', e); } dismissToast(el); });
+      el.appendChild(b);
+    }
+    el._text = t.text; el._textEl = textEl; el._icoEl = icoEl; el._key = t.key; el._count = t.count; el._phase = t.phase;
     el.addEventListener('click', () => dismissToast(el));
     R.toasts.appendChild(el);
-    el._timer = setTimeout(() => dismissToast(el), TOAST_LIFE_MS);
+    armToast(el);
     toastNext = now + TOAST_GAP_MS;
     if (toastQ.length && !toastTimer) toastTimer = setTimeout(() => { toastTimer = 0; pumpToasts(); }, TOAST_GAP_MS + 5);
   }
@@ -1828,6 +2373,12 @@
     clearTimeout(el._timer);
     el.classList.add('out');
     setTimeout(() => el.remove(), reducedMotion ? 0 : 320);
+  }
+  /** ~5 Hz: retire notices about a time of day that has passed ("…out this morning"). */
+  function retireToasts() {
+    if (!R.toasts || !R.toasts.children.length) return;
+    const ph = BH.Clock.phase(sim.hour);
+    for (const c of R.toasts.children) if (c._phase && c._phase !== ph) dismissToast(c);
   }
 
   // ======================================================================
@@ -1839,15 +2390,16 @@
     const keys = [
       ['Space', 'Pause / play'], ['1 – 6', 'Speed ½× … 16×'], ['[  ]', 'Slower / faster'], ['N', 'Nectar map'], ['T', 'Bee trails'], ['L', 'Bed labels'],
       ['F', 'Follow a random bee / stop'], ['H', 'Look inside the hive'], ['P', 'Plant mode'], ['M', 'Sound'], ['I', 'Show / hide statistics'], ['J', 'Journal'],
-      ['Esc', 'Close · deselect · stop'], ['?', 'This help'], ['Arrows / WASD', 'Pan the map'], ['+  −  0', 'Zoom in / out / reset'],
+      ['Esc', 'Close · deselect · stop'], ['?', 'This help'], ['Arrows / WASD', 'Pan the map'], ['+  −', 'Zoom in / out'], ['0', 'Apiary ⇄ whole garden'],
     ];
     const grid = h('div', { class: 'help-grid' });
     const col1 = h('div', { class: 'help-col' });
     col1.appendChild(h('h3', { text: 'Getting around' }));
     col1.appendChild(h('ul', { class: 'help-list' }, [
       h('li', { text: coarse ? 'Drag to pan, pinch to zoom.' : 'Drag to pan, scroll to zoom, double-click to zoom in (Shift: out).' }),
-      h('li', { text: (coarse ? 'Tap' : 'Click') + ' a bee to follow her; a flower or the hive to inspect it.' }),
-      h('li', { text: 'Use the toolbar for weather, map overlays and planting.' }),
+      h('li', { text: (coarse ? 'Tap' : 'Click') + ' a bee to follow her; a flower, the hive, a villager or a house to inspect it.' }),
+      h('li', { text: 'Use the toolbar for weather, map overlays, planting and the whole-garden view.' }),
+      h('li', { text: 'Skip to morning passes the night in a few seconds; the speed buttons run the day faster.' }),
     ]));
     col1.appendChild(h('h3', { text: 'What is simulated' }));
     const facts = [
@@ -1872,10 +2424,11 @@
 
   let introTimer = 0;
   function showIntro() {
+    if (layout.narrow && !sidebarCollapsed()) return;   // the open sheet would sit under it
     const coarse = !finePointer;
     R.intro = h('div', { class: 'intro', role: 'note' }, [
       h('span', { class: 'intro-ico', html: icon('bees') }),
-      h('span', { text: coarse ? 'Drag to pan · pinch to zoom · tap a bee to follow her' : 'Drag to pan · scroll to zoom · click a bee to follow her' }),
+      h('span', { text: coarse ? 'Pinch to zoom · tap a bee to follow her' : 'Drag to pan · scroll to zoom · click a bee to follow her' }),
     ]);
     R.bottom.appendChild(R.intro);
     introTimer = setTimeout(dismissIntro, INTRO_MS);
@@ -1907,8 +2460,9 @@
     setHidden(R.follow, !f);
     if (!f) return;
     const labels = (BH.Bees && BH.Bees.STATE_LABELS) || EMPTY;
-    const st = f.state ? labels[f.state] || cap(f.state) : '';
-    setText(R.fpText, 'Following ' + (f.name || 'a ' + (f.kind || 'creature')) + (st ? ' · ' + st.toLowerCase() : ''));
+    const isBee = BH.Bees && Array.isArray(BH.Bees.list) && typeof f.state === 'string' && HAS(labels, f.state);
+    const st = isBee ? labels[f.state] : f.activity || '';
+    setText(R.fpText, 'Following ' + (f.name || 'a ' + (f.kind || 'creature')) + (st ? ' · ' + (isBee ? st.toLowerCase() : st.charAt(0).toLowerCase() + st.slice(1)) : ''));
   }
 
   function buildNightVeil() {
@@ -1980,6 +2534,7 @@
   // World & screen overlays (drawn every frame — no allocations here)
   // ======================================================================
   const DASH = [3, 4], DASH_Q = [1.5, 3];
+  const NO_LABELS = Object.freeze({ labels: false });
   const PCT = [];
   for (let i = 0; i <= 100; i++) PCT.push(i + '%');
   function drawRing(ctx, x, y, r, px, t, accent) {
@@ -2051,9 +2606,22 @@
       ctx.lineWidth = 2.6 * px; ctx.strokeStyle = '#f4a72b'; ctx.lineCap = 'round';
       ctx.stroke();
       ctx.setLineDash(NO_DASH); ctx.lineDashOffset = 0; ctx.lineCap = 'butt';
+    } else if (sel.type === 'place') {
+      const p = sel.ref;
+      if (!view.inView(p.x, p.y, p.size + 80)) return;
+      const rx = (p.size + 10) * pulse, ry = rx * 0.36;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, rx, ry, 0, 0, TAU);
+      ctx.lineWidth = 4 * px; ctx.strokeStyle = 'rgba(43,33,24,0.28)'; ctx.stroke();
+      ctx.lineWidth = 2 * px; ctx.strokeStyle = 'rgba(255,250,236,0.92)'; ctx.stroke();
+      DASH[0] = 9 * px; DASH[1] = 12 * px;
+      ctx.setLineDash(DASH);
+      ctx.lineDashOffset = reducedMotion ? 0 : -t * 12 * px;
+      ctx.lineWidth = 2.4 * px; ctx.strokeStyle = '#8cc06a'; ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.setLineDash(NO_DASH); ctx.lineDashOffset = 0; ctx.lineCap = 'butt';
     } else {
       const o = sel.ref;
-      if (o && Number.isFinite(o.x)) drawRing(ctx, o.x, o.y - num(o.z), Math.max(12 * px, 8) * pulse, px, t, '#8cc06a');
+      if (o && Number.isFinite(o.x) && o.visible !== false) drawRing(ctx, o.x, o.y - num(o.z) - num(o.h) * 0.45, Math.max(12 * px, 8 + num(o.h) * 0.35) * pulse, px, t, '#8cc06a');
     }
   }
   function drawHoverMark(ctx, view) {
@@ -2066,7 +2634,8 @@
     if (hover.type === 'bee') ctx.arc(o.x, o.y - num(o.z), Math.max(10 * px, 5.5), 0, TAU);
     else if (hover.type === 'flower') ctx.arc(o.x + num(o.swayX), o.y - num(o.z), Math.max(10 * px, num(o.w) * 0.4 || 5), 0, TAU);
     else if (hover.type === 'hive') ctx.ellipse(o.x, o.y + 2, 42, 15, 0, 0, TAU);
-    else if (Number.isFinite(o.x)) ctx.arc(o.x, o.y - num(o.z), Math.max(10 * px, 6), 0, TAU);
+    else if (hover.type === 'place') ctx.ellipse(o.x, o.y + 2, o.size + 6, (o.size + 6) * 0.36, 0, 0, TAU);
+    else if (Number.isFinite(o.x)) ctx.arc(o.x, o.y - num(o.z) - num(o.h) * 0.45, Math.max(10 * px, 6 + num(o.h) * 0.3), 0, TAU);
     ctx.stroke();
   }
   /** Ghost of the cluster that would be planted: green where it can grow, red where not. */
@@ -2131,6 +2700,7 @@
   function drawLabels(ctx, view) {
     const P = BH.Flowers && BH.Flowers.patches;
     if (!P || !P.length) return;
+    if (safeDirty) computeSafe();
     const z = view.zoom;
     const minPlants = z < 0.9 ? 12 : z < 1.6 ? 5 : 2;
     labelOrder.length = 0;
@@ -2162,6 +2732,8 @@
     const pctText = frac >= 0 ? PCT[Math.round(clamp(frac, 0, 1) * 100)] : extra;
     if (frac < 0 && lc.extra !== extra) { lc.extra = extra; ctx.font = labelSmall; lc.ew = ctx.measureText(extra).width; }
     const w = 22 + lc.w + 9 + (frac >= 0 ? pctW : lc.ew) + 10, hh = 24, x0 = sx - w / 2, y0 = sy - hh / 2;
+    // a label half under a docked card is noise: keep to the free area
+    if (x0 < safe.left - 8 || x0 + w > safe.right + 8 || y0 < safe.top - 4 || y0 + hh > safe.bottom + 8) return n;
     for (let i = 0; i < n; i++) { const r = labelRects[i]; if (x0 < r.x1 && x0 + w > r.x0 && y0 < r.y1 && y0 + hh > r.y0) return n; }
     const r = labelRects[n];
     r.x0 = x0 - 4; r.y0 = y0 - 3; r.x1 = x0 + w + 4; r.y1 = y0 + hh + 3;
@@ -2188,6 +2760,7 @@
     if (!sel || (BH.camera && BH.camera.following)) return;
     const o = sel.ref;
     if (!o || o.dead || (sel.type === 'bee' && !o.visible)) return;
+    if (sel.type === 'life' && o.visible === false) return;
     const wx = sel.type === 'flower' ? o.x + num(o.swayX) : o.x, wy = sel.type === 'hive' ? o.y - 30 : o.y - num(o.z);
     if (!Number.isFinite(wx)) return;
     const z = view.zoom, sx = (wx - view.cx) * z + view.w / 2, sy = (wy - view.cy) * z + view.h / 2;
@@ -2216,15 +2789,66 @@
     layout.narrow = narrow; layout.medium = medium;
     root.dataset.layout = narrow ? 'narrow' : medium ? 'medium' : 'wide';
     if (changed) {
-      // the journal lives in the left column on wide screens, inside the sheet on phones
-      if (narrow && R.journal.parentNode !== R.sideBody) R.sideBody.appendChild(R.journal);
-      else if (!narrow && R.journal.parentNode !== R.left) R.left.appendChild(R.journal);
+      // the journal lives in the left column on wide screens, inside the sheet on phones;
+      // notices stay in the left column: docked above the journal, or (phones) under the
+      // clock card and inspector
+      if (narrow) {
+        if (R.journal.parentNode !== R.sideBody) R.sideBody.appendChild(R.journal);
+      } else {
+        if (R.journal.parentNode !== R.left) R.left.appendChild(R.journal);
+        sheetHidden = false;
+      }
       applySidebarState();
     }
     sizeChart(); sizeComb(); sizeCombBig();
     if (pop) placePop(pop.el, pop.anchor);
-    // phones: notices appear just below the clock card instead of over it
-    setStyle(R.top, 'top', narrow ? Math.round(R.clock.offsetHeight + 16) + 'px' : '');
+    markSafeDirty();
+  }
+
+  // ---- safe rect: the canvas area the docked cards leave free (main frames the apiary in it).
+  // Only the docked furniture counts — columns, the sidebar (unless collapsed), the toolbar, and
+  // on phones the clock card and the sheet's handle — never transient things (inspector, tray,
+  // toasts, the sheet while it is briefly tucked away), so the framing doesn't jump about.
+  const safe = { left: 0, top: 0, right: 1, bottom: 1 };
+  const sent = { left: NaN, top: NaN, right: NaN, bottom: NaN };
+  let safeDirty = true, safeTimer = 0, sheetHeadH = 58;
+  function markSafeDirty() {
+    safeDirty = true;
+    if (!built) return;
+    clearTimeout(safeTimer);                        // announce once things settle (e.g. the sidebar's width transition)
+    safeTimer = setTimeout(emitSafe, 160);
+  }
+  function computeSafe() {
+    safeDirty = false;
+    const W = Math.max(1, window.innerWidth), H = Math.max(1, window.innerHeight);
+    let l = 0, t = 0, r = W, b = H;
+    if (built) {
+      const gap = layout.narrow ? 8 : 16;
+      const rect = (el) => el.getBoundingClientRect();
+      const tb = rect(R.toolbar);
+      if (layout.narrow) {
+        t = rect(R.clock).bottom + gap;
+        if (R.sideHead && R.sideHead.offsetHeight > 0) sheetHeadH = R.sideHead.offsetHeight + 2;
+        b = (tb.height > 0 ? tb.top : H - 60) - gap - sheetHeadH - gap;
+      } else {
+        const lc = rect(R.left);
+        if (lc.width > 0) l = lc.right + gap;
+        if (!prefs.sidebar) { const sd = rect(R.side); if (sd.width > 0) r = sd.left - gap; }
+        if (tb.height > 0) b = tb.top - gap;
+      }
+      // a tiny window keeps a usable rect
+      if (r - l < W * 0.3) { l = 0; r = W; }
+      if (b - t < H * 0.25) { t = 0; b = H; }
+    }
+    safe.left = Math.round(l); safe.top = Math.round(t); safe.right = Math.round(r); safe.bottom = Math.round(b);
+  }
+  function emitSafe() {
+    safeTimer = 0;
+    computeSafe();
+    const moved = Math.abs(safe.left - sent.left) > 1 || Math.abs(safe.top - sent.top) > 1 || Math.abs(safe.right - sent.right) > 1 || Math.abs(safe.bottom - sent.bottom) > 1;
+    if (!moved) return;
+    sent.left = safe.left; sent.top = safe.top; sent.right = safe.right; sent.bottom = safe.bottom;
+    BH.events.emit('safeRect', { left: safe.left, top: safe.top, right: safe.right, bottom: safe.bottom });
   }
 
   function buildDom() {
@@ -2236,6 +2860,8 @@
     R.left.appendChild(R.clock);
     R.insp = h('section', { class: 'card inspector', hidden: true, 'aria-label': 'Inspector', 'aria-live': 'polite' });
     R.left.appendChild(R.insp);
+    R.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });
+    R.left.appendChild(R.toasts);
     R.journal = buildJournal();
     R.left.appendChild(R.journal);
     root.appendChild(R.left);
@@ -2251,8 +2877,6 @@
     R.top = h('div', { class: 'col-top' });
     R.follow = buildFollowPill();
     R.top.appendChild(R.follow);
-    R.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });
-    R.top.appendChild(R.toasts);
     root.appendChild(R.top);
     R.wxMenu = buildWeatherMenu();
     root.appendChild(R.wxMenu);
@@ -2263,7 +2887,9 @@
     R.combModal = buildCombModal();
     R.night = buildNightVeil();
     root.appendChild(R.night);
-    setJournalCollapsed(prefs.journal);
+    setJournalCollapsed(prefs.journal, false);
+    setJournalFilter(prefs.jfilter);
+    setCombAspect(BH.Hive && BH.Hive.frames);
   }
 
   function refreshAll() {
@@ -2278,6 +2904,8 @@
   const UI = (BH.UI = {
     overlays: { nectar: false, trails: false, labels: false },
     selected: null,
+    /** True while a modal (comb view, help) or the skip veil hides most of the world. */
+    covering: false,
 
     init() {
       if (built) return;
@@ -2287,7 +2915,7 @@
       built = true;
       wireEvents();
       window.addEventListener('keydown', onKey);
-      BH.events.on('resize', applyLayout);          // main re-emits window resizes (and DPR changes)
+      BH.events.on('resize', applyLayout);          // main re-emits window resizes
       document.addEventListener('pointerdown', (ev) => {
         if (pop && !pop.el.contains(ev.target) && !pop.anchor.contains(ev.target)) closePop();
       }, true);
@@ -2295,13 +2923,19 @@
       if (window.ResizeObserver) {
         const ro = new ResizeObserver(() => { sizeChart(); sizeComb(); sizeCombBig(); });
         ro.observe(R.chartWrap); ro.observe(R.combWrap); ro.observe(R.combStage);
+        // the docked cards' sizes define the safe rect (sidebar width transition, clock height…)
+        const so = new ResizeObserver(markSafeDirty);
+        so.observe(R.left); so.observe(R.side); so.observe(R.toolbar); so.observe(R.clock);
       }
       if (BH.Bees && BH.Bees.showTrails) UI.overlays.trails = true;
       snapshotDay();
       refreshAll();
       applyLayout();                                 // after the first fill, so measured heights are real
+      // main reads the first safe rect directly; only later changes are announced
+      computeSafe();
+      sent.left = safe.left; sent.top = safe.top; sent.right = safe.right; sent.bottom = safe.bottom;
       showIntro();
-      log('Day ' + sim.day + ' · the colony stirs before dawn', 'day');
+      log('Day ' + sim.day + ' · a summer morning in Bloomhollow — the colony wakes', 'day');
     },
 
     update(dtReal) {
@@ -2311,6 +2945,10 @@
       if (modal === R.combModal) renderCombBig(view); else renderCombPanel(view);
       hoverAcc += dtReal;
       if (hoverAcc >= HOVER_INTERVAL) { hoverAcc = 0; updateHover(); }
+      // the selection ring, hover mark, plant ghost and sparkles animate: keep frames coming
+      // (main may skip rendering while paused or idle)
+      renderAcc += dtReal;
+      if (renderAcc >= RENDER_ASK_S && (UI.selected || hover.ref || plant.on || plant.fx.length)) { renderAcc = 0; askRender(); }
       domAcc += dtReal;
       if (domAcc >= DOM_INTERVAL) {
         domAcc = 0;
@@ -2319,7 +2957,7 @@
         if (UI.selected) refreshInspector();
         refreshFollowPill(); refreshToggles(); refreshWeatherBtn();
         if (modal === R.combModal) refreshCombModal();
-        snapshotDay(); flushAgg(false); checkDawn(); flushJournal();
+        snapshotDay(); flushAgg(false); checkDawn(); flushJournal(); retireToasts();
         setClass(root, 'is-night', num(envObj().darkness) > 0.6);
       }
       chart.acc += dtReal;
@@ -2332,8 +2970,11 @@
       dismissIntro();
       closePop();
       if (skip) return;
-      if (plant.on) { doPlant(wx, wy); return; }
-      const hit = pickAt(wx, wy, { type: null, ref: null });
+      if (plant.on) { doPlant(wx, wy); askRender(); return; }
+      // the click means what the tooltip said: reuse the last hover pick when the pointer hasn't moved
+      let hit = null;
+      if (hover.active && hover.ref && sp && sp.x === hover.psx && sp.y === hover.psy && !(hover.ref.dead || hover.ref.visible === false)) hit = { type: hover.type, ref: hover.ref };
+      else hit = pickAt(wx, wy, { type: null, ref: null });
       if (hit.type === 'bee') { select('bee', hit.ref); followBee(hit.ref); }
       else if (hit.type) { select(hit.type, hit.ref); stopFollow(); }
       else { select(null); stopFollow(); }
@@ -2342,13 +2983,14 @@
 
     onWorldHover(wx, wy, ev, sp) {
       if (!(wx === wx) || !sp) {
-        if (hover.active) { hover.active = false; hover.ref = null; hover.type = null; hideTip(); if (BH.canvas) setClass(BH.canvas, 'bh-pointer', false); }
+        if (hover.active) { hover.active = false; hover.ref = null; hover.type = null; hideTip(); if (BH.canvas) setClass(BH.canvas, 'bh-pointer', false); askRender(); }
         return;
       }
       if (!hover.active) hoverAcc = HOVER_INTERVAL;      // pick at once when the pointer arrives
       hover.active = true; hover.wx = wx; hover.wy = wy;
       if (hover.sx !== sp.x || hover.sy !== sp.y) {
         hover.sx = sp.x; hover.sy = sp.y;
+        if (plant.on) askRender();                         // the planting ghost follows the pointer
         // keep a visible tooltip glued to the cursor between picks (transform only)
         if (R.tip && R.tip._h === false && !modal) {
           const tr = 'translate(' + Math.round(Math.min(sp.x + 16, window.innerWidth - 240)) + 'px,' + Math.round(sp.y + 18) + 'px)';
@@ -2358,7 +3000,8 @@
     },
 
     drawWorldOverlay(ctx, view) {
-      if (UI.overlays.nectar) ask('Flowers', 'drawNectarOverlay', ctx, view);
+      // one labeller at a time: with the UI's own bed labels on, the nectar map draws none
+      if (UI.overlays.nectar) ask('Flowers', 'drawNectarOverlay', ctx, view, UI.overlays.labels ? NO_LABELS : null);
       if (UI.overlays.trails && BH.Bees && typeof BH.Bees.drawTrails === 'function') ask('Bees', 'drawTrails', ctx, view);
       drawHoverMark(ctx, view);
       drawSelection(ctx, view);
@@ -2367,22 +3010,32 @@
     },
 
     drawScreenOverlay(ctx, view) {
-      // the real nectar map already carries patch labels; don't stack two sets
-      if (UI.overlays.labels && !(UI.overlays.nectar && BH.Flowers && !BH.Flowers.stub)) drawLabels(ctx, view);
+      if (UI.overlays.labels) drawLabels(ctx, view);
       drawOffscreen(ctx, view);
     },
 
     toast,
 
     // ---- additions -------------------------------------------------------
+    /** The canvas area (CSS px) not covered by docked cards: {left, top, right, bottom}.
+     *  Cheap; 'safeRect' is emitted (debounced) when it changes. */
+    safeRect() {
+      if (safeDirty) computeSafe();
+      return { left: safe.left, top: safe.top, right: safe.right, bottom: safe.bottom };
+    },
+    /** A modal dialog is open (camera keys should leave the world alone). */
+    isModalOpen() { return !!modal; },
     /** Add a line to the garden journal: log(text, kind). */
     log,
-    /** Select something programmatically: select('bee'|'flower'|'hive'|'life', ref) or select(null). */
+    /** Select something programmatically: select('bee'|'flower'|'hive'|'life'|'place', ref) or select(null). */
     select(type, ref) { select(type || null, ref || null); },
     setOverlay,
     setPlantMode,
     followRandomBee,
-    skipToDawn,
+    skipToMorning,
+    /** Old name of skipToMorning. */
+    skipToDawn: skipToMorning,
+    toggleView,
     openHive: openComb,
     openHelp() { openModal(R.help); },
     closeModal,

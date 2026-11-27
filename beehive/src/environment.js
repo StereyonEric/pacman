@@ -3,16 +3,19 @@
  * BH.Env — sky, light, weather and atmosphere.
  *
  *   astronomy   sun & moon position from the clock (sunrise 05:45, sunset 20:15),
- *               cast-shadow vector for the ¾ view, a moon with phases.
+ *               cast-shadow vector for the ¾ view (the storybook sun arcs across
+ *               the top of the map, so shadows fall toward the viewer), a moon
+ *               with phases.
  *   climate     a Markov weather chain (clear/partly/overcast/rain/storm/fog)
  *               with smooth transitions, morning ground mist, diurnal
  *               temperature, noise-driven wind with gusts, wetness, rainbow,
  *               lightning + thunder, and the bees' "forage" suitability.
  *   visuals     rain streaks, splashes, pond/stream/puddle ripples, puddles,
  *               drifting cloud shadows, fog banks, fireflies, water glints,
- *               a rainbow, a low-res light map (ambient colour grading +
- *               registered lights, composited with 'multiply'), an additive
- *               emissive glow pass, vignette and lightning flashes.
+ *               a rainbow, colour grading (a 'multiply' tint, or a low-res light
+ *               map when lamps or fireflies are lit, plus an 'overlay' glow of low
+ *               sun), an additive emissive pass, lightning flashes and a CSS
+ *               vignette layer. setQuality() trims the optional passes.
  *
  * Time bases (why there are two):
  *   - Climate advances with *simulation* time so the weather, temperature and
@@ -43,10 +46,16 @@
   const SUN_MIDNIGHT_ALT = -0.6;                        // how far below the horizon at midnight
   const HORIZON_COS = Math.cos((TAU * (SUNRISE - SOLAR_NOON)) / 24);
   const AZIMUTH_RAD_PER_HOUR = (15 * Math.PI) / 180;    // bearing sweeps 15° per hour
+  /** Storybook sky: the sun (and moon) arc across the top of the map, a little "behind"
+   *  the scene, so cast shadows fall toward the viewer (down-screen) where they ground
+   *  the objects, and afternoon light agrees with the painted upper-left highlights.
+   *  The bias tilts the path north so even dawn and dusk shadows never point up-screen. */
+  const SKY_NORTH_BIAS = 0.3;
   const SHADOW_LEN_MIN = 0.3, SHADOW_LEN_MAX = 2.6;     // shadow length per unit of height
   const SHADOW_Y_FORESHORTEN = 0.6;                     // ¾ view squashes north-south distances
   const LUNAR_CYCLE_DAYS = 12;                          // stylised (real 29.5) so phases change within a session
   const MOON_START_PHASE = 0.36;                        // waxing gibbous on day 1 → full moon on day 2-3
+  const NIGHT_ALT = -0.03;                              // sun altitude below which it counts as night
 
   // ---- light & colour grading -------------------------------------------
   const NIGHT_RGB = [50, 62, 114];                      // ≈ #1d2a55 multiply, softened so the garden stays legible
@@ -61,28 +70,37 @@
     [SUNRISE - 1.6, NIGHT_RGB, NO_HAZE, 0],
     [SUNRISE - 0.8, [84, 94, 150], [130, 112, 180], 0.05],   // nautical twilight: deep blue
     [SUNRISE - 0.25, [150, 162, 206], [255, 150, 160], 0.25], // first light: cool sky light, rose glow
-    [SUNRISE + 0.3, [226, 206, 198], [255, 166, 118], 0.25], // sunrise: peach glow
-    [SUNRISE + 1.0, [248, 228, 212], [255, 188, 128], 0.13],
-    [SUNRISE + 2.0, [255, 244, 232], [255, 216, 168], 0.05],
+    [SUNRISE + 0.25, [222, 208, 204], [255, 160, 112], 0.32], // sunrise: peach glow
+    [SUNRISE + 0.65, [240, 224, 212], [255, 170, 110], 0.33], // the sun clears the trees: warm and glowing
+    [SUNRISE + 1.4, [250, 238, 224], [255, 192, 128], 0.16],
+    [SUNRISE + 2.4, [255, 248, 238], [255, 218, 168], 0.05],
     [SUNRISE + 3.3, [255, 252, 247], NO_HAZE, 0],
     [SOLAR_NOON, [255, 255, 255], NO_HAZE, 0],
     [SUNSET - 3.4, [255, 251, 243], NO_HAZE, 0],
-    [SUNSET - 1.9, [255, 236, 204], [255, 196, 110], 0.09],  // golden hour begins
-    [SUNSET - 0.9, [250, 212, 164], [255, 168, 76], 0.2],    // deep gold
-    [SUNSET - 0.2, [234, 182, 160], [255, 136, 96], 0.2],    // sunset: orange-rose
-    [SUNSET + 0.35, [172, 140, 172], [224, 120, 150], 0.08], // dusk: rose-violet
-    [SUNSET + 0.95, [106, 100, 166], [120, 100, 190], 0.04], // blue hour
+    // Evening: the multiply stays light and only slightly warm (strong warm multiplies
+    // strip blue from green grass and turn it olive); the 'overlay' glow carries the gold
+    // (an orange with green below 128 lifts red and trims green: golden, not lime).
+    [SUNSET - 1.9, [255, 246, 234], [255, 140, 60], 0.22],   // golden hour begins
+    [SUNSET - 0.9, [255, 238, 224], [255, 118, 40], 0.42],   // deep gold
+    [SUNSET - 0.2, [246, 216, 204], [255, 96, 56], 0.4],     // sunset: orange-rose
+    [SUNSET + 0.35, [168, 156, 210], [236, 128, 168], 0.16], // dusk: lavender-blue light that keeps the greens, rose afterglow
+    [SUNSET + 0.95, [106, 108, 180], [124, 110, 196], 0.05], // blue hour
     [SUNSET + 1.7, NIGHT_RGB, NO_HAZE, 0],
     [24, NIGHT_RGB, NO_HAZE, 0],
   ];
-  const FOG_HAZE_RGB = [222, 228, 236];                 // fog scatters light: bright, low contrast
+  const FOG_HAZE_CSS = 'rgb(222,228,236)';             // fog scatters light: bright, low contrast
+  const HAZE_FAR = 0.12;                                // sun glow on the side away from the sun (fraction): that side falls into cool shade
   const LIGHTMAP_SCALE = 0.25;          // light map resolution relative to CSS px (lights are soft)
   const MAX_LIGHTS = 600;
-  const LIGHT_TINT = 0.7, LIGHT_ADD = 0.5; // light-map passes: warm tint (source-over) + brightness (lighter)
-  const EMISSIVE_RADIUS = 0.2;          // bloom radius as a fraction of the light radius
-  const EMISSIVE_ALPHA = 0.42;
+  const LIGHT_TINT = 0.7, LIGHT_ADD = 0.42; // light-map passes: warm tint (source-over) + brightness (lighter)
+  /** Emissive pass per light ('lighter', after the multiply): a cream core that never clips
+   *  to lemon, and a wide, faint amber skirt that warms the pool on the ground. A multiply
+   *  alone cannot make green grass look warm: it brings it back to lime/olive. */
+  const EMISSIVE_RADIUS = 0.5;          // bloom + pool radius as a fraction of the light radius
+  const EMISSIVE_ALPHA = 0.46;
   const GLOW_SPRITE_PX = 128;
-  const ANTISUN_TINT = [206, 198, 232]; // cool violet on the side away from a low sun
+  const GLOW_STOPS = [[0, 1], [0.12, 0.86], [0.3, 0.52], [0.52, 0.22], [0.75, 0.06], [1, 0]]; // soft glow falloff (offset, alpha)
+  const ANTISUN_TINT = [202, 210, 238]; // cool blue on the side away from a low sun (keeps greens green)
 
   // ---- weather -----------------------------------------------------------
   const WEATHER_TYPES = ['clear', 'partly', 'overcast', 'rain', 'storm', 'fog'];
@@ -98,8 +116,9 @@
   /** Base transition weights of the Markov chain (modified by time of day in pickNext). */
   const TRANSITIONS = {
     clear:    { clear: 0.18, partly: 0.6, overcast: 0.1, fog: 0.12 },
-    partly:   { clear: 0.42, partly: 0.08, overcast: 0.24, rain: 0.17, storm: 0.09 },
-    overcast: { partly: 0.42, overcast: 0.06, rain: 0.3, storm: 0.12, fog: 0.1 },
+    // rain & storms are kept to about one episode a day: drama, but mostly a sunny garden
+    partly:   { clear: 0.48, partly: 0.13, overcast: 0.24, rain: 0.1, storm: 0.05 },
+    overcast: { partly: 0.5, overcast: 0.11, rain: 0.22, storm: 0.07, fog: 0.1 },
     rain:     { clear: 0.15, partly: 0.5, overcast: 0.2, rain: 0.03, storm: 0.12 },
     storm:    { rain: 0.55, overcast: 0.22, partly: 0.23 },
     fog:      { clear: 0.5, partly: 0.4, overcast: 0.1 },
@@ -120,8 +139,12 @@
 
   // ---- temperature (°C) ---------------------------------------------------
   const TEMP_MIN = 12, TEMP_MAX = 24, TEMP_MIN_HOUR = 5.5, TEMP_MAX_HOUR = 15;
+  const TEMP_RISE_SHAPE = 0.8;           // <1: the morning warms quickly after sunrise, as real air does
   const TEMP_DAY_VARIATION = 2.6;        // ± per-day offset
   const RATE_TEMP = 1.3;                 // thermal inertia (1 / hour)
+  /** Clouds damp the daily swing around a pivot: an overcast night stays ~1 °C warmer,
+   *  an overcast afternoon ~3.5 °C cooler, and a grey morning still warms after dawn. */
+  const CLOUD_DAMP = 0.42, CLOUD_PIVOT_TEMP = 15;
 
   // ---- wind ----------------------------------------------------------------
   const WIND_DRIFT_MAX = 26;             // drift (world units / s) at strength 1
@@ -134,21 +157,31 @@
   const DEW_MAX = 0.22;                  // clear, calm nights leave the grass dewy until mid-morning
 
   // ---- lightning -------------------------------------------------------------
-  const STRIKE_GAP_SIM = [2.5, 9];       // sim seconds between strikes (stretched at high speed)
+  const STRIKE_GAP_SIM = [1.6, 5.5];     // sim seconds between strikes (stretched at high speed)
   const SOUND_SEC_PER_KM = 2.9;
-  const FLASH_DECAY = 11;                // 1/s: how fast a flash fades
+  const FLASH_HOLD = 0.12;               // s: a strike lights the whole scene for a readable moment…
+  const FLASH_DECAY = 15;                // 1/s: …then drops fast
+  const AFTERGLOW = 0.3, AFTERGLOW_TAU = 0.4; // …leaving a dim cold afterglow (fraction, s)
 
   // ---- forage (bees) ------------------------------------------------------------
-  const FLIGHT_MIN_TEMP = 10.5, FLIGHT_GOOD_TEMP = 16.5, FLIGHT_HOT = 31, FLIGHT_TOO_HOT = 38;
+  // honey bees fly from about 9-10 °C in sunshine and work at full pace from about 14 °C
+  const FLIGHT_MIN_TEMP = 9, FLIGHT_GOOD_TEMP = 14, FLIGHT_HOT = 31, FLIGHT_TOO_HOT = 38;
 
   // ---- particles & fx ----------------------------------------------------------
   const RAIN_MAX = 900;
   const RAIN_LAYERS = [ // far → near
-    { speed: 720, len: 9, width: 0.8, alpha: 0.2 },
-    { speed: 960, len: 14, width: 1.0, alpha: 0.28 },
-    { speed: 1260, len: 21, width: 1.35, alpha: 0.36 },
+    { speed: 720, len: 10, width: 0.9, alpha: 0.3 },
+    { speed: 960, len: 15, width: 1.15, alpha: 0.4 },
+    { speed: 1260, len: 22, width: 1.5, alpha: 0.5 },
   ];
-  const RAIN_COLOR = 'rgb(216,228,244)';
+  const RAIN_RGB = [216, 228, 244];     // streaks are drawn after the light multiply, tinted by it
+  const RAIN_LIT_FLOOR = 0.42;          // how much of the streak colour survives the darkest grade
+  const STORM_RAIN_ALPHA = 1.4, STORM_RAIN_LEN = 1.3; // storms: denser-looking, longer streaks…
+  const STORM_NEAR = { every: 7, len: 34, width: 1.7, alpha: 0.45 }; // …plus a sparse near layer
+  const RAIN_VEIL_RGB = [128, 140, 158], RAIN_VEIL_ALPHA = 0.14; // distant rain softens the scene
+  /** Grey skies mute colour. A true 'saturation' blend is a slow full-screen pass, so the
+   *  muting is a cheap grey wash folded into the rain veil (one solid fill). */
+  const WASH_RGB = [134, 140, 148], WASH_K = 0.36;
   const SPLASH_MAX = 160, SPLASH_DENSITY = 0.0006, SPLASH_RATE_CAP = 130;
   const RIPPLE_MAX = 200, RIPPLE_DENSITY = 0.0011, STREAM_RIPPLE_RATE = 26, PUDDLE_RIPPLE_RATE = 2.2; // last: per puddle per s
   const RIPPLE_COLOR = 'rgb(230,242,250)';
@@ -160,7 +193,11 @@
   const FIREFLY_RGB = '#dcff7a', FIREFLY_LIGHT = '#b8f060';
   const GLINT_DASHES = 26;
   const MOTE_COUNT = 70, MOTE_RGB = '#ffe2a6'; // pollen & dust glittering in low sunlight
-  const VIGNETTE_SCALE = 0.25;
+  /** Vignette: a fixed CSS layer over the canvas (no canvas work), opacity driven from
+   *  darkness and storms. Colour stops match the old canvas vignette. */
+  const VIGNETTE_CSS = 'position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;' +
+    'background:radial-gradient(circle farthest-corner at 50% 47%, rgba(26,22,40,0) 42%, rgba(26,22,40,0.35) 77%, rgba(26,22,40,0.85) 100%)';
+  const VIGNETTE_UPDATE_S = 0.2;        // opacity is written at most 5× a second
 
   // ======================================================================
   // State
@@ -185,9 +222,10 @@
   /** Visual state (animation-time driven). */
   const ambient = [255, 255, 255];   // multiply colour from time of day, weather and moon
   const ambientNow = [255, 255, 255]; // …plus this frame's lightning
-  const haze = [255, 255, 255, 0];  // screen-blended glow: rgb + alpha
+  const haze = [255, 255, 255, 0];  // low-sun glow ('overlay', from the sun's side): rgb + alpha
+  let fogGlow = 0;                  // even pale glow of fog ('screen')
   let antisunAmt = 0;             // strength of the directional low-sun grading
-  let sceneDesat = 0;             // 0..1 desaturation applied before the light map
+  let sceneDesat = 0;             // 0..1 how muted the colours are (grey skies, fog), see WASH_K
   let lightVis = 0;               // how visible registered lights are (0 by day)
   let fireflyActivity = 0;
   let glintSun = 0, glintMoon = 0, moteAmt = 0;
@@ -201,7 +239,8 @@
 
   // canvases & sprites (built lazily / at init)
   let lightCanvas = null, lightCtx = null, antisunGrad = null;
-  let vignetteCanvas = null;
+  let vignetteEl = null, vignetteOpacity = -1, vignetteTimer = 0;
+  let quality = 0;                // 0 full, 1 no vignette / colour wash / cloud shadows, 2 minimal (see setQuality)
   let rainbowSprite = null;
   const cloudSprites = [], fogSprites = [];
   const glowCache = new Map();
@@ -241,6 +280,13 @@
   }
   /** Compass bearing (radians from north, clockwise): east at dawn, south at noon, west at dusk. */
   function solarBearing(hour) { return Math.PI + (hour - SOLAR_NOON) * AZIMUTH_RAD_PER_HOUR; }
+  /** Ground unit vector toward a body at bearing b, mirrored north-south for the
+   *  storybook sky (see SKY_NORTH_BIAS). Writes o.dirX / o.dirY. */
+  function skyDir(o, b) {
+    const x = Math.sin(b), y = Math.cos(b) - SKY_NORTH_BIAS;
+    const l = Math.hypot(x, y) || 1;
+    o.dirX = x / l; o.dirY = y / l;
+  }
 
   const SUN_COLOR_KEYS = ['#ffb36b', '#ffd49a', '#ffe9c4', '#fff6e0'];
   let sunColorIdx = -1;
@@ -250,8 +296,7 @@
     const alt = solarAltitude(hour);
     const b = solarBearing(hour);
     sun.altitude = alt;
-    sun.dirX = Math.sin(b);
-    sun.dirY = -Math.cos(b);
+    skyDir(sun, b);
     sun.azimuth = b;
     sun.elevation = Math.asin(clamp(alt, -1, 1));
     // Shadow length per unit height = 1 / tan(elevation), clamped so dawn
@@ -277,8 +322,7 @@
     const b = solarBearing(mh);
     moon.phase = phase;
     moon.altitude = solarAltitude(mh) * 0.95;
-    moon.dirX = Math.sin(b);
-    moon.dirY = -Math.cos(b);
+    skyDir(moon, b);
     moon.illumination = (1 - Math.cos(TAU * phase)) / 2;
     moon.name = moonPhaseName(phase);
   }
@@ -302,7 +346,7 @@
   /** Per-day deterministic rolls (independent of how time was advanced). */
   function dayRoll(dayIndex, salt) { return M.hash2(dayIndex * 7919 + salt, BH.seed ^ 0x51ed); }
   function mistAmount(dayIndex) {
-    if (dayIndex === 0) return 0.8; // the first morning is always misty: a gentle opening shot
+    if (dayIndex === 0) return 0.2; // the first sunrise: just a few wisps over the water, lifting as it warms
     return dayRoll(dayIndex, 1) < MIST_CHANCE ? 0.35 + 0.55 * dayRoll(dayIndex, 2) : 0;
   }
   function dayTempOffset(dayIndex) {
@@ -310,11 +354,12 @@
     return (dayRoll(dayIndex, 3) * 2 - 1) * TEMP_DAY_VARIATION;
   }
 
-  /** Clear-sky temperature curve: coldest at 05:30, warmest at 15:00. */
+  /** Clear-sky temperature curve: coldest at 05:30, warmest at 15:00 (rising fastest mid-morning). */
   function diurnalTemp(hour) {
     let u;
     if (hour >= TEMP_MIN_HOUR && hour < TEMP_MAX_HOUR) {
-      u = 0.5 - 0.5 * Math.cos((Math.PI * (hour - TEMP_MIN_HOUR)) / (TEMP_MAX_HOUR - TEMP_MIN_HOUR));
+      const x = Math.pow((hour - TEMP_MIN_HOUR) / (TEMP_MAX_HOUR - TEMP_MIN_HOUR), TEMP_RISE_SHAPE);
+      u = 0.5 - 0.5 * Math.cos(Math.PI * x);
     } else {
       const d = (hour - TEMP_MAX_HOUR + 24) % 24;
       u = 0.5 + 0.5 * Math.cos((Math.PI * d) / (24 - (TEMP_MAX_HOUR - TEMP_MIN_HOUR)));
@@ -385,17 +430,25 @@
     chain.rainAmount = type === 'rain' ? rngWeather.range(0.32, 0.82) : type === 'storm' ? rngWeather.range(0.88, 1) : 0;
     chain.next = pickNext(type, startTotalHours + chain.remaining);
     setWeatherType(type);
-    syncForecast();
+    syncForecast(startTotalHours);
   }
 
-  function syncForecast() {
+  /** Publish the forecast (Env.next) as seen at `nowTotalHours`. */
+  function syncForecast(nowTotalHours) {
     const n = Env.next;
     if (Env.weatherMode === 'auto') {
       n.weather = chain.next; n.inHours = Math.max(0, chain.remaining); n.held = false;
     } else {
       n.weather = Env.weatherMode; n.inHours = Infinity; n.held = true;
     }
-    n.label = WEATHER[n.weather].label;
+    // label the forecast for the moment it arrives ('Clear', not 'Sunny', after dark)
+    n.label = labelFor(n.weather, solarAltitude(hourOf(nowTotalHours + (n.held ? 0 : n.inHours))) < NIGHT_ALT);
+  }
+
+  /** Human label for a weather type; a clear night sky is 'Clear', not 'Sunny'. */
+  function labelFor(type, night) {
+    if (type === 'clear' && night) return 'Clear';
+    return (WEATHER[type] && WEATHER[type].label) || String(type);
   }
 
   /** Exponential approach whose rate is limited both in game hours and in animation seconds. */
@@ -430,10 +483,12 @@
     c.storm = blend(c.storm, chain.type === 'storm' ? 1 : 0, RATE_STORM, dtH, dtAnim);
     c.mist = blend(c.mist, mistTarget(totalHours), RATE_MIST, dtH, dtAnim);
 
-    // temperature: diurnal curve + day offset; clouds cool days and insulate nights
+    // temperature: diurnal curve + day offset; clouds damp the swing (cooler afternoons,
+    // milder nights) but never make a grey morning colder than its dawn low
     const dayF = smooth(-0.05, 0.3, solarAltitude(h));
-    const tTarget = diurnalTemp(h) + tempOffsetAt(totalHours)
-      - c.cloud * (3.8 * dayF - 2.2 * (1 - dayF)) - 2.6 * c.rain - 1.2 * c.storm - 1.2 * c.weatherFog;
+    const dT = diurnalTemp(h);
+    const tTarget = dT + tempOffsetAt(totalHours)
+      - CLOUD_DAMP * c.cloud * (dT - CLOUD_PIVOT_TEMP) - 2.6 * c.rain - 1.2 * c.storm - 1.2 * c.weatherFog;
     c.temperature = M.approach(c.temperature, tTarget, RATE_TEMP, dtH);
 
     // wetness: soaks up in rain, dries over a few hours (faster in sun, warmth and wind);
@@ -554,7 +609,7 @@
     const night = 1 - smooth(-0.2, 0.06, alt);
     const gloom = 0.32 * smooth(0.6, 1, c.cloud) * (0.4 + 0.6 * Math.max(c.rain, c.storm));
     E.darkness = clamp(Math.max(night, gloom), 0, 1);
-    E.isNight = alt < -0.03;
+    E.isNight = alt < NIGHT_ALT;
     E.phase = BH.Clock.phase(hour);
 
     const tempF = smooth(FLIGHT_MIN_TEMP, FLIGHT_GOOD_TEMP, c.temperature) * (1 - 0.6 * smooth(FLIGHT_HOT, FLIGHT_TOO_HOT, c.temperature));
@@ -599,20 +654,15 @@
     r = lerp(r, lum * 0.95, desat); g = lerp(g, lum * 0.99, desat); bl = lerp(bl, Math.min(255, lum * 1.07), desat);
     const dim = 1 - (0.12 * overcast + 0.12 * c.rain + 0.22 * c.storm) * (1 - 0.7 * night);
     r *= dim * (1 - 0.07 * overcast); g *= dim * (1 - 0.035 * overcast); bl *= dim; // grey days read cool
-    // Multiply can only tint, never desaturate: a separate 'saturation' pass mutes colour
-    // under grey skies and fog, and a little at night (colour vision fades in the dark).
+    // Multiply can only tint, never desaturate: a grey wash (see WASH_K) mutes colour under
+    // grey skies and fog, and a little at night (colour vision fades in the dark).
     sceneDesat = clamp((0.42 * overcast + 0.3 * c.weatherFog) * (1 - night) + 0.22 * night, 0, 0.6);
 
     // low-sun glow needs a clear sky; ground mist catches it and glows in the same hue,
-    // while real fog replaces it with a pale, flat brightness
+    // while real fog replaces it with a pale, flat brightness (a separate even glow)
     ha *= (1 - 0.85 * overcast) * (1 - 0.6 * c.weatherFog);
     ha += c.mist * 0.06 * (1 - night) * (ha > 0.01 ? 1 : 0);
-    const fogGlow = c.weatherFog * 0.2 * (1 - night);
-    if (fogGlow > 0.001) {
-      const k = fogGlow / (ha + fogGlow);
-      hr = lerp(hr, FOG_HAZE_RGB[0], k); hg = lerp(hg, FOG_HAZE_RGB[1], k); hb = lerp(hb, FOG_HAZE_RGB[2], k);
-      ha += fogGlow;
-    }
+    fogGlow = c.weatherFog * 0.2 * (1 - night);
 
     ambient[0] = r; ambient[1] = g; ambient[2] = bl;
     haze[0] = hr; haze[1] = hg; haze[2] = hb; haze[3] = ha;
@@ -625,18 +675,20 @@
   // ======================================================================
 
   /** Soft radial glow in a colour, cached per (colour, variant).
-   *  variant 'boost' saturates it (light map: warm lamps make warm pools, not
-   *  merely "less dark" ones); 'warm' shifts it toward amber (additive bloom:
-   *  pale yellow added to green grass would read lime). */
+   *  variant 'boost' saturates it toward amber (light map: warm lamps make warm pools,
+   *  not merely "less dark" ones); 'warm' shifts it toward amber (additive glints:
+   *  pale yellow added to green grass would read lime); 'bloom' is the emissive
+   *  sprite of a light: a small cream-white core inside a wide, faint amber skirt. */
   function glowSprite(color, variant) {
     const key = variant ? variant + color : color;
     let s = glowCache.get(key);
     if (s) return s;
     const p = BH.color.parse(color);
     let r = p[0], g = p[1], b = p[2];
+    const rgba = (cr, cg, cb, a) => `rgba(${cr | 0},${cg | 0},${cb | 0},${a})`;
     if (variant === 'boost') {
       const lum = 0.3 * r + 0.59 * g + 0.11 * b;
-      r = clamp(lum + (r - lum) * 1.6, 0, 255); g = clamp(lum + (g - lum) * 1.6, 0, 255) * 0.86; b = clamp(lum + (b - lum) * 1.6, 0, 255) * 0.7;
+      r = clamp(lum + (r - lum) * 1.6, 0, 255); g = clamp(lum + (g - lum) * 1.6, 0, 255) * 0.8; b = clamp(lum + (b - lum) * 1.6, 0, 255) * 0.55;
     } else if (variant === 'warm') {
       g *= 0.66; b *= 0.32;
     }
@@ -644,8 +696,15 @@
     const c = s.getContext('2d');
     const h = GLOW_SPRITE_PX / 2;
     const grad = c.createRadialGradient(h, h, 0, h, h, h);
-    const stops = [[0, 1], [0.12, 0.86], [0.3, 0.52], [0.52, 0.22], [0.75, 0.06], [1, 0]];
-    for (const [o, a] of stops) grad.addColorStop(o, `rgba(${r | 0},${g | 0},${b | 0},${a})`);
+    if (variant === 'bloom') {
+      // amber from the light's own colour (less green and blue), cream at the very centre
+      const ar = r, ag = g * 0.62, ab = b * 0.3;
+      const stops = [[0, rgba(255, 244, 226, 1)], [0.05, rgba(255, 226, 184, 0.9)], [0.13, rgba(ar, ag * 1.12, ab, 0.5)],
+        [0.26, rgba(ar, ag, ab, 0.22)], [0.45, rgba(ar, ag, ab, 0.09)], [0.7, rgba(ar, ag, ab, 0.025)], [1, rgba(ar, ag, ab, 0)]];
+      for (const [o, col] of stops) grad.addColorStop(o, col);
+    } else {
+      for (const [o, a] of GLOW_STOPS) grad.addColorStop(o, rgba(r, g, b, a));
+    }
     c.fillStyle = grad;
     c.fillRect(0, 0, GLOW_SPRITE_PX, GLOW_SPRITE_PX);
     if (glowCache.size > 64) glowCache.clear();
@@ -725,18 +784,34 @@
     rainbowSprite = { canvas: s, worldW: ext * 2, worldH: ext };
   }
 
-  function ensureVignette(view) {
-    const w = Math.max(8, Math.ceil(view.w * VIGNETTE_SCALE)), h = Math.max(8, Math.ceil(view.h * VIGNETTE_SCALE));
-    if (vignetteCanvas && vignetteCanvas.width === w && vignetteCanvas.height === h) return;
-    vignetteCanvas = BH.makeCanvas(w, h);
-    const c = vignetteCanvas.getContext('2d');
-    const r = Math.hypot(w, h) / 2;
-    const grad = c.createRadialGradient(w / 2, h * 0.47, r * 0.42, w / 2, h / 2, r);
-    grad.addColorStop(0, 'rgba(26,22,40,0)');
-    grad.addColorStop(0.6, 'rgba(26,22,40,0.35)');
-    grad.addColorStop(1, 'rgba(26,22,40,0.85)');
-    c.fillStyle = grad;
-    c.fillRect(0, 0, w, h);
+  /** The vignette layer: a fixed div right above the world canvas (below the UI). */
+  function ensureVignette() {
+    if (vignetteEl || typeof document === 'undefined') return vignetteEl;
+    const canvas = document.getElementById('world');
+    if (!canvas || !canvas.parentNode) return null;
+    const el = document.getElementById('bh-vignette') || document.createElement('div');
+    el.id = 'bh-vignette';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = VIGNETTE_CSS;
+    if (el.parentNode !== canvas.parentNode) canvas.parentNode.insertBefore(el, canvas.nextSibling);
+    vignetteEl = el;
+    vignetteOpacity = -1;
+    return el;
+  }
+
+  /** Vignette strength from darkness and storms (quantised, written at most 5× a second). */
+  function updateVignette(view) {
+    const el = ensureVignette();
+    if (!el) return;
+    vignetteTimer -= view.dtReal || 0;
+    if (vignetteTimer > 0 && vignetteOpacity >= 0) return;
+    vignetteTimer = VIGNETTE_UPDATE_S;
+    const a = quality >= 1 ? 0 : clamp(0.2 + 0.24 * Env.darkness + 0.12 * climate.storm, 0, 0.6);
+    const q = Math.round(a * 50) / 50;
+    if (q === vignetteOpacity) return;
+    vignetteOpacity = q;
+    el.style.opacity = String(q);
+    el.style.display = q > 0 ? '' : 'none';
   }
 
   // ======================================================================
@@ -876,18 +951,24 @@
       flash.p1 = strike.pending;
       flash.p2 = Math.random() < 0.7 ? strike.pending * (0.35 + Math.random() * 0.4) : 0;
       flash.p3 = Math.random() < 0.45 ? strike.pending * (0.5 + Math.random() * 0.5) : 0;
-      flash.d2 = 0.07 + Math.random() * 0.06; flash.d3 = 0.18 + Math.random() * 0.12;
+      flash.d2 = 0.17 + Math.random() * 0.08; flash.d3 = 0.32 + Math.random() * 0.12;
       strike.pending = 0;
     }
-    if (flash.t > 2) { flash.level = 0; return; }
+    if (flash.t > 2.5) { flash.level = 0; Env.lightning = 0; return; }
     flash.t += dtReal;
     const t = flash.t;
-    flash.level = clamp(flashPulse(flash.p1, t, 0) + flashPulse(flash.p2, t, flash.d2) + flashPulse(flash.p3, t, flash.d3), 0, 1);
+    const glow = flash.p1 * AFTERGLOW * Math.exp(-t / AFTERGLOW_TAU);
+    flash.level = clamp(Math.max(glow, flashPulse(flash.p1, t, 0, FLASH_HOLD) + flashPulse(flash.p2, t, flash.d2, 0.04) + flashPulse(flash.p3, t, flash.d3, 0.05)), 0, 1);
     Env.lightning = flash.level;
   }
 
-  /** One lightning pulse: instant onset, fast exponential decay. */
-  function flashPulse(power, t, t0) { return t >= t0 ? power * Math.exp(-(t - t0) * FLASH_DECAY) : 0; }
+  /** One lightning pulse: instant onset, held briefly (with a flicker), then a fast decay. */
+  function flashPulse(power, t, t0, hold) {
+    if (t < t0 || power <= 0) return 0;
+    const u = t - t0;
+    if (u < hold) return power * (0.86 + 0.14 * Math.sin(u * 140));
+    return power * Math.exp(-(u - hold) * FLASH_DECAY);
+  }
 
   function animateRain(view, dt) {
     const n = Math.round(climate.rain * RAIN_MAX);
@@ -900,9 +981,10 @@
         rainV[i] = RAIN_LAYERS[i % 3].speed * (0.85 + Math.random() * 0.3);
       }
     }
-    const slant = rainSlant();
+    const slants = rainSlants;
+    for (let k = 0; k < 3; k++) slants[k] = rainSlant(k);
     for (let i = 0; i < n; i++) {
-      const v = rainV[i] * dt;
+      const v = rainV[i] * dt, slant = slants[i % 3];
       rainY[i] += v; rainX[i] += slant * v;
       if (rainY[i] > h + 24) {
         rainY[i] -= h + 48 + Math.random() * 30;
@@ -911,7 +993,13 @@
       if (rainX[i] < -60) rainX[i] += w + 120; else if (rainX[i] > w + 60) rainX[i] -= w + 120;
     }
   }
-  const rainSlant = () => clamp(Env.wind.x / 70, -0.45, 0.45);
+  const rainSlants = [0, 0, 0];
+  /** Streak slant (dx per dy) of a rain layer: the wind's drift plus a lean into each gust;
+   *  nearer layers lean a little more (parallax). Layer 3 is the storm's near layer. */
+  function rainSlant(layer) {
+    const w = Env.wind;
+    return clamp((w.x / 70) * (0.85 + 0.1 * layer) + 0.12 * w.gust * (w.x < 0 ? -1 : 1), -0.6, 0.6);
+  }
 
   function animateSplashes(view, dt) {
     for (let i = 0; i < SPLASH_MAX; i++) spAge[i] += dt;
@@ -1146,25 +1234,27 @@
     ctx.globalAlpha = 1;
   }
 
-  /** Air layer: cloud shadows, fog, rain, rainbow. */
+  /** Air layer: cloud shadows, fog, rainbow. (The rain veil and streaks are drawn by
+   *  drawLighting: the veil with the colour wash, the streaks after the multiply.) */
   function drawWorldFX(ctx, view) {
     animate(view);
-    drawCloudShadows(ctx, view);
+    if (quality < 1) drawCloudShadows(ctx, view);
     drawFog(ctx, view);
     drawRainbow(ctx, view);
-    drawRain(ctx, view);
   }
 
   function drawCloudShadows(ctx, view) {
     const sunUp = smooth(0.02, 0.2, Env.sun.altitude);
     // distinct shadows need sun between clouds; under full overcast the light is diffuse
-    const strength = CLOUD_SHADOW_ALPHA * sunUp * (1 - 0.85 * smooth(0.6, 0.95, climate.cloud)) * (1 - 0.7 * Env.fog);
+    let strength = CLOUD_SHADOW_ALPHA * sunUp * (1 - 0.85 * smooth(0.6, 0.95, climate.cloud)) * (1 - 0.7 * Env.fog);
+    // faint shadows under a rainy sky are invisible but cost large blits: fade them out
+    strength *= smooth(0.025, 0.06, strength);
     if (strength < 0.01) return;
     const cover = climate.cloud * 1.2;
     for (let i = 0; i < clouds.length; i++) {
       const c = clouds[i];
       const a = strength * smooth(c.thr, c.thr + 0.14, cover);
-      if (a < 0.005) continue;
+      if (a < 0.008) continue;
       const hw = c.w / 2, hh = c.h / 2;
       if (c.x + hw < view.left || c.x - hw > view.right || c.y + hh < view.top || c.y - hh > view.bottom) continue;
       ctx.globalAlpha = a;
@@ -1183,10 +1273,12 @@
     // a thin uniform veil first, then soft banks layered on top
     ctx.fillStyle = FOG_CSS;
     ctx.globalAlpha = clamp(general * 0.36 + climate.mist * 0.1, 0, 0.6);
-    if (ctx.globalAlpha > 0.005) ctx.fillRect(view.left, view.top, view.right - view.left, view.bottom - view.top);
+    if (ctx.globalAlpha > 0.012) ctx.fillRect(view.left, view.top, view.right - view.left, view.bottom - view.top);
+    // a trace of fog (a rainy sky's 0.04) would only cost blits: banks fade in from 0.04
+    const lowW = low * smooth(0.04, 0.08, low), genW = general * smooth(0.04, 0.08, general);
     for (let i = 0; i < fogBanks.length; i++) {
       const b = fogBanks[i];
-      const weight = b.low ? low : general;
+      const weight = b.low ? lowW : genW;
       if (weight < 0.01) continue;
       const x = b.hx + b.u * FOG_DRIFT_RANGE * ca;
       const y = b.hy + b.u * FOG_DRIFT_RANGE * sa * SHADOW_Y_FORESHORTEN - b.lift;
@@ -1217,23 +1309,24 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawRain(ctx, view) {
+  /** Rain streaks in screen space, drawn after the light multiply so they read in any
+   *  weather: they catch whatever light there is (dim blue-grey at night, white in a
+   *  lightning flash). Storms add longer, brighter streaks and a sparse near layer. */
+  function drawRainStreaks(ctx, view) {
     const rain = climate.rain;
-    const n = Math.round(rain * RAIN_MAX);
+    const n = Math.round(rain * RAIN_MAX * (quality >= 2 ? 0.5 : 1));
     if (n < 1 || rainW === 0) return;
-    ctx.save();
-    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    // a cool grey veil: distant rain softens the whole scene
-    ctx.fillStyle = 'rgb(128,140,158)';
-    ctx.globalAlpha = rain * 0.14;
-    ctx.fillRect(0, 0, view.w, view.h);
-    const slant = rainSlant();
-    ctx.strokeStyle = RAIN_COLOR;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); // screen space (the emissive pass left a world transform)
+    const storm = climate.storm;
+    const lit = (i) => RAIN_RGB[i] * (RAIN_LIT_FLOOR + (1 - RAIN_LIT_FLOOR) * Math.min(1, ambientNow[i] / 255 + flash.level * 0.3));
+    ctx.strokeStyle = rgbString3(lit(0), lit(1), lit(2));
     ctx.lineCap = 'round';
     const zoomK = clamp(Math.pow(view.zoom, 0.25), 0.85, 1.4); // closer camera → slightly bigger streaks
+    const lenK = zoomK * lerp(1, STORM_RAIN_LEN, storm);
+    const alphaK = (0.55 + 0.45 * rain) * lerp(1, STORM_RAIN_ALPHA, storm);
     for (let layer = 0; layer < 3; layer++) {
       const L = RAIN_LAYERS[layer];
-      const len = L.len * zoomK;
+      const len = L.len * lenK, slant = rainSlant(layer);
       ctx.beginPath();
       for (let i = layer; i < n; i += 3) {
         const x = rainX[i], y = rainY[i];
@@ -1241,14 +1334,29 @@
         ctx.lineTo(x - slant * len, y - len);
       }
       ctx.lineWidth = L.width;
-      ctx.globalAlpha = L.alpha * (0.55 + 0.45 * rain);
+      ctx.globalAlpha = clamp(L.alpha * alphaK, 0, 1);
       ctx.stroke();
     }
-    ctx.restore();
+    if (storm > 0.3) {
+      // the near layer reuses the fastest particles, drawn longer and brighter
+      const N = STORM_NEAR, len = N.len * zoomK, slant = rainSlant(3);
+      ctx.beginPath();
+      for (let i = 2; i < n; i += N.every * 3) {
+        const x = rainX[i], y = rainY[i];
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - slant * len, y - len);
+      }
+      ctx.lineWidth = N.width;
+      ctx.globalAlpha = N.alpha * smooth(0.3, 0.8, storm);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineCap = 'butt';
   }
 
-  /** Screen-space lighting: light map (ambient + lights) multiplied over the
-   *  scene, then an additive pass for emissive things (bloom, fireflies, glints). */
+  /** Screen-space lighting: the rain veil / grey-sky wash, the grade (a multiply tint, or
+   *  the light map when lamps or fireflies are lit) over the scene, the low-sun glow, an
+   *  additive pass for emissive things (bloom, fireflies, glints), then rain streaks. */
   function drawLighting(ctx, view) {
     const hasLights = lightCount > 0 && lightVis > 0.01;
     const ffOn = fireflyActivity > 0.001;
@@ -1256,47 +1364,77 @@
     const f = flash.level;
     ambientNow[0] = lerp(ambient[0], 250, f); ambientNow[1] = lerp(ambient[1], 252, f); ambientNow[2] = lerp(ambient[2], 255, f);
     const tinted = ambientNow[0] < 254 || ambientNow[1] < 254 || ambientNow[2] < 254 || antisunAmt > 0.01;
-    if (sceneDesat > 0.01) {
-      ctx.globalCompositeOperation = 'saturation';
-      ctx.fillStyle = 'rgb(128,128,128)';
-      ctx.globalAlpha = sceneDesat;
-      ctx.fillRect(0, 0, view.w, view.h);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
+    drawVeil(ctx, view);
     if (tinted || hasLights || ffOn) {
-      if (!hasLights && !ffOn && antisunAmt < 0.01) {
-        // uniform tint (daytime grading): no light map needed
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.fillStyle = rgbString(ambientNow);
-        ctx.fillRect(0, 0, view.w, view.h);
+      ctx.globalCompositeOperation = 'multiply';
+      if (!hasLights && !ffOn) {
+        // daytime grading: one full-screen fill, no light map (a gradient when the sun is low)
+        if (antisunAmt > 0.01) fillSunGradient(ctx, antisunGradient(ctx), view.w, view.h);
+        else { ctx.fillStyle = rgbString(ambientNow); ctx.fillRect(0, 0, view.w, view.h); }
       } else {
         renderLightMap(view, hasLights, ffOn);
-        ctx.globalCompositeOperation = 'multiply';
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(lightCanvas, 0, 0, lightCanvas.width, lightCanvas.height, 0, 0, view.w, view.h);
       }
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (haze[3] > 0.004) drawHaze(ctx, view);
+    if (haze[3] > 0.004 || fogGlow > 0.004) drawHaze(ctx, view);
     drawEmissive(ctx, view, hasLights, ffOn);
+    drawRainStreaks(ctx, view);
     lightCount = 0;
   }
 
-  /** Screen-blended glow of low sunlight (or fog), strongest on the side facing the sun. */
+  /** One solid source-over fill before the multiply: the grey veil of distant rain plus
+   *  the colour wash of grey skies and fog (replaces a slow 'saturation' pass). */
+  function drawVeil(ctx, view) {
+    const a1 = climate.rain * RAIN_VEIL_ALPHA;
+    const a2 = quality < 1 ? sceneDesat * WASH_K : 0;
+    const A = 1 - (1 - a1) * (1 - a2);
+    if (A < 0.004) return;
+    const k1 = (a1 * (1 - a2)) / A, k2 = a2 / A; // composite colour of the two fills
+    ctx.fillStyle = rgbString3(RAIN_VEIL_RGB[0] * k1 + WASH_RGB[0] * k2, RAIN_VEIL_RGB[1] * k1 + WASH_RGB[1] * k2, RAIN_VEIL_RGB[2] * k1 + WASH_RGB[2] * k2);
+    ctx.globalAlpha = A;
+    ctx.fillRect(0, 0, view.w, view.h);
+    ctx.globalAlpha = 1;
+  }
+
+  /** Multiply gradient for a low sun with no light map: ambient on the sun's side, falling
+   *  into cool shade on the far side (cached until the colours visibly change). */
+  let antisunGradMain = null, antisunGradKey = -1;
+  function antisunGradient(c) {
+    const a = antisunAmt, r = ambientNow[0], g = ambientNow[1], b = ambientNow[2];
+    const key = ((((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2)) * 64) + Math.round(a * 60);
+    if (key !== antisunGradKey || !antisunGradMain) {
+      antisunGradKey = key;
+      const mid = [246, 242, 250];
+      const col = (t) => rgbString3(r * lerp(1, t[0] / 255, a), g * lerp(1, t[1] / 255, a), b * lerp(1, t[2] / 255, a), true);
+      antisunGradMain = unitSunGradient(c, rgbString3(r, g, b, true), col(mid), col(ANTISUN_TINT));
+    }
+    return antisunGradMain;
+  }
+
+  /** Glow of low sunlight, strongest on the side facing the sun. 'overlay' warms the
+   *  mid-tones and keeps contrast (a 'screen' glow washed the greens out to khaki);
+   *  fog adds an even, pale 'screen' brightness on top. */
   let hazeGrad = null, hazeGradKey = -1;
   function drawHaze(ctx, view) {
-    // fog glows evenly; sunlight glows from one side
-    const evenness = clamp(climate.weatherFog * 1.5, 0, 1);
-    const r = haze[0] | 0, g = haze[1] | 0, b = haze[2] | 0;
-    const key = (((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2)) * 32 + Math.round(evenness * 20);
-    if (key !== hazeGradKey) { // rebuilt only when the colour visibly changes
-      hazeGradKey = key;
-      hazeGrad = unitSunGradient(ctx, `rgba(${r},${g},${b},1)`, null, `rgba(${r},${g},${b},${lerp(0.3, 1, evenness).toFixed(2)})`);
+    if (haze[3] > 0.004) {
+      const r = haze[0] | 0, g = haze[1] | 0, b = haze[2] | 0;
+      const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+      if (key !== hazeGradKey) { // rebuilt only when the colour visibly changes
+        hazeGradKey = key;
+        hazeGrad = unitSunGradient(ctx, `rgba(${r},${g},${b},1)`, null, `rgba(${r},${g},${b},${HAZE_FAR})`);
+      }
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.globalAlpha = clamp(haze[3], 0, 1);
+      fillSunGradient(ctx, hazeGrad, view.w, view.h);
     }
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = clamp(haze[3], 0, 1);
-    fillSunGradient(ctx, hazeGrad, view.w, view.h);
+    if (fogGlow > 0.004) {
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = clamp(fogGlow, 0, 1);
+      ctx.fillStyle = FOG_HAZE_CSS;
+      ctx.fillRect(0, 0, view.w, view.h);
+    }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -1323,6 +1461,16 @@
     c.fillStyle = grad;
     c.fillRect(-1, -1, 2, 2); // the unit circle holds the whole surface
     c.restore();
+  }
+
+  /** rgb() string for three channels; `fresh` skips the one-entry cache (for gradient stops). */
+  let rgb3Str = '', rgb3Key = -1;
+  function rgbString3(r, g, b, fresh) {
+    const ri = clamp(r, 0, 255) | 0, gi = clamp(g, 0, 255) | 0, bi = clamp(b, 0, 255) | 0;
+    if (fresh) return `rgb(${ri},${gi},${bi})`;
+    const key = (ri << 16) | (gi << 8) | bi;
+    if (key !== rgb3Key) { rgb3Key = key; rgb3Str = `rgb(${ri},${gi},${bi})`; }
+    return rgb3Str;
   }
 
   let rgbStr = '', rgbKey = -1;
@@ -1393,7 +1541,7 @@
 
   function drawEmissive(ctx, view, hasLights, ffOn) {
     const glints = glintSun > 0.01 || glintMoon > 0.01;
-    const motes = moteAmt > 0.01 && motesPlaced;
+    const motes = moteAmt > 0.01 && motesPlaced && quality < 2;
     if (!hasLights && !ffOn && !glints && !motes) return;
     const z = view.zoom, s = view.scale;
     ctx.setTransform(s, 0, 0, s, view.dpr * (view.w / 2 - view.cx * z), view.dpr * (view.h / 2 - view.cy * z));
@@ -1404,7 +1552,7 @@
         const r = L.r * EMISSIVE_RADIUS;
         if (L.x + r < view.left || L.x - r > view.right || L.y + r < view.top || L.y - r > view.bottom) continue;
         ctx.globalAlpha = clamp(L.intensity * lightVis * EMISSIVE_ALPHA, 0, 1);
-        ctx.drawImage(glowSprite(L.color, 'warm'), L.x - r, L.y - r, r * 2, r * 2);
+        ctx.drawImage(glowSprite(L.color, 'bloom'), L.x - r, L.y - r, r * 2, r * 2);
       }
     }
     if (glintMoon > 0.01) drawWaterGlint(ctx, view, Env.moon.dirX, glintMoon * 0.75, 'rgb(214,228,255)');
@@ -1478,12 +1626,9 @@
     }
   }
 
-  /** Screen layer: vignette and the lightning flash. */
+  /** Screen layer: the lightning flash (and the CSS vignette's opacity). */
   function drawScreenFX(ctx, view) {
-    ensureVignette(view);
-    const a = 0.2 + 0.24 * Env.darkness + 0.12 * climate.storm;
-    ctx.globalAlpha = clamp(a, 0, 0.6);
-    ctx.drawImage(vignetteCanvas, 0, 0, view.w, view.h);
+    updateVignette(view);
     const f = flash.level;
     if (f > 0.01) {
       ctx.globalCompositeOperation = 'screen';
@@ -1491,8 +1636,8 @@
       ctx.globalAlpha = clamp(f * 0.55, 0, 0.8);
       ctx.fillRect(0, 0, view.w, view.h);
       ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
   }
 
   // ======================================================================
@@ -1552,7 +1697,7 @@
       chain.remaining = rngWeather.range(4.5, 6.5);
       chain.rainAmount = 0;
       chain.next = pickNext('clear', th + chain.remaining);
-      syncForecast();
+      syncForecast(th);
       climate.mist = mistTarget(th);
       climate.temperature = diurnalTemp(hourOf(th)) + tempOffsetAt(th);
       if (!initialised) {
@@ -1596,7 +1741,7 @@
         chain.rainAmount = mode === 'rain' ? 0.65 : mode === 'storm' ? 0.95 : 0;
         setWeatherType(mode);
       }
-      syncForecast();
+      syncForecast(th);
       describeKey = '';
       // The type did not change but the mode did: still notify (prev === weather) so controls can update.
       if (Env.weather === prevType) BH.events.emit('weather', { weather: Env.weather, prev: prevType, mode });
@@ -1627,8 +1772,24 @@
       }
     },
 
-    /** Human label for a weather type key (UI helper). */
-    weatherLabel(type) { return (WEATHER[type] && WEATHER[type].label) || type; },
+    /** Render quality (called by main's governor through BH.call): 0 full; 1 drops the
+     *  vignette, the grey-sky colour wash and cloud shadows; 2 also drops pollen motes
+     *  and draws half the rain streaks. */
+    setQuality(level) {
+      const q = clamp(Math.round(Number(level) || 0), 0, 2);
+      if (q === quality) return;
+      quality = q;
+      Env.quality = q;
+      vignetteTimer = 0; // apply the vignette change on the next frame
+    },
+    quality: 0,
+
+    /** Human label for a weather type key (UI helper). `opts.night` (default: now is night)
+     *  turns 'Sunny' into 'Clear' for messages about the night sky. */
+    weatherLabel(type, opts) {
+      const night = opts && opts.night !== undefined ? !!opts.night : Env.isNight;
+      return labelFor(type, night);
+    },
 
     drawGroundFX, drawWorldFX, drawLighting, drawScreenFX,
   });
