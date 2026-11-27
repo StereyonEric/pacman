@@ -15,7 +15,7 @@
   BH.WORLD_W = 2400;
   BH.WORLD_H = 1500;
   BH.SECONDS_PER_HOUR = 10;  // sim seconds per in-game hour (at 1x: 10 real s)
-  BH.START_HOUR = 5.6;       // just before dawn: watch the colony wake up
+  BH.START_HOUR = 6.3;       // sunrise glow, as the first foragers lift off
   BH.MAX_STEP = 1 / 30;      // largest simulation sub-step, in sim seconds
   BH.TAU = Math.PI * 2;
   const TAU = BH.TAU;
