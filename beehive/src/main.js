@@ -166,10 +166,46 @@
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     camera.updateLimits();
     BH.events.emit('resize', { w, h, dpr });   // the UI re-lays out first, so its safe rect is current
-    if (BH.ready) camera.retarget(0);            // keep the home / whole-garden framing (maximise, restore, rotate)
+    if (BH.ready) {
+      // Keep the home / whole-garden framing (maximise, restore, rotate). When the UI switches
+      // layout (phone ⇄ tablet ⇄ desktop) its cards are still sliding into place, so the free
+      // rect read now is transient: hold the camera where it is and let the settle pass glide
+      // once, instead of jumping to a wrong frame and then gliding again.
+      const mode = uiLayoutMode(), switched = mode !== null && layoutMode !== null && mode !== layoutMode;
+      layoutMode = mode;
+      if (!switched || camera.tween || !camera.view) camera.retarget(0);
+      scheduleSettle();
+    }
     renderDirty = true;
     watchDpr();
   }
+
+  // ---- settling after a resize. The UI announces a changed free rect ('safeRect') only when it
+  // differs from the last one it sent, so a quick there-and-back resize (wide → narrow → wide)
+  // may never announce the settled rect. Check the framing again once the cards have settled.
+  const SETTLE_MS = [300, 900];     // after the last resize
+  const SETTLE_GLIDE_S = 0.45;      // short glide when the frame did move
+  const SETTLE_TRACK_MS = 1000;     // a glide within this long of a resize follows the sliding cards
+  let settleTimers = [], lastResizeAt = -1e9, layoutMode = null;
+  /** The UI's layout mode ('wide' | 'medium' | 'narrow' — its data-layout attribute), or null. */
+  function uiLayoutMode() {
+    try { const el = document.querySelector('.bh-ui[data-layout]'); return el ? el.getAttribute('data-layout') : null; } catch (err) { return null; }
+  }
+  function scheduleSettle() {
+    lastResizeAt = performance.now();
+    for (const t of settleTimers) clearTimeout(t);
+    settleTimers = SETTLE_MS.map((ms) => setTimeout(settleFrame, ms));
+  }
+  /** Re-frame the current named view if it no longer matches (short glide), or move a running
+   *  glide's landing spot. No-op while following or after the viewer moved the camera. */
+  function settleFrame() {
+    if (!BH.ready || !camera.view || camera.following) return;
+    if (camera.tween) { camera.retarget(0); return; }
+    const fr = camera.view === 'overview' ? camera.overviewFrame() : camera.homeFrame();
+    const off = Math.abs(fr.z - camera.zoom) > fr.z * 0.002 || Math.hypot(fr.x - camera.x, fr.y - camera.y) * fr.z > 1;
+    if (off) { camera.retarget(SETTLE_GLIDE_S); renderDirty = true; }
+  }
+  function recentlyResized() { return performance.now() - lastResizeAt < SETTLE_TRACK_MS; }
 
   // Moving the window to a screen with another pixel ratio fires no 'resize' in every browser.
   let dprQuery = null, dprWatched = 0;
@@ -404,7 +440,7 @@
   // The free area changes when panels collapse or the layout switches: re-centre the apiary.
   // (The whole-garden view ignores the cards, so only the apiary re-frames.)
   BH.events.on('safeRect', () => {
-    if (BH.ready && camera.view === 'home') camera.retarget(0.8);
+    if (BH.ready && camera.view === 'home') camera.retarget(recentlyResized() ? SETTLE_GLIDE_S : 0.8);
   });
 
   // ------------------------------------------------------------------- input
@@ -711,14 +747,20 @@
   // ------------------------------------------------------------ quality
   /** Quality governor. level 0 = full, 1 = drop expensive full-screen effects (dpr ≤ 1.5),
    *  2 = minimal (dpr 1). Modules may implement setQuality(level). */
-  const QUALITY_NAMES = { high: 0, medium: 1, low: 2, 0: 0, 1: 1, 2: 2 };
+  // a null-prototype map, so names like 'constructor' or '__proto__' fall back like any bogus value
+  const QUALITY_NAMES = Object.assign(Object.create(null), { high: 0, medium: 1, low: 2, 0: 0, 1: 1, 2: 2 });
+  /** Level for a quality name or number string ('high', 'low', '2'…), or undefined. */
+  function qualityLevel(name) {
+    const k = String(name).toLowerCase();
+    return Object.prototype.hasOwnProperty.call(QUALITY_NAMES, k) ? QUALITY_NAMES[k] : undefined;
+  }
   const quality = (BH.quality = {
     level: 0,
     auto: true,
     /** set(0|1|2|'high'|'medium'|'low') pins a level; set('auto') hands it back to the governor. */
     set(v) {
       if (v === 'auto') { this.auto = true; gov.reset(); gov.floor = 2; applyQuality(this.level); return this.level; }
-      const lv = typeof v === 'number' ? M.clamp(Math.round(v), 0, 2) : QUALITY_NAMES[String(v).toLowerCase()];
+      const lv = typeof v === 'number' ? M.clamp(Math.round(v), 0, 2) : qualityLevel(v);
       if (lv === undefined || !Number.isFinite(lv)) return this.level;
       this.auto = false;
       applyQuality(lv);
@@ -826,6 +868,8 @@
 
     // ---- camera, UI, audio
     keyboardPan(dtReal);
+    // just after a resize the cards are still sliding: keep a re-framing glide aimed at them
+    if (camera.tween && camera.view && !camera.intro && recentlyResized()) camera.retarget(0);
     camera.update(dtReal);
     updateViewBounds();
     if (hover && !drag) { const w = view.screenToWorld(hover.x, hover.y); call('UI', 'onWorldHover', w.x, w.y, null, hover); }
@@ -912,7 +956,8 @@
     }
     // ?quality=high|medium|low pins a level; default (or ?quality=auto) lets the governor decide
     const qp = String(BH.params.get('quality') || 'auto').toLowerCase();
-    if (QUALITY_NAMES[qp] !== undefined) { quality.auto = false; quality.level = QUALITY_NAMES[qp]; }
+    const qlv = qualityLevel(qp);
+    if (qlv !== undefined) { quality.auto = false; quality.level = qlv; }
     resize();
     window.addEventListener('resize', resize);
     BH.Clock.recompute();
@@ -927,6 +972,7 @@
     sampleHistory();
     history.next = sim.time + history.interval;
     BH.ready = true;
+    layoutMode = uiLayoutMode();
     BH.events.emit('ready', {});
     requestAnimationFrame((t) => {
       frame(t);

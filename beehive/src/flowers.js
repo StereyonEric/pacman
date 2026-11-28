@@ -2207,7 +2207,7 @@
       ctx.stroke();
     }
     ctx.restore();
-    // patch labels (screen space); the UI passes {labels: false} when it draws its own
+    // patch labels (screen space) for pages without the UI; BH.UI passes {labels: false}: it labels the beds itself
     if (!opts || opts.labels !== false) drawPatchLabels(ctx, view);
   }
 
@@ -2304,6 +2304,9 @@
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     ctx.font = LABEL_FONT;
     ctx.textBaseline = 'middle';
+    // keep wholly inside the area the HUD leaves free (the whole canvas without a UI), never cut by an edge
+    const sr = BH.UI && typeof BH.UI.safeRect === 'function' ? BH.UI.safeRect() : null;
+    const L = (sr ? sr.left : 0) + 4, T = (sr ? sr.top : 0) + 4, Rt = (sr ? sr.right : view.w) - 4, B = (sr ? sr.bottom : view.h) - 4;
     let nRects = 0;
     for (const pt of labelOrder) {
       const pct = Math.round(pt.fraction * 100);
@@ -2314,7 +2317,7 @@
       const w = pt.labelW, h = 22, x0 = sx - w / 2, y0 = sy - h / 2;
       let clash = false;
       for (let i = 0; i < nRects; i++) { const r = labelRects[i]; if (x0 < r.x1 && x0 + w > r.x0 && y0 < r.y1 && y0 + h > r.y0) { clash = true; break; } }
-      if (clash || x0 > view.w || x0 + w < 0 || y0 > view.h || y0 + h < 0) continue;
+      if (clash || x0 < L || x0 + w > Rt || y0 < T || y0 + h > B) continue;
       if (nRects < labelRects.length) { const r = labelRects[nRects++]; r.x0 = x0 - 4; r.y0 = y0 - 3; r.x1 = x0 + w + 4; r.y1 = y0 + h + 3; }
       // pill
       ctx.fillStyle = 'rgba(255,250,238,0.9)';

@@ -158,6 +158,10 @@
     for (const h of L.houses || []) obst.rects.push({ x0: h.x - h.w / 2 - 3, x1: h.x + h.w / 2 + 3, y0: h.y - h.depth - 3, y1: h.y + 1.5, ref: h });
     for (const b of L.beds || []) obst.beds.push({ shape: b.shape, b: G.shapeBounds(b.shape) });
     for (const f of L.fences || []) obst.fences.push(f);
+    // fences World adds beyond the layout (the wattle windbreak behind the hive)
+    let extra = null;
+    try { extra = BH.World && BH.World.extraFences; } catch (err) { extra = null; }
+    if (Array.isArray(extra)) for (const f of extra) if (f && Array.isArray(f.pts) && f.pts.length > 1) obst.fences.push(f);
     const water = L.water || {};
     for (const s of water.streams || []) obst.streams.push({ poly: s.poly, hw: s.width / 2 + 3, b: G.polyBounds(s.poly) });
   }
@@ -532,17 +536,26 @@
       const p = addPoi('door', attach(d.x, h.y + 4, { front: [0, 1] }), { face: UP, label: 'home', house: h });
       if (p) homes[h.id] = p;
     }
+    // Mirrored gardens (layout.mirrored) swap east and west: side-specific offsets below follow
+    // the geometry (which side the skeps or the bakery are on) and fall back to this sign.
+    const MX = L.mirrored ? -1 : 1;
     const shed = propsOf('shed')[0];
     if (shed) {
       const w = shed.w || 72, dep = shed.depth || 50;
-      const via = [[shed.x, shed.y + 18], [shed.x - w / 2 - 12, shed.y + 16], [shed.x - w / 2 - 16, shed.y - dep - 6]];
-      const door = attach(shed.x, shed.y + 5, { via, ignore: shed }) || attach(shed.x, shed.y + 5, { front: [0, 1], ignore: shed });
+      const skeps = propsOf('skeps').sort((a, b) => Math.hypot(a.x - shed.x, a.y - shed.y) - Math.hypot(b.x - shed.x, b.y - shed.y))[0];
+      // the dog-leg runs round the corner away from the skeps (west of the shed in the default garden)
+      const away = skeps ? (skeps.x >= shed.x ? -1 : 1) : -MX;
+      const dogLeg = (sd) => [[shed.x, shed.y + 18], [shed.x + sd * (w / 2 + 12), shed.y + 16], [shed.x + sd * (w / 2 + 16), shed.y - dep - 6]];
+      const door = attach(shed.x, shed.y + 5, { via: dogLeg(away), ignore: shed }) || attach(shed.x, shed.y + 5, { via: dogLeg(-away), ignore: shed }) ||
+        attach(shed.x, shed.y + 5, { front: [0, 1], ignore: shed });
       const p = addPoi('door', door, { face: UP, label: 'the apiary shed', house: shed });
       if (p) homes.shed = p;
-      // the old skeps beside the shed: Bram's workbench
+      // the old skeps beside the shed: Bram's workbench, on the shed side of them
       for (const k of propsOf('skeps')) {
+        const sd = k.x >= shed.x ? -1 : 1;
         const anchor = door && door.spurNext && door.spurNext.group === GROUP_SPUR ? door.spurNext : null;
-        addPoi('shedwork', attach(k.x - 26, k.y + 5, anchor ? { anchor } : {}), { face: RIGHT, label: 'the old skeps' });
+        const spot = attach(k.x + sd * 26, k.y + 5, anchor ? { anchor } : {}) || (anchor ? attach(k.x + sd * 26, k.y + 5, {}) : null);
+        addPoi('shedwork', spot, { face: sd < 0 ? RIGHT : LEFT, label: 'the old skeps' });
       }
     }
     // the well: one villager on each side, working the crank
@@ -554,7 +567,11 @@
     for (const s of propsOf('stall')) {
       addPoi('stall', attach(s.x - 8, s.y + 12, { ignore: s, front: [0, 1] }), { face: UP, label: 'the honey stall' });
       addPoi('stall', attach(s.x + 11, s.y + 13, { ignore: s, front: [0, 1] }), { face: UP, label: 'the honey stall' });
-      addPoi('vendor', attach(s.x + 3, s.y - 7, { ignore: s, via: [[s.x + 34, s.y - 7]] }), { face: DOWN, label: 'the honey stall' });
+      // the baker slips behind the counter from the bakery's side (east in the default garden)
+      const bk = (L.houses || []).find((q) => q.kind === 'bakery');
+      const sd = bk && Math.abs(bk.x - s.x) > 1 ? Math.sign(bk.x - s.x) : MX;
+      addPoi('vendor', attach(s.x + 3 * sd, s.y - 7, { ignore: s, via: [[s.x + 34 * sd, s.y - 7]] }) || attach(s.x + 3 * sd, s.y - 7, { ignore: s, via: [[s.x - 34 * sd, s.y - 7]] }),
+        { face: DOWN, label: 'the honey stall' });
     }
     // benches: two seats each, approached from the front (or round the end if the path is behind)
     for (const b of propsOf('bench')) {
@@ -680,22 +697,23 @@
 
   function buildCatSpots(attach, sq) {
     const bakery = (L.houses || []).find((h) => h.kind === 'bakery') || (L.houses || [])[0];
+    const MX = L.mirrored ? -1 : 1;   // mirrored gardens: the doorstep spots swap sides with the houses
     const add = (spot, o) => { const p = addPoi('catnap', spot, o); if (p) catSpots.push(p); };
     if (bakery) {
       const d = bakery.door || bakery;
-      add(attach(d.x - 21, bakery.y + 7, { front: [0, 1] }), { label: 'the bakery doorstep', sheltered: true });
+      add(attach(d.x - 21 * MX, bakery.y + 7, { front: [0, 1] }), { label: 'the bakery doorstep', sheltered: true });
       const barrel = propsOf('barrel').sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y))[0];
-      if (barrel && Math.hypot(barrel.x - d.x, barrel.y - d.y) < 160) add(attach(barrel.x - 10, barrel.y + 8, {}), { label: 'the barrels' });
+      if (barrel && Math.hypot(barrel.x - d.x, barrel.y - d.y) < 160) add(attach(barrel.x - 10 * MX, barrel.y + 8, {}), { label: 'the barrels' });
     }
     const well = propsOf('well')[0];
     if (well) add(attach(well.x + 2, well.y + 14, { ignore: well, front: [0, 1] }), { label: 'the rim of the well', seat: { x: well.x + 2, y: well.y + 6.5, z: 16.4 } });
     if (sq) {
       const bench = propsOf('bench').filter((b) => Math.hypot(b.x - sq.x, b.y - sq.y) < sq.r + 40)[0];
       if (bench) add(attach(bench.x + 7, bench.y + 8, { ignore: bench, front: [0, 1] }), { label: 'the bench', seat: { x: bench.x + 7, y: bench.y + 0.7, z: 6.8 } });
-      add(attach(sq.x + 36, sq.y + 30, {}), { label: 'the warm cobbles' });
+      add(attach(sq.x + 36 * MX, sq.y + 30, {}), { label: 'the warm cobbles' });
     }
     const rosa = (L.houses || []).find((h) => h.id === 'h1');
-    if (rosa) add(attach((rosa.door || rosa).x + 10, rosa.y + 4, { front: [0, 1] }), { label: 'a cottage doorstep', sheltered: true });
+    if (rosa) add(attach((rosa.door || rosa).x + 10 * MX, rosa.y + 4, { front: [0, 1] }), { label: 'a cottage doorstep', sheltered: true });
   }
 
   // =====================================================================
@@ -3123,7 +3141,8 @@
     for (let i = 0; i < BUTTERFLY_COUNT; i++) butterflies.push(new Butterfly(i));
     for (let i = 0; i < DRAGONFLY_COUNT; i++) dragonflies.push(new Dragonfly(i));
     const sq = L.village && L.village.square, hv = L.hive;
-    const homesR = [sq ? [sq.x - 40, sq.y + 210] : [400, 600], hv ? [hv.x + 330, hv.y + 270] : [1600, 1050]];
+    const MX = L.mirrored ? -1 : 1;   // the robins' lawns swap sides in mirrored gardens
+    const homesR = [sq ? [sq.x - 40 * MX, sq.y + 210] : [WORLD_W / 2 - 800 * MX, 600], hv ? [hv.x + 330 * MX, hv.y + 270] : [WORLD_W / 2 + 400 * MX, 1050]];
     for (let i = 0; i < ROBIN_COUNT; i++) {
       const h = homesR[i % homesR.length];
       const c = lawnNear(h[0], h[1], 120, pt) ? { x: pt.x, y: pt.y } : { x: h[0], y: h[1] };

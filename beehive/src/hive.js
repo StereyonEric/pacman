@@ -119,13 +119,17 @@
   // ---- dances
   const MAX_DANCES = 16;
   const DANCE_MIN_PROFIT = 0.16;
-  const DANCE_MIN_S = 2.5, DANCE_MAX_S = 11;   // foragers fly short trips and dance often, so each dance is brief
+  // Foragers fly short trips and dance often, so each dance is brief: an ordinary find gets
+  // DANCE_MIN_S…DANCE_ORD_S; only rich finds (profit share above DANCE_RICH) dance on toward DANCE_MAX_S.
+  const DANCE_MIN_S = 2.2, DANCE_ORD_S = 4.6, DANCE_MAX_S = 11, DANCE_RICH = 0.8;
   const FAR_DIST = 1300;             // world units at which a patch is "far"
   const WAGGLE_UNITS_PER_S = 520;    // waggle-run duration encodes distance
 
   // ---- milestones
-  // roughly one honey milestone every 1–2 days of a good summer, up to a full hive (~40 g)
-  const HONEY_MILESTONES = [5, 7.5, 10, 12.5, 15, 18, 21, 24, 27, 30, 33, 36, 40, 45];
+  // roughly one honey milestone every 1–2 days of a good summer, up to a full hive (~40 g); the
+  // rungs are closer where the stores grow slowly (days 3–7 while super 2's foundation waits,
+  // days 9–12 before super 3), so there is no 3-day gap
+  const HONEY_MILESTONES = [5, 6.5, 8, 9, 10, 12, 14, 16, 18, 20, 22.5, 25, 27.5, 30, 33, 36, 40, 45];
   const POP_MILESTONES = [150, 200, 250, 300];
 
   // =====================================================================
@@ -302,7 +306,9 @@
   };
   const queen = { alive: true, laying: false, frame: 1, cell: -1, eggsLaid: 0, rate: 0 };
   const needsState = { nectar: 0.7, pollen: 0.4 };
-  const milestones = { honey: 0, pop: 0, firstCapped: false, firstBorn: false, fullTold: false, comb: Object.create(null) };
+  // honeyPeak: the most honey (g) the stores have ever held; harvestPeak: that peak when the last
+  // harvest was taken (honey milestones at or below it are 'back up to' rungs, not new records)
+  const milestones = { honey: 0, pop: 0, firstCapped: false, firstBorn: false, fullTold: false, comb: Object.create(null), honeyPeak: 0, harvestPeak: 0 };
   const dances = [];
   let danceId = 1;
   let statsCache = null, statsVersion = -1;
@@ -721,7 +727,7 @@
   // =====================================================================
   // Supers & milestones
   // =====================================================================
-  function milestone(kind, value, text) { BH.events.emit('milestone', { kind, value, text }); }
+  function milestone(kind, value, text, extra) { BH.events.emit('milestone', extra ? Object.assign({ kind, value, text }, extra) : { kind, value, text }); }
 
   function addSuper() {
     if (supers >= MAX_SUPERS) return false;
@@ -782,8 +788,11 @@
     const g = cnt.honey / 1000;
     while (milestones.honey < HONEY_MILESTONES.length && g >= HONEY_MILESTONES[milestones.honey]) {
       const v = HONEY_MILESTONES[milestones.honey++];
-      milestone('honey', v, 'Honey stores reached ' + v + ' g');
+      // after a harvest the stores climb the same rungs again: say so, rather than a new record
+      if (v <= milestones.harvestPeak) milestone('honey', v, 'Honey stores are back up to ' + v + ' g since the harvest', { afterHarvest: true });
+      else milestone('honey', v, 'Honey stores reached ' + v + ' g');
     }
+    if (g > milestones.honeyPeak) milestones.honeyPeak = g;
     const pop = houseBees() + foragerCount();
     while (milestones.pop < POP_MILESTONES.length && pop >= POP_MILESTONES[milestones.pop]) {
       const v = POP_MILESTONES[milestones.pop++];
@@ -808,6 +817,7 @@
     const g = cnt.honey / 1000, pop = houseBees() + foragerCount() + INITIAL_FORAGERS * (entityForagers() ? 0 : 1);
     while (milestones.honey < HONEY_MILESTONES.length && g >= HONEY_MILESTONES[milestones.honey]) milestones.honey++;
     while (milestones.pop < POP_MILESTONES.length && pop >= POP_MILESTONES[milestones.pop]) milestones.pop++;
+    milestones.honeyPeak = Math.max(milestones.honeyPeak, g);
     const fr = frames[0].built + frames[1].built + frames[2].built;
     const tot = frames[0].count + frames[1].count + frames[2].count;
     if (fr / tot >= 0.5) milestones.comb['0:0.5'] = true;
@@ -888,6 +898,8 @@
       // against every cell the hive can ever hold, so it never drops when a super goes on
       combProgress: cnt.built / MAX_CELLS,
       cellsDrawn: colony.cellsDrawn, boxes: bx, honeyBound: colony.bound,
+      // the most honey the stores have held (g), and that peak when the last harvest was taken (0 = none yet)
+      honeyPeak: Math.max(milestones.honeyPeak, cnt.honey / 1000), honeyPeakAtHarvest: milestones.harvestPeak,
       // additions
       supers, cellsBuilding: cnt.building, abstractForagers: Math.floor(colony.abstractForagers),
       pollenToday: colony.pollenToday / 1000, bornToday: colony.bornToday, diedToday: colony.diedToday,
@@ -903,7 +915,7 @@
     if (colony.bound) return 'Honey-bound — harvest the supers to make room';
     if (e && e.isNight) return cnt.nectar > 500 ? 'Clustered for the night, ripening nectar' : 'Clustered for the night';
     if (e && e.rain > 0.3) return 'Waiting out the rain';
-    if (e && e.forage > 0.4 && colony.nectarToday <= 0) {
+    if (e && e.forage > 0.4 && colony.nectarToday <= 0 && BH.sim.hour < 12) {   // (a clock jump into the afternoon is not 'the first loads')
       const B = BH.Bees, c = B && typeof B.counts === 'function' ? B.counts() : null;
       if (c && c.outside > 0) return 'Foragers are out — the first loads are on their way';
     }
@@ -2495,7 +2507,8 @@
       const need = Math.max(needsState.nectar, needsState.pollen * 0.7);
       const profit = q * (1 - 0.4 * Math.min(1, dist / FAR_DIST)) * (0.55 + 0.6 * need);
       if (profit < DANCE_MIN_PROFIT) return 0;
-      const dur = lerp(DANCE_MIN_S, DANCE_MAX_S, clamp((profit - DANCE_MIN_PROFIT) / (1 - DANCE_MIN_PROFIT), 0, 1));
+      const k = clamp((profit - DANCE_MIN_PROFIT) / (1 - DANCE_MIN_PROFIT), 0, 1);
+      const dur = lerp(DANCE_MIN_S, DANCE_ORD_S, k) + (DANCE_MAX_S - DANCE_ORD_S) * smooth(DANCE_RICH, 1, k);
       const d = {
         id: danceId++, bee: bee || null, beeId: bee ? bee.id : null,
         x: info.x, y: info.y, quality: q, speciesId: info.speciesId || null,
@@ -2556,8 +2569,10 @@
       honeyHint = 0;
       if (mg > 0) {
         scanCells(0, now, 0, 1); tallyBoxes(); computeNeeds(); checkBound(); colony.version++;
-        // the stores refill from here: their milestones count again
+        // the stores refill from here: their milestones count again ('back up to X g since the
+        // harvest' up to the old peak, the usual 'reached' beyond it)
         const g = cnt.honey / 1000;
+        milestones.harvestPeak = Math.max(milestones.harvestPeak, milestones.honeyPeak, (cnt.honey + mg) / 1000);
         milestones.honey = 0;
         while (milestones.honey < HONEY_MILESTONES.length && g >= HONEY_MILESTONES[milestones.honey]) milestones.honey++;
         milestone('harvest', mg / 1000, 'The beekeeper harvested ' + BH.fmt.grams(mg / 1000) + ' of capped honey');

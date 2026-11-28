@@ -78,11 +78,12 @@
     [SOLAR_NOON, [255, 255, 255], NO_HAZE, 0],
     [SUNSET - 3.4, [255, 251, 243], NO_HAZE, 0],
     // Evening: the multiply stays light and only slightly warm (strong warm multiplies
-    // strip blue from green grass and turn it olive); the 'overlay' glow carries the gold
-    // (an orange with green below 128 lifts red and trims green: golden, not lime).
-    [SUNSET - 1.9, [255, 246, 234], [255, 140, 60], 0.22],   // golden hour begins
-    [SUNSET - 0.9, [255, 238, 224], [255, 118, 40], 0.42],   // deep gold
-    [SUNSET - 0.2, [246, 216, 204], [255, 96, 56], 0.4],     // sunset: orange-rose
+    // strip blue from green grass and turn it olive, and gold mixed into green reads
+    // khaki); the 'overlay' glow carries the gold (an orange with green below 128 lifts
+    // red and trims green: golden, not lime) and SUN_GLOW adds the light itself.
+    [SUNSET - 1.9, [255, 247, 237], [255, 130, 58], 0.24],   // golden hour begins
+    [SUNSET - 0.9, [255, 240, 228], [255, 98, 46], 0.46],    // deep gold
+    [SUNSET - 0.2, [248, 220, 208], [255, 90, 60], 0.44],    // sunset: orange-rose
     [SUNSET + 0.35, [168, 156, 210], [236, 128, 168], 0.16], // dusk: lavender-blue light that keeps the greens, rose afterglow
     [SUNSET + 0.95, [106, 108, 180], [124, 110, 196], 0.05], // blue hour
     [SUNSET + 1.7, NIGHT_RGB, NO_HAZE, 0],
@@ -90,6 +91,10 @@
   ];
   const FOG_HAZE_CSS = 'rgb(222,228,236)';             // fog scatters light: bright, low contrast
   const HAZE_FAR = 0.12;                                // sun glow on the side away from the sun (fraction): that side falls into cool shade
+  /** Evening sunlight: a 'soft-light' honey wash on the side facing a low sun. Unlike the
+   *  overlay it raises red AND green on lit grass (a luminous honey-gold rather than a dull
+   *  mustard) and fades out across the view, so even the apiary view runs warm → cool. */
+  const SUN_GLOW_RGB = 'rgb(255,150,64)', SUN_GLOW_K = 0.65;
   const LIGHTMAP_SCALE = 0.25;          // light map resolution relative to CSS px (lights are soft)
   const MAX_LIGHTS = 600;
   const LIGHT_TINT = 0.7, LIGHT_ADD = 0.42; // light-map passes: warm tint (source-over) + brightness (lighter)
@@ -224,6 +229,7 @@
   const ambientNow = [255, 255, 255]; // …plus this frame's lightning
   const haze = [255, 255, 255, 0];  // low-sun glow ('overlay', from the sun's side): rgb + alpha
   let fogGlow = 0;                  // even pale glow of fog ('screen')
+  let sunGlow = 0;                  // evening honey light ('soft-light', from the sun's side), see SUN_GLOW_K
   let antisunAmt = 0;             // strength of the directional low-sun grading
   let sceneDesat = 0;             // 0..1 how muted the colours are (grey skies, fog), see WASH_K
   let lightVis = 0;               // how visible registered lights are (0 by day)
@@ -663,6 +669,8 @@
     ha *= (1 - 0.85 * overcast) * (1 - 0.6 * c.weatherFog);
     ha += c.mist * 0.06 * (1 - night) * (ha > 0.01 ? 1 : 0);
     fogGlow = c.weatherFog * 0.2 * (1 - night);
+    // evening only (dawn keeps its peach and rose); it hands over to the rose dusk at sunset
+    sunGlow = hour > SOLAR_NOON ? ha * SUN_GLOW_K * (1 - smooth(SUNSET - 0.35, SUNSET + 0.2, hour)) : 0;
 
     ambient[0] = r; ambient[1] = g; ambient[2] = bl;
     haze[0] = hr; haze[1] = hg; haze[2] = hb; haze[3] = ha;
@@ -1416,7 +1424,7 @@
   /** Glow of low sunlight, strongest on the side facing the sun. 'overlay' warms the
    *  mid-tones and keeps contrast (a 'screen' glow washed the greens out to khaki);
    *  fog adds an even, pale 'screen' brightness on top. */
-  let hazeGrad = null, hazeGradKey = -1;
+  let hazeGrad = null, hazeGradKey = -1, sunGlowGrad = null;
   function drawHaze(ctx, view) {
     if (haze[3] > 0.004) {
       const r = haze[0] | 0, g = haze[1] | 0, b = haze[2] | 0;
@@ -1428,6 +1436,12 @@
       ctx.globalCompositeOperation = 'overlay';
       ctx.globalAlpha = clamp(haze[3], 0, 1);
       fillSunGradient(ctx, hazeGrad, view.w, view.h);
+      if (sunGlow > 0.004 && quality < 2) {
+        if (!sunGlowGrad) sunGlowGrad = unitSunGradient(ctx, SUN_GLOW_RGB, 'rgba(255,150,64,0.4)', 'rgba(255,150,64,0)');
+        ctx.globalCompositeOperation = 'soft-light';
+        ctx.globalAlpha = clamp(sunGlow, 0, 1);
+        fillSunGradient(ctx, sunGlowGrad, view.w, view.h);
+      }
     }
     if (fogGlow > 0.004) {
       ctx.globalCompositeOperation = 'screen';
@@ -1770,11 +1784,13 @@
       for (let i = 0; i < THUNDER_SLOTS; i++) {
         if (thunderAt[i] < 0) { thunderAt[i] = sim.time + 0.3 + (1 - i0) * 5 * SOUND_SEC_PER_KM; thunderPower[i] = i0; break; }
       }
+      // the flash starts on the next drawn frame: ask for one at once (main may be idle while paused)
+      if (typeof BH.requestRender === 'function') { try { BH.requestRender(); } catch (e) { /* main not ready */ } }
     },
 
     /** Render quality (called by main's governor through BH.call): 0 full; 1 drops the
      *  vignette, the grey-sky colour wash and cloud shadows; 2 also drops pollen motes
-     *  and draws half the rain streaks. */
+     *  and draws half the rain streaks and no evening sun glow (soft-light pass). */
     setQuality(level) {
       const q = clamp(Math.round(Number(level) || 0), 0, 2);
       if (q === quality) return;

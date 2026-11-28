@@ -113,9 +113,12 @@
     noise = { white: bufs[0], pink: bufs[1], brown: bufs[2] };
   }
 
+  /** Every frequency we set stays a little under Nyquist (0.45 × the sample rate): above it the
+   *  browser clamps the value and logs a warning per note (FM modulators reach ~23 kHz). */
+  function hz(f) { const ny = (ctx && ctx.sampleRate ? ctx.sampleRate : 44100) * 0.45; return f > ny ? ny : f; }
   function gain(v, to) { const n = ctx.createGain(); n.gain.value = v; if (to) n.connect(to); return n; }
-  function osc(type, f, to) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; if (to) o.connect(to); return o; }
-  function filter(type, f, q, to) { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (to) n.connect(to); return n; }
+  function osc(type, f, to) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz(f); if (to) o.connect(to); return o; }
+  function filter(type, f, q, to) { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = hz(f); n.Q.value = q; if (to) n.connect(to); return n; }
   function loop(buf, to) { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; if (to) s.connect(to); return s; }
   function panner(p, to) {
     if (!ctx.createStereoPanner) return to;            // no stereo panning on very old engines
@@ -277,13 +280,13 @@
     ramp(g.hum.gain, levels.hum * HUM_MAX, 0.3);
     ramp(g.hive.gain, levels.hive * HIVE_MAX, 0.5);
     ramp(g.wind.gain, levels.wind * WIND_MAX, 0.6);
-    ramp(g.windLP.frequency, 260 + 900 * levels.wind, 0.5);
+    ramp(g.windLP.frequency, hz(260 + 900 * levels.wind), 0.5);
     ramp(g.rain.gain, levels.rain * RAIN_MAX, 0.8);
     ramp(g.rumble.gain, levels.rumble * RUMBLE_MAX, 0.8);
     ramp(g.crickets.gain, levels.crickets * CRICKET_MAX, 1.2);
     // Dolbear's law: chirps per minute ≈ 7·T(°C) − 30
     const rate = clamp((7 * levels.temp - 30) / 60, 0.6, 3.2);
-    for (const v of g.cricketVoices) ramp(v.chirp.frequency, rate * v.jitter, 2);
+    for (const v of g.cricketVoices) ramp(v.chirp.frequency, hz(rate * v.jitter), 2);
   }
 
   // =====================================================================
@@ -292,10 +295,10 @@
   /** One FM-synthesised note: carrier glides f0→f1, modulator at ratio·f adds the reedy "voice". */
   function note(t, dur, f0, f1, amp, ratio, index, pan, out) {
     const car = ctx.createOscillator(), mod = ctx.createOscillator(), modG = ctx.createGain(), env = ctx.createGain();
-    car.frequency.setValueAtTime(f0, t);
-    car.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
-    mod.frequency.setValueAtTime(f0 * ratio, t);
-    mod.frequency.exponentialRampToValueAtTime(Math.max(40, f1 * ratio), t + dur);
+    car.frequency.setValueAtTime(hz(f0), t);
+    car.frequency.exponentialRampToValueAtTime(hz(Math.max(40, f1)), t + dur);
+    mod.frequency.setValueAtTime(hz(f0 * ratio), t);
+    mod.frequency.exponentialRampToValueAtTime(hz(Math.max(40, f1 * ratio)), t + dur);
     modG.gain.setValueAtTime(f0 * index, t);
     modG.gain.linearRampToValueAtTime(f1 * index * 0.4, t + dur);
     mod.connect(modG); modG.connect(car.frequency);
@@ -379,7 +382,7 @@
     const o = osc('sawtooth', rr(105, 150)), bp = filter('bandpass', rr(480, 620), 3.5), am = gain(0.5), env = gain(0);
     o.connect(bp); bp.connect(am); am.connect(env); env.connect(panner(pan, g.frogs));
     const flutter = osc('square', rr(22, 30)), fd = gain(0.5); flutter.connect(fd); fd.connect(am.gain);
-    o.frequency.setValueAtTime(o.frequency.value * 1.15, t); o.frequency.exponentialRampToValueAtTime(o.frequency.value * 0.9, t + 0.22);
+    o.frequency.setValueAtTime(hz(o.frequency.value * 1.15), t); o.frequency.exponentialRampToValueAtTime(hz(o.frequency.value * 0.9), t + 0.22);
     env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(amp, t + 0.03); env.gain.exponentialRampToValueAtTime(0.0008, t + 0.26);
     o.start(t); flutter.start(t); o.stop(t + 0.3); flutter.stop(t + 0.3);
   }
@@ -402,7 +405,7 @@
       const o = osc('sine', rr(1700, 3400)), env = gain(0);
       env.connect(panner(rr(-0.9, 0.9), g.drips)); o.connect(env);
       const t = nextDrip;
-      o.frequency.setValueAtTime(o.frequency.value, t); o.frequency.exponentialRampToValueAtTime(o.frequency.value * 1.4, t + 0.03);
+      o.frequency.setValueAtTime(o.frequency.value, t); o.frequency.exponentialRampToValueAtTime(hz(o.frequency.value * 1.4), t + 0.03);
       env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(DRIP_MAX * rr(0.3, 1), t + 0.004); env.gain.exponentialRampToValueAtTime(0.0005, t + 0.06);
       o.start(t); o.stop(t + 0.08);
       nextDrip += -Math.log(1 - rnd() * 0.98) / rate;
@@ -417,7 +420,7 @@
     const src = ctx.createBufferSource(); src.buffer = noise.brown; src.loop = true;
     const lp = filter('lowpass', lerp(500, 1100, I), 0.7), env = gain(0);
     src.connect(lp); lp.connect(env); env.connect(panner(rr(-0.5, 0.5), g.thunder));
-    lp.frequency.setValueAtTime(lerp(500, 1100, I), t);
+    lp.frequency.setValueAtTime(hz(lerp(500, 1100, I)), t);
     lp.frequency.exponentialRampToValueAtTime(110, t + len * 0.6);
     const peak = THUNDER_MAX * lerp(0.35, 1, I);
     env.gain.setValueAtTime(0, t);

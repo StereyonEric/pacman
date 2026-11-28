@@ -513,14 +513,17 @@
       const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
       return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
     },
+    /** Time-of-day label: night, dawn, morning, midday, afternoon, evening (18:00 to sunset),
+     *  dusk (sunset to 21:30), night. Sunset comes from BH.Env.sunset when Env exposes it. */
     phase(hour = sim.hour) {
       if (hour < 4.5 || hour >= 21.5) return 'night';
       if (hour < 6.5) return 'dawn';
       if (hour < 11) return 'morning';
       if (hour < 14) return 'midday';
       if (hour < 18) return 'afternoon';
-      if (hour < 20) return 'dusk';
-      return 'evening';
+      const E = BH.Env, ss = E && typeof E.sunset === 'number' && E.sunset > 18 && E.sunset < 21.5 ? E.sunset : 20.25;
+      if (hour < ss) return 'evening';
+      return 'dusk';
     },
   };
 

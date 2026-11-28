@@ -186,6 +186,13 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .m-val { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .bh-ui .meter.pollen { grid-template-columns: 62px 14px 1fr; }
 .bh-ui .m-val.wide { text-align: left; font-weight: 700; color: var(--ink-2); }
+/* bee card: the crop meter also tells how sweet her load is; its value column is shared with the
+   energy meter (subgrid) so both bars line up (without subgrid: each row sizes its own) */
+.bh-ui .meters { display: grid; grid-template-columns: 62px 1fr auto; column-gap: 8px; }
+.bh-ui .meters > .meter { grid-column: 1 / -1; }
+.bh-ui .meters > .meter:not(.pollen) { grid-template-columns: 62px 1fr auto; grid-template-columns: subgrid; }
+.bh-ui .meters > .meter:not(.pollen) .m-val { min-width: 66px; }
+.bh-ui .m-sugar { margin-left: 5px; font-weight: 700; color: var(--ink-2); }
 .bh-ui .swatch { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(80, 55, 20, .25); }
 .bh-ui .swatch.none { background: repeating-linear-gradient(45deg, rgba(120, 90, 40, .15) 0 2px, transparent 2px 4px) !important; }
 .bh-ui .stats4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 8px; }
@@ -199,8 +206,10 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .insp-avatar.place { background: radial-gradient(circle at 35% 30%, #fffdf4, #f1dfb8); color: #8a5a2a; }
 .bh-ui .insp-avatar.place .ico { width: 26px; height: 26px; }
 .bh-ui .insp-sub { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 2px 0 5px; }
-.bh-ui .residents { list-style: none; display: grid; gap: 4px; }
-.bh-ui .residents li { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 9px; border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--hair); font-size: 12px; }
+.bh-ui .residents { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+/* min-width 0: a row is as wide as the card, never as its unwrapped text (the text ellipsizes, Find stays in view) */
+.bh-ui .residents li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px 5px 9px; border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--hair); font-size: 12px; }
+.bh-ui .residents .btn { flex: none; }
 .bh-ui .res-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #8cc06a; }
 .bh-ui .res-text { flex: 1; min-width: 0; color: var(--ink-2); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bh-ui .res-text b { color: var(--ink); font-weight: 800; }
@@ -216,8 +225,9 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .j-head .hero-ico .ico { width: 16px; height: 16px; }
 .bh-ui .j-title { font-size: 13px; font-weight: 850; white-space: nowrap; }
 .bh-ui .j-ticker { display: none; flex: 1; min-width: 0; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
-.bh-ui .j-ticker.tick { animation: tick-in .5s ease-out; }
-@keyframes tick-in { from { opacity: 0; transform: translateY(5px); } }
+.bh-ui .j-ticker.tick { animation: tick-in .26s ease-out; }
+/* a new line rolls up into place at full opacity, so the ticker never sits blank or faded */
+@keyframes tick-in { from { transform: translateY(55%); } }
 .bh-ui .j-toggle { margin-left: auto; width: 28px; height: 28px; border-radius: 8px; }
 .bh-ui .j-toggle .ico { width: 16px; height: 16px; transition: transform .2s; }
 .bh-ui .journal.collapsed .j-toggle .ico { transform: rotate(180deg); }
@@ -464,6 +474,9 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .help-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 26px; }
 .bh-ui .help-col h3 { font-size: 10.5px; font-weight: 800; letter-spacing: .085em; text-transform: uppercase; color: var(--ink-3); margin: 6px 0 8px; }
 .bh-ui .help-col h3 ~ h3 { margin-top: 16px; }
+.bh-ui .q-sec { margin-top: 16px; }
+.bh-ui .q-seg { flex: none; max-width: 340px; }
+.bh-ui .q-note { margin-top: 6px; }
 .bh-ui .help-list { list-style: none; display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); font-weight: 600; }
 .bh-ui .help-list li::before { content: "•"; color: var(--honey); font-weight: 900; margin-right: 7px; }
 .bh-ui .fact { display: grid; grid-template-columns: 32px 1fr; gap: 10px; margin: 8px 0 10px; }
@@ -548,6 +561,11 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui[data-layout="narrow"] .intro { align-self: center; white-space: normal; text-align: center; margin-bottom: 64px; }
 .bh-ui[data-layout="narrow"] .col-top { top: 8px; width: calc(100% - 16px); min-width: 0; }
 .bh-ui[data-layout="narrow"] .col-left > .toasts { align-items: center; }
+/* phones, while a card is open or planting: one notice, docked just above the colony sheet's
+   handle (or the plant tray), clear of the hive in the middle of the screen (bottom set by ui.js) */
+.bh-ui > .toasts.low { position: absolute; left: 8px; right: 8px; bottom: 140px; width: auto; align-items: center; }
+.bh-ui[data-layout="narrow"] > .toasts.low .toast { animation-name: toast-in; }
+.bh-ui[data-layout="narrow"] > .toasts.low .toast.out { transform: translateY(6px) scale(.97); }
 /* tablets in portrait: a compact clock card and a grouped toolbar rather than full-width rows */
 @media (min-width: 600px) {
   .bh-ui[data-layout="narrow"] .col-left { right: auto; width: min(460px, calc(100% - 16px)); }

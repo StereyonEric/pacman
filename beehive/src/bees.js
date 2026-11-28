@@ -116,6 +116,9 @@
   const CRUISE_Z = [20, 36];            // cruise altitude, per bee
   const SPEED_TAKEOFF = 0.45, SPEED_PATCH = 0.6, SPEED_SCOUT = 0.85, SPEED_HOME = 1.06,
     SPEED_HURRY = 1.22, SPEED_ORIENT = 0.5, SPEED_FINAL = 0.36;
+  // Long hauls: with far to go she cruises faster (up to +HAUL_BOOST beyond HAUL_D[1] units),
+  // so trips to the far meadows stay near 3 in-game hours without cutting her time at the flowers.
+  const HAUL_D = [280, 850], HAUL_BOOST = 0.55;
   const WANDER_OUT = 0.22, WANDER_SCOUT = 0.42, WANDER_SEARCH = 0.6, WANDER_HOME = 0.06, WANDER_APPROACH = 0.08;
   const CURVE_MAX = 0.32;               // lateral aim offset far from a target → gently arcing routes
   const WIND_DRIFT = 0.35;              // share of the wind's drift a flying bee is carried by
@@ -167,16 +170,21 @@
   // to the far meadows), a handful of flowers, home to unload. Steady traffic
   // on the landing board beats a few huge loads.
   const TRIP_MAX = 32;                  // s out: head home regardless
+  const TRIP_TOTAL_MAX = 32;            // s: a forager heads home once her trip so far plus the flight
+                                        // home would pass this (keeps far-meadow trips near 3 h)
+  const HOME_ETA_PAD = 1.5;             // s added to the straight flight home (funnel, landing)
   const RETURN_FULL = 0.92;
   // The farther the patch, the longer she works it before flying home (as in
   // optimal foraging): quick hops to the beds round the hive, fuller loads
   // from the far meadows.
   const PATCH_BUDGET = [3.5, 6.5];      // s she means to spend working the patch on one trip, plus…
-  const BUDGET_DIST = 100;              // …1 s per this many units from the hive…
+  const BUDGET_DIST = 100;              // …1 s per this many units from the hive (at most BUDGET_DIST_MAX s)…
+  const BUDGET_DIST_MAX = 4;
   const FLOWER_BUDGET = [3, 5];         // …or this many flowers, plus…
   const FLOWER_DIST = 250;              // …one more per this many units, whichever comes first…
   const HOME_LOAD = 0.2;                // …once she carries this share of a crop (a poor patch keeps her longer)…
-  const PATCH_OVERTIME = 2;             // …but never past this × her budget
+  const PATCH_OVERTIME = 2;             // …but never past this × her budget (nor OVERTIME_MAX s past it)
+  const OVERTIME_MAX = 5;
   const POOR_LOAD = 0.15;               // a trip bringing less than this counts against the patch
   const RATE_REF = 2.2, POLLEN_RATE_REF = 0.9; // mg/s gathered while working a patch that feels "rich"
   const PATCH_ASSESS = 6, POOR_RATE = 0.3;      // after this long in a patch gathering < POOR_RATE × REF, she gives up on it
@@ -589,7 +597,7 @@
     this.searchZ = 16;
     // trip bookkeeping
     this.tripKind = TRIP_NECTAR; this.tripTime = 0; this.tripSpecies = null; this.tripFlowers = 0;
-    this.tripNectar = 0; this.tripPollen = 0; this.patchTime = 0;
+    this.tripNectar = 0; this.tripPollen = 0; this.patchTime = 0; this.legD = 0;
     this.tripSugar = 0;                 // Σ mg × sugar of the nectar in her crop (the hive ripens it by sugar)
     this.patchBudget = PATCH_BUDGET[1]; this.flowerBudget = FLOWER_BUDGET[1]; this.budgetSet = false; this.poorTrip = false;
     this.availSum = 0; this.availN = 0; this.goodX = 0; this.goodY = 0; this.goodN = 0;
@@ -621,6 +629,8 @@
    *  lateral bias far from the target) minus current velocity, clipped to the
    *  bee's agility. `drift` scales how much wind carries her (bees cancel it
    *  when homing in on something precise). Returns the distance to the target. */
+  /** Cruise-speed factor for a long leg (from the distance left at the previous step). */
+  function haul(b) { const d = b.legD; return d > HAUL_D[0] ? 1 + HAUL_BOOST * smooth(HAUL_D[0], HAUL_D[1], d) : 1; }
   function steer(b, tx, ty, speedMul, arriveR, wander, dt, drift) {
     const dx = tx - b.x, dy = ty - b.y;
     const d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
@@ -932,7 +942,8 @@
   function stepOutbound(b, dt) {
     const m = b.memory;
     if (!m) { beginTrip(b); return; }
-    const d = steer(b, m.x, m.y, 1, OUT_ARRIVE * 1.5, WANDER_OUT, dt, 1);
+    const d = steer(b, m.x, m.y, haul(b), OUT_ARRIVE * 1.5, WANDER_OUT, dt, 1);
+    b.legD = d;
     climb(b, lerp(b.searchZ, b.cruiseZ, smooth(25, 160, d)));
     if (d < OUT_ARRIVE) {
       const r = m.recruit ? clamp(SEARCH_R + b.recruitDist * 0.07, SEARCH_R, 110) : SEARCH_R;
@@ -1046,7 +1057,7 @@
     if (!b.tripSpecies) b.tripSpecies = f.species || null;
     if (!b.budgetSet) {   // her first flower of the trip: how far she has come sets how long she stays
       const d = Math.sqrt(distHome2(b));
-      b.patchBudget += d / BUDGET_DIST; b.flowerBudget += Math.floor(d / FLOWER_DIST); b.budgetSet = true;
+      b.patchBudget += Math.min(BUDGET_DIST_MAX, d / BUDGET_DIST); b.flowerBudget += Math.floor(d / FLOWER_DIST); b.budgetSet = true;
     }
     if (f.nectarMax > 0) { b.availSum += clamp(f.nectar / f.nectarMax, 0, 1); b.availN++; }
     markCell(f.x, f.y);
@@ -1112,11 +1123,17 @@
   /** Her trip's patch budget is spent: enough flowers or enough time with a
    *  decent load (a poor patch keeps her a little longer, up to overtime). */
   function budgetDone(b) {
-    if (b.patchTime >= b.patchBudget * PATCH_OVERTIME) return true;
+    if (b.patchTime >= Math.min(b.patchBudget * PATCH_OVERTIME, b.patchBudget + OVERTIME_MAX)) return true;
     return (b.tripFlowers >= b.flowerBudget || b.patchTime >= b.patchBudget) && loadFrac(b) >= HOME_LOAD;
   }
+  /** Out long enough: past TRIP_MAX, or (foragers) the flight home would take the trip past TRIP_TOTAL_MAX. */
+  function tripTooLong(b) {
+    if (b.tripTime > TRIP_MAX) return true;
+    if (b.tripKind === TRIP_SCOUT || b.tripKind === TRIP_ORIENT || b.tripTime < TRIP_TOTAL_MAX - 16) return false;
+    return b.tripTime + Math.sqrt(distHome2(b)) / (b.speed * SPEED_HOME) + HOME_ETA_PAD > TRIP_TOTAL_MAX;
+  }
   function shouldHeadHome(b) {
-    return envNight || envForage < RECALL_FORAGE || b.energy < EXHAUSTED || b.tripTime > TRIP_MAX || loadFrac(b) >= RETURN_FULL || budgetDone(b);
+    return envNight || envForage < RECALL_FORAGE || b.energy < EXHAUSTED || tripTooLong(b) || loadFrac(b) >= RETURN_FULL || budgetDone(b);
   }
   function afterFlower(b) {
     if (shouldHeadHome(b)) { goHome(b, homeText(b), envNight || envForage < RECALL_FORAGE); return; }
@@ -1139,7 +1156,7 @@
     if (b.energy < EXHAUSTED) { goHome(b, 'Running low on energy — heading home', false); return true; }
     // conditions have dropped well below what made her set out: wrap up the trip
     if (envForage < b.boldness * 0.5 && b.s !== HARVESTING) { goHome(b, recallText(), false); return true; }
-    if (b.tripTime > TRIP_MAX) { goHome(b, homeText(b), false); return true; }
+    if (tripTooLong(b)) { goHome(b, homeText(b), false); return true; }
     return false;
   }
 
@@ -1151,7 +1168,7 @@
     if (b.tripKind === TRIP_POLLEN) return lf > 0.4 ? 'Heading home with baskets of ' + spName(b.tripSpecies) + ' pollen' : 'Heading home with a little pollen';
     if (b.tripKind === TRIP_SCOUT && b.memory && lf > 0.2) return 'Racing home to tell of ' + b.memory.name;
     if (lf >= RETURN_FULL) return 'Heading home with a full crop';
-    if (b.tripTime > TRIP_MAX) return 'Heading home before she tires';
+    if (tripTooLong(b)) return 'Heading home before she tires';
     const sp = b.tripSpecies ? spName(b.tripSpecies) + ' ' : '';
     if (lf >= 0.55) return 'Heading home heavy with ' + sp + 'nectar';
     return lf >= 0.2 ? 'Heading home with a crop of ' + sp + 'nectar' : lf > 0.05 ? 'Heading home with a little ' + sp + 'nectar' : 'Heading home empty-handed';
@@ -1170,7 +1187,8 @@
   function stepReturning(b, dt) {
     if (b.sheltering) { stepShelter(b, dt); return; }
     if (b.homePhase === 0) {
-      const d = steer(b, EX + b.landOff * 1.6, EY + FUNNEL_DY, b.hurry ? SPEED_HURRY : SPEED_HOME, FUNNEL_ARRIVE, WANDER_HOME, dt, 1);
+      const d = steer(b, EX + b.landOff * 1.6, EY + FUNNEL_DY, (b.hurry ? SPEED_HURRY : SPEED_HOME) * haul(b), FUNNEL_ARRIVE, WANDER_HOME, dt, 1);
+      b.legD = d;
       climb(b, lerp(EZ + FUNNEL_Z, b.cruiseZ - LADEN_DROP * Math.min(1, loadFrac(b)), smooth(20, 200, d)));
       if (d < FUNNEL_R) b.homePhase = 1;
     } else {

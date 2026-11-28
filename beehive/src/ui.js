@@ -58,6 +58,10 @@
   const SKIP_MIN_MS = 1700;          // the night is spread over at least this long, so the moment reads
   const TOAST_LIFE_MS = 5200, TOAST_MAX = 2, TOAST_GAP_MS = 650, TOAST_QUEUE = 6;
   const TOAST_STALE_S = 30;          // sim s (3 in-game h): a queued notice older than this is dropped (it is in the journal)
+  const TOAST_JUMP_AGE_S = 15;       // sim s (1.5 in-game h): after a jump in time (skip, fast-forward) older notices retire
+  const TOAST_MAX_LOW = 1;           // phones with a card open or planting: one notice, docked low (see dockToasts)
+  const TICKER_MIN_MS = 1200;        // the journal ticker shows a new line at most this often (real ms), always the newest
+  const DAWN_TOAST_UNTIL = 11;       // the dawn summary toast is only worth showing in the morning (it is in the journal)
   const JOURNAL_MAX = 120;
   const AGG_WINDOW_S = 30;           // sim s (3 in-game h) over which routine colony events become one journal line
   const DISCOVERY_REPEAT_H = 3;      // a place's discovery is logged again only after this many in-game hours
@@ -79,7 +83,7 @@
   /** Milestone kinds that deserve a toast (the rest only go to the journal). */
   const TOAST_MILESTONES = { super: 1, honey: 1, population: 1, firstCapped: 1, firstBorn: 1, harvest: 1, starving: 1, comb: 1, trips: 1, firstFlight: 1, 'planted-bloom': 1, full: 1 };
   /** Milestone kinds whose toast only makes sense during the phase of day it was raised in. */
-  const PHASE_MILESTONES = { firstFlight: 1 };
+  const PHASE_MILESTONES = { firstFlight: 'dawn morning' };   // "…the first forager out this morning"
   /** Weather types whose arrival is announced with a toast. */
   const TOAST_WEATHER = { rain: 1, storm: 1, fog: 1 };
   const WEATHER_OPTIONS = [
@@ -121,6 +125,7 @@
         { key: 'nectar', name: 'Nectar ripening', short: 'ripening', color: '#8a64c4' },
       ],
       format: (v) => fmt.grams(v),
+      axis: (v) => String(+v.toFixed(2)) + ' g',     // compact gridline labels: 1.25 g, 2.5 g, 25 g
     },
     bees: {
       tab: 'Bees', title: 'The colony',
@@ -371,7 +376,10 @@
   // Only own keys whose type matches the default are taken, so a tampered or stale value
   // ('__proto__', a number for a flag…) can never break the HUD; enum-like keys are checked
   // against their tables where they are used.
-  const PREF_DEFAULTS = { sidebar: false, journal: true, sheet: false, tab: 'honey', species: 'lavender', jfilter: 'all' };
+  const PREF_DEFAULTS = { sidebar: false, journal: true, sheet: false, tab: 'honey', species: 'lavender', jfilter: 'all', quality: 'auto' };
+  /** Graphics quality choices (Help): 'auto' hands the level to main's governor. */
+  const QUALITY_OPTIONS = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
+  const QUALITY_LEVEL_NAMES = ['high', 'medium', 'low'];
   const prefs = (function () {
     const p = Object.assign({}, PREF_DEFAULTS);
     try {
@@ -961,12 +969,17 @@
       ctx.fillText('Gathering the first readings…', W / 2, H / 2);
       return;
     }
-    const x0 = 2, x1 = W - 2, y0 = 14, y1 = H - 14;
-    const t0 = S[0].t, span = Math.max(S[S.length - 1].t - t0, CHART_MIN_SPAN_S);
-    const kx = (x1 - x0) / span;
     let vmax = spec.max || 0;
     if (!spec.max) for (const s of spec.series) { const sc = s.scale || 1; for (let i = 0; i < S.length; i++) { const v = num(S[i][s.key]) * sc; if (v > vmax) vmax = v; } }
     vmax = spec.max || niceCeil(vmax * 1.08 || 1);
+    // y values live in a left gutter, so no series line can strike them through and the top
+    // one never meets the day labels (those start right of the gutter)
+    const axisFmt = spec.axis || spec.format;
+    const yl1 = axisFmt(vmax / 2), yl2 = axisFmt(vmax);
+    const gut = Math.ceil(Math.max(ctx.measureText(yl1).width, ctx.measureText(yl2).width)) + 7;
+    const x0 = gut, x1 = W - 2, y0 = 14, y1 = H - 14;
+    const t0 = S[0].t, span = Math.max(S[S.length - 1].t - t0, CHART_MIN_SPAN_S);
+    const kx = (x1 - x0) / span;
     const ky = (y1 - y0) / vmax;
     // night bands
     const rise = sunrise(), set = sunset();
@@ -983,18 +996,23 @@
       const y = Math.round(y1 - ((vmax * g) / 2) * ky) + 0.5;
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
     }
-    // day boundaries: "Day 7", or "D7" when days are narrow; a label that would collide with
-    // the previous one is skipped, and the last one is kept inside the chart
+    // day boundaries: "Day 7", or "D7" when days are narrow. When even those don't fit, every
+    // k-th day is labelled (k from a nice ladder, by day number, so labels stay put as the
+    // history scrolls); a label that would still collide is skipped, the last kept inside
     ctx.setLineDash(DASH_CHART);
     ctx.textBaseline = 'top'; ctx.textAlign = 'left';
     const dayPx = 24 * BH.SECONDS_PER_HOUR * kx;
     const longLabels = dayPx >= 46;
+    const widest = ctx.measureText((longLabels ? 'Day ' : 'D') + S[S.length - 1].day).width;
+    let stride = DAY_STRIDES[DAY_STRIDES.length - 1];
+    for (const k of DAY_STRIDES) if (k * dayPx >= widest + 8) { stride = k; break; }
     let lastRight = -1e9;
     for (let i = 1; i < S.length; i++) {
       if (S[i].day === S[i - 1].day) continue;
       const x = Math.round(x0 + (S[i].t - t0) * kx) + 0.5;
       ctx.strokeStyle = 'rgba(120,90,40,0.32)';
       ctx.beginPath(); ctx.moveTo(x, y0 - 12); ctx.lineTo(x, y1); ctx.stroke();
+      if (S[i].day % stride) continue;
       const txt = (longLabels ? 'Day ' : 'D') + S[i].day;
       const tw = ctx.measureText(txt).width;
       const lx = Math.min(x + 3, W - 2 - tw);
@@ -1023,13 +1041,10 @@
     // "now" dots
     const lx = x0 + (last.t - t0) * kx;
     for (const s of spec.series) dot(ctx, lx, y1 - num(last[s.key]) * (s.scale || 1) * ky, s.color, 3.2);
-    // y-axis values with a cream halo, readable over the area fill
-    ctx.font = '700 10px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,250,240,0.92)'; ctx.fillStyle = CHART_INK;
-    for (let g = 1; g <= 2; g++) {
-      const v = (vmax * g) / 2, y = Math.round(y1 - v * ky) - 1.5, t = spec.format(v);
-      ctx.strokeText(t, x0 + 3, y); ctx.fillText(t, x0 + 3, y);
-    }
+    // y-axis values in the gutter, level with their gridlines
+    ctx.font = '700 10px ' + FONT; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = CHART_INK;
+    for (let g = 1; g <= 2; g++) ctx.fillText(g === 1 ? yl1 : yl2, x0 - 4, Math.round(y1 - ((vmax * g) / 2) * ky) + 0.5);
+    ctx.textAlign = 'left';
     // hover readout: crosshair + dots + a small card
     if (chart.hoverX >= 0) {
       const tq = t0 + (chart.hoverX - x0) / kx;
@@ -1064,6 +1079,7 @@
     }
   }
   const DASH_CHART = [2, 3], NO_DASH = [];
+  const DAY_STRIDES = [1, 2, 3, 5, 7, 10, 14, 21, 30];   // label every k-th day when days are narrow
   const CHART_INK = '#6f5b40';                // axis text: ≥ 4.5:1 on the cream chart well
   function dot(ctx, x, y, color, r) {
     ctx.beginPath(); ctx.arc(x, y, r + 1.6, 0, TAU); ctx.fillStyle = '#fffaf0'; ctx.fill();
@@ -1552,6 +1568,7 @@
     if (BH.canvas) setClass(BH.canvas, 'bh-planting', plant.on);
     // phones: the sheet steps aside while planting so the garden stays tappable
     if (plant.on !== was) sheetAside(plant.on || !!UI.selected);
+    dockToasts();
     hoverAcc = HOVER_INTERVAL;
     refreshToggles();
     markSafeDirty();
@@ -1586,6 +1603,7 @@
     buildInspector();
     BH.events.emit('select', UI.selected ? { type, ref } : { type: null, ref: null });
     sheetAside(!!UI.selected || plant.on);
+    dockToasts();
     if (layout.narrow) markSafeDirty();
     askRender();
   }
@@ -1667,7 +1685,12 @@
     card.appendChild(activityLine());
     card.appendChild(r.meters = h('div', { class: 'meters' }, [
       meter('Energy', 'energy', 'energy'),
-      meter('Nectar', 'crop', 'honey'),
+      // her crop: amount, and how sweet the load is (Bees.info().cropSugar)
+      h('div', { class: 'meter honey crop' }, [
+        h('span', { class: 'm-lbl', text: 'Nectar' }),
+        h('span', { class: 'm-bar' }, [r.cropBar = h('i')]),
+        h('span', { class: 'm-val' }, [r.cropVal = h('span', { text: '' }), r.cropSugar = h('span', { class: 'm-sugar', hidden: true, title: 'Sugar share of the nectar she carries', text: '' })]),
+      ]),
       h('div', { class: 'meter pollen' }, [h('span', { class: 'm-lbl', text: 'Pollen' }), r.pollenSw = h('i', { class: 'swatch' }), r.pollenVal = h('span', { class: 'm-val wide', text: '' })]),
     ]));
     card.appendChild(h('div', { class: 'stats4' }, [stat('Trips', 'trips'), stat('Nectar', 'life'), stat('Flowers', 'visited'), stat('Age', 'age')]));
@@ -1846,6 +1869,10 @@
         setBar(r.cropBar, num(b.nectar) / capMg);
         const nec = num(b.nectar);
         setText(r.cropVal, (nec < 10 ? nec.toFixed(1) : Math.round(nec)) + ' / ' + Math.round(capMg) + ' mg');
+        const sug = info.cropSugar;
+        const sweet = typeof sug === 'number' && Number.isFinite(sug) && nec > 0.05;
+        if (sweet) setText(r.cropSugar, '· sugar ' + Math.round(clamp(sug, 0, 1) * 100) + '%');
+        setHidden(r.cropSugar, !sweet);
         const pol = num(b.pollen);
         setStyle(r.pollenSw, 'background', pol > 0.05 && b.pollenColor ? b.pollenColor : 'transparent');
         setClass(r.pollenSw, 'none', !(pol > 0.05));
@@ -2129,10 +2156,22 @@
     journal.pending.length = 0;
     R.jList.insertBefore(frag, R.jList.firstChild);
     while (R.jList.children.length > JOURNAL_MAX) R.jList.removeChild(R.jList.lastChild);
-    if (R.jTicker._t !== latest.text) {
-      setText(R.jTicker, latest.text);
-      R.jTicker.classList.remove('tick'); void R.jTicker.offsetWidth; R.jTicker.classList.add('tick');
-    }
+    ticker.want = latest.text;
+    pumpTicker();
+  }
+  /** The collapsed journal's one-line ticker: the newest entry, swapped at most once per
+   *  TICKER_MIN_MS (at 16× entries arrive several times a second). The roll-in keeps full
+   *  opacity and never restarts while one is running, so the line is always readable. */
+  const ticker = { want: '', at: -1e9 };
+  function pumpTicker() {
+    const el = R.jTicker;
+    if (!el || !ticker.want || el._t === ticker.want) return;
+    const now = performance.now();
+    if (now - ticker.at < TICKER_MIN_MS) return;
+    ticker.at = now;
+    el._t = ticker.want;
+    el.textContent = ticker.want;
+    if (!reducedMotion && prefs.journal) { el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); }
   }
 
   // Routine bookkeeping becomes one "colony" line per window; dances one line per window.
@@ -2186,12 +2225,15 @@
   }
 
   const discovered = new Map();             // place → in-game total hours of the last logged discovery
+  let honeyPeak = 0;                         // highest honey (g) in the history samples seen so far
+  const HONEY_PEAK_MARGIN_G = 0.25;          // a honey milestone this far below that peak is a level regained
   function wireEvents() {
     const E = BH.events;
     E.on('speed', refreshSpeed);
     E.on('follow', () => { refreshToggles(); refreshFollowPill(); if (insp.kind === 'bee' || insp.kind === 'life') refreshInspector(); askRender(); });
     E.on('audio', refreshToggles);
-    E.on('sample', () => { chart.dirty = true; snapshotDay(); flushAgg(false); checkDawn(); });
+    E.on('quality', refreshQuality);
+    E.on('sample', (d) => { chart.dirty = true; if (d && d.honey > honeyPeak) honeyPeak = d.honey; snapshotDay(); flushAgg(false); checkDawn(); });
     E.on('timeJump', () => { chart.dirty = true; });
     E.on('newDay', (d) => {
       pendingDawn = { day: d && d.day ? d.day : sim.day, nectar: today.nectar, stored: today.stored, honey: today.honey, born: today.born, trips: today.trips };
@@ -2245,10 +2287,15 @@
       if (!d || !d.text) return;
       const k = d.kind || '';
       const kind = k === 'starving' || k === 'full' ? 'warn' : k === 'harvest' ? 'harvest' : k === 'bloom' || k === 'seed' || k === 'planted-bloom' ? 'bloom' : k === 'depleted' ? 'info' : 'milestone';
-      log(d.text, kind, k === 'full' ? 'jar' : null);
-      if (!TOAST_MILESTONES[k]) return;
+      // after a harvest the honey ladder counts up again: a level the colony has held before is
+      // news for the journal, not a notice (Hive flags it afterHarvest; without the flag the UI
+      // compares with the highest honey it has seen and words it itself)
+      const regained = d.afterHarvest === true || (k === 'honey' && Number.isFinite(d.value) && honeyPeak > d.value + HONEY_PEAK_MARGIN_G);
+      const text = regained && d.afterHarvest !== true && /^Honey stores reached /.test(d.text) ? 'Honey stores are back up to ' + d.value + ' g since the harvest' : d.text;
+      log(text, kind, k === 'full' ? 'jar' : null);
+      if (!TOAST_MILESTONES[k] || regained) return;
       // a honey-bound hive needs the viewer: point at the harvest button in the comb view
-      const opts = k === 'full' ? { key: 'full', action: { label: 'Look inside', fn: openComb } } : { phase: !!PHASE_MILESTONES[k] };
+      const opts = k === 'full' ? { key: 'full', action: { label: 'Look inside', fn: openComb } } : { phase: PHASE_MILESTONES[k] || false };
       toast(d.text, k === 'starving' || k === 'full' ? 'warn' : 'milestone', k === 'full' ? 'jar' : null, opts);
     });
     E.on('planted', (d) => {
@@ -2290,9 +2337,11 @@
       p.text = text;
       log(text, 'day');
     }
-    if (skip) return;
+    if (skip || inJump()) return;
     pendingDawn = null;
-    toast(p.text, 'day', null, { phase: true });
+    // after a long jump the morning may be over: the summary is in the journal, no toast
+    if (sim.day !== p.day || sim.hour >= DAWN_TOAST_UNTIL) return;
+    toast(p.text, 'day', null, { phase: 'dawn morning' });
   }
 
   // ======================================================================
@@ -2300,17 +2349,67 @@
   // ======================================================================
   const toastQ = [];
   let toastNext = 0, toastTimer = 0;
+  // Jumps in time: sim time that passes between two UI frames faster than the clock can run
+  // (skip to morning, BH.debug.advanceToHour, a fast-forward, Clock.setHour). A notice raised
+  // during one is dropped (it is in the journal), and after one, notices older than
+  // TOAST_JUMP_AGE_S retire. Ordinary running at ½×–16× never counts as a jump.
+  let frameSim = 0;                 // sim time at the last UI.update
+  let jumpSim = 0;                  // sim seconds that have passed in jumps so far
+  /** Most sim time one frame can legitimately advance (speed × (frame dt + carried debt), with slack). */
+  function jumpLimit() { return (sim.paused ? 0 : Math.max(0, num(sim.speed))) * 0.8 + 1.5; }
+  /** True while a skip or a synchronous fast-forward is running. */
+  function inJump() { return !!skip || sim.time - frameSim > jumpLimit(); }
+  /** Called once per UI frame: notice a jump and retire the notices it made stale. */
+  function watchJumps() {
+    const adv = sim.time - frameSim;
+    frameSim = sim.time;
+    if (adv >= 0 && adv <= jumpLimit()) return;
+    jumpSim += adv > 0 ? adv : 1;
+    retireToasts();
+    pumpToasts();
+  }
+  /** Phones: while a card is open or planting, notices dock low (above the colony sheet's
+   *  handle or the plant tray), one at a time, so they never sit on the hive. */
+  const toastDock = { low: false };
+  function dockToasts() {
+    if (!R.toasts) return;
+    const low = layout.narrow && (!!UI.selected || plant.on);
+    if (low !== toastDock.low) {
+      toastDock.low = low;
+      setClass(R.toasts, 'low', low);
+      if (low) {
+        root.insertBefore(R.toasts, R.wxMenu);
+        let n = 0;
+        for (let i = R.toasts.children.length - 1; i >= 0; i--) { const c = R.toasts.children[i]; if (!c.classList.contains('out') && ++n > TOAST_MAX_LOW) dismissToast(c); }
+      } else {
+        R.left.insertBefore(R.toasts, R.insp.nextSibling);
+        setStyle(R.toasts, 'bottom', '');
+      }
+    }
+    if (low) placeLowDock();
+  }
+  /** Sit just above whatever is docked at the bottom: the sheet's handle, the tray, the toolbar. */
+  function placeLowDock() {
+    const H = window.innerHeight;
+    let top = H;
+    const above = (el) => { if (!el || el.hidden) return; const r = el.getBoundingClientRect(); if (r.height > 0 && r.top < top) top = r.top; };
+    above(R.toolbar); above(R.tray); above(R.side); above(R.intro);
+    setStyle(R.toasts, 'bottom', Math.max(0, Math.round(H - top + 8)) + 'px');
+  }
   const TOAST_ICONS = { info: 'leaf', good: 'sprout', warn: 'warn', milestone: 'star', weather: 'cloud', day: 'sun', life: 'house' };
   /** Kinds that wait while the viewer follows a bee (they are in the journal). */
   const TOAST_QUIET_FOLLOWING = { milestone: 1, day: 1, info: 1, life: 1 };
   /** Show a short notice. kind: info|good|warn|milestone|weather|day|life; iconName overrides the
    *  kind's icon. opts: {key, merge(count) → text} folds repeats into one card; {action: {label, fn}}
    *  adds a button; {about: obj} still shows while following obj; {phase: true} retires the card
-   *  when the time of day moves on. */
+   *  when the time of day (BH.Clock.phase) moves on, {phase: 'dawn morning'} once it is neither.
+   *  Notices raised during a skip or fast-forward are dropped (see watchJumps). */
   function toast(text, kind, iconName, opts) {
     if (!text) return;
     text = String(text);
     opts = opts || EMPTY;
+    // raised during a skip or a fast-forward: stale by the time anyone could read it
+    if (inJump()) return;
     const k = TOAST_ICONS[kind] ? kind : 'info';
     const f = BH.camera && BH.camera.following;
     if (f && TOAST_QUIET_FOLLOWING[k] && opts.about !== f) return;
@@ -2323,14 +2422,15 @@
         c._count++;
         const t = opts.merge ? opts.merge(c._count) : text;
         c._text = t; setText(c._textEl, t);
+        c._at = sim.time; c._j0 = jumpSim;
         if (iconName && ICONS[iconName]) setIcon(c._icoEl, iconName);
         armToast(c);
         c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
         return;
       }
-      for (const q of toastQ) if (q.key === opts.key) { q.count++; q.text = opts.merge ? opts.merge(q.count) : text; q.at = sim.time; if (iconName && ICONS[iconName]) q.icon = iconName; return; }
+      for (const q of toastQ) if (q.key === opts.key) { q.count++; q.text = opts.merge ? opts.merge(q.count) : text; q.at = sim.time; q.j0 = jumpSim; if (iconName && ICONS[iconName]) q.icon = iconName; return; }
     }
-    toastQ.push({ text, kind: k, icon: ICONS[iconName] ? iconName : TOAST_ICONS[k], at: sim.time, key: opts.key || null, count: 1, merge: opts.merge || null, action: opts.action || null, phase: opts.phase ? BH.Clock.phase(sim.hour) : null });
+    toastQ.push({ text, kind: k, icon: ICONS[iconName] ? iconName : TOAST_ICONS[k], at: sim.time, j0: jumpSim, key: opts.key || null, count: 1, merge: opts.merge || null, action: opts.action || null, phase: typeof opts.phase === 'string' ? opts.phase : opts.phase ? BH.Clock.phase(sim.hour) : null });
     while (toastQ.length > TOAST_QUEUE) toastQ.shift();
     pumpToasts();
   }
@@ -2340,8 +2440,13 @@
     const life = TOAST_LIFE_MS * clamp(4 / Math.max(1, num(sim.speed)), 0.5, 1);
     el._timer = setTimeout(() => dismissToast(el), life);
   }
+  /** A phase-bound notice ('dawn morning': the phases it belongs to) whose time of day is over. */
+  const phasePassed = (phases, ph) => !!phases && phases.indexOf(ph || BH.Clock.phase(sim.hour)) < 0;
+  /** A notice outlived by a jump in time (see watchJumps). */
+  const jumpStale = (at, j0) => jumpSim > j0 && sim.time - at > TOAST_JUMP_AGE_S;
   function pumpToasts() {
-    while (toastQ.length && sim.time - toastQ[0].at > TOAST_STALE_S) toastQ.shift();
+    // drop queued notices that went stale while they waited (or whose time of day has passed)
+    while (toastQ.length && (sim.time - toastQ[0].at > TOAST_STALE_S || jumpStale(toastQ[0].at, toastQ[0].j0) || phasePassed(toastQ[0].phase))) toastQ.shift();
     if (!R.toasts || skip || !toastQ.length) return;
     const now = performance.now();
     if (now < toastNext) {
@@ -2350,7 +2455,8 @@
     }
     const live = [];
     for (const c of R.toasts.children) if (!c.classList.contains('out')) live.push(c);
-    while (live.length >= TOAST_MAX) dismissToast(live.shift());
+    const max = toastDock.low ? TOAST_MAX_LOW : TOAST_MAX;
+    while (live.length >= max) dismissToast(live.shift());
     const t = toastQ.shift();
     const textEl = h('span', { class: 'toast-text', text: t.text });
     const icoEl = h('span', { class: 'toast-ico', html: icon(t.icon) });
@@ -2361,7 +2467,7 @@
       b.addEventListener('click', (ev) => { ev.stopPropagation(); try { t.action.fn(); } catch (e) { console.warn('[BH.UI] toast action failed', e); } dismissToast(el); });
       el.appendChild(b);
     }
-    el._text = t.text; el._textEl = textEl; el._icoEl = icoEl; el._key = t.key; el._count = t.count; el._phase = t.phase;
+    el._text = t.text; el._textEl = textEl; el._icoEl = icoEl; el._key = t.key; el._count = t.count; el._phase = t.phase; el._at = t.at; el._j0 = t.j0;
     el.addEventListener('click', () => dismissToast(el));
     R.toasts.appendChild(el);
     armToast(el);
@@ -2374,11 +2480,12 @@
     el.classList.add('out');
     setTimeout(() => el.remove(), reducedMotion ? 0 : 320);
   }
-  /** ~5 Hz: retire notices about a time of day that has passed ("…out this morning"). */
+  /** ~5 Hz and after a jump: retire notices about a time of day that has passed ("…out this
+   *  morning") and notices a jump in time has made stale. */
   function retireToasts() {
     if (!R.toasts || !R.toasts.children.length) return;
     const ph = BH.Clock.phase(sim.hour);
-    for (const c of R.toasts.children) if (c._phase && c._phase !== ph) dismissToast(c);
+    for (const c of R.toasts.children) if (phasePassed(c._phase, ph) || jumpStale(c._at, c._j0)) dismissToast(c);
   }
 
   // ======================================================================
@@ -2416,11 +2523,49 @@
     for (const k of keys) { kl.appendChild(h('dt', {}, k[0].split('  ').map((s) => h('kbd', { text: s })))); kl.appendChild(h('dd', { text: k[1] })); }
     col2.appendChild(kl);
     col2.appendChild(h('p', { class: 'hint', text: 'Tip: the “Inside the hive” panel is live — open it large to see dancers, the queen and every cell.' }));
+    // graphics quality (main's BH.quality): Auto lets the frame-rate governor choose
+    R.qSec = h('div', { class: 'q-sec' }, [h('h3', { text: 'Graphics quality' })]);
+    const seg = h('div', { class: 'seg q-seg', role: 'group', 'aria-label': 'Graphics quality' });
+    R.qBtns = QUALITY_OPTIONS.map(([key, label]) => {
+      const b = h('button', { type: 'button', class: 'seg-btn', 'aria-pressed': 'false', text: label });
+      b.addEventListener('click', () => setQualityPref(key));
+      seg.appendChild(b);
+      return b;
+    });
+    R.qSec.appendChild(seg);
+    R.qSec.appendChild(R.qNote = h('p', { class: 'hint q-note', text: '' }));
+    col2.appendChild(R.qSec);
     grid.appendChild(col1); grid.appendChild(col2);
     m.body.appendChild(grid);
     return m;
   }
-  function toggleHelp() { if (modal === R.help) closeModal(); else openModal(R.help); }
+  /** Apply a graphics-quality choice through main's BH.quality.set(level|'auto'). */
+  function applyQuality(key) {
+    const Q = BH.quality;
+    if (!Q || typeof Q.set !== 'function') return;
+    try { Q.set(key); } catch (e) { console.warn('[BH.UI] quality change failed', e); }
+  }
+  function setQualityPref(key) {
+    if (!QUALITY_OPTIONS.some((o) => o[0] === key)) key = 'auto';
+    prefs.quality = key;
+    savePrefs();
+    applyQuality(key);
+    refreshQuality();
+    askRender();
+  }
+  /** Reflect BH.quality as it is (a URL ?quality=… or the governor may have set it). */
+  function refreshQuality() {
+    if (!R.qSec) return;
+    const Q = BH.quality;
+    const ok = !!(Q && typeof Q.set === 'function');
+    setHidden(R.qSec, !ok);
+    if (!ok) return;
+    const lvl = clamp(Math.round(num(Q.level)), 0, 2), name = QUALITY_LEVEL_NAMES[lvl];
+    const cur = Q.auto ? 'auto' : name;
+    for (let i = 0; i < QUALITY_OPTIONS.length; i++) setPressed(R.qBtns[i], QUALITY_OPTIONS[i][0] === cur);
+    setText(R.qNote, Q.auto ? 'Auto · now ' + cap(name) + ' — detail steps down only if the garden stutters' : 'Fixed at ' + cap(name) + (lvl === 2 ? ' — the lightest effects, standard resolution' : lvl ? ' — fewer screen-wide effects' : ' — every effect at full resolution'));
+  }
+  function toggleHelp() { if (modal === R.help) closeModal(); else { refreshQuality(); openModal(R.help); } }
 
   let introTimer = 0;
   function showIntro() {
@@ -2697,6 +2842,9 @@
   let hiveLabel = '', pctW = 0;
   const labelCache = new WeakMap();                    // labelled object → {name, w} (measured once)
   const HIVE_KEY = {};
+  const LABEL_INSET = 4;                               // px a label keeps from the free area's edges
+  /** Bed labels (and the hive's). The UI is the only labeller: they show with the labels
+   *  overlay or the nectar map (which is always asked to draw none of its own). */
   function drawLabels(ctx, view) {
     const P = BH.Flowers && BH.Flowers.patches;
     if (!P || !P.length) return;
@@ -2732,8 +2880,8 @@
     const pctText = frac >= 0 ? PCT[Math.round(clamp(frac, 0, 1) * 100)] : extra;
     if (frac < 0 && lc.extra !== extra) { lc.extra = extra; ctx.font = labelSmall; lc.ew = ctx.measureText(extra).width; }
     const w = 22 + lc.w + 9 + (frac >= 0 ? pctW : lc.ew) + 10, hh = 24, x0 = sx - w / 2, y0 = sy - hh / 2;
-    // a label half under a docked card is noise: keep to the free area
-    if (x0 < safe.left - 8 || x0 + w > safe.right + 8 || y0 < safe.top - 4 || y0 + hh > safe.bottom + 8) return n;
+    // a label half under a docked card or cut by the screen edge is noise: wholly inside the free area
+    if (x0 < safe.left + LABEL_INSET || x0 + w > safe.right - LABEL_INSET || y0 < safe.top + LABEL_INSET || y0 + hh > safe.bottom - LABEL_INSET) return n;
     for (let i = 0; i < n; i++) { const r = labelRects[i]; if (x0 < r.x1 && x0 + w > r.x0 && y0 < r.y1 && y0 + hh > r.y0) return n; }
     const r = labelRects[n];
     r.x0 = x0 - 4; r.y0 = y0 - 3; r.x1 = x0 + w + 4; r.y1 = y0 + hh + 3;
@@ -2802,6 +2950,7 @@
     }
     sizeChart(); sizeComb(); sizeCombBig();
     if (pop) placePop(pop.el, pop.anchor);
+    dockToasts();
     markSafeDirty();
   }
 
@@ -2928,7 +3077,12 @@
         so.observe(R.left); so.observe(R.side); so.observe(R.toolbar); so.observe(R.clock);
       }
       if (BH.Bees && BH.Bees.showTrails) UI.overlays.trails = true;
+      // the viewer's graphics choice, unless the URL pins one (?quality=…, as tests do)
+      const qp = BH.params && typeof BH.params.get === 'function' ? BH.params.get('quality') : null;
+      if (!qp && prefs.quality !== 'auto' && QUALITY_OPTIONS.some((o) => o[0] === prefs.quality)) applyQuality(prefs.quality);
+      refreshQuality();
       snapshotDay();
+      frameSim = sim.time;
       refreshAll();
       applyLayout();                                 // after the first fill, so measured heights are real
       // main reads the first safe rect directly; only later changes are announced
@@ -2940,6 +3094,7 @@
 
     update(dtReal) {
       if (!built) return;
+      watchJumps();
       const view = BH.view;
       // comb views animate every frame while visible
       if (modal === R.combModal) renderCombBig(view); else renderCombPanel(view);
@@ -2957,7 +3112,8 @@
         if (UI.selected) refreshInspector();
         refreshFollowPill(); refreshToggles(); refreshWeatherBtn();
         if (modal === R.combModal) refreshCombModal();
-        snapshotDay(); flushAgg(false); checkDawn(); flushJournal(); retireToasts();
+        snapshotDay(); flushAgg(false); checkDawn(); flushJournal(); pumpTicker(); retireToasts();
+        if (toastDock.low) placeLowDock();
         setClass(root, 'is-night', num(envObj().darkness) > 0.6);
       }
       chart.acc += dtReal;
@@ -3000,8 +3156,9 @@
     },
 
     drawWorldOverlay(ctx, view) {
-      // one labeller at a time: with the UI's own bed labels on, the nectar map draws none
-      if (UI.overlays.nectar) ask('Flowers', 'drawNectarOverlay', ctx, view, UI.overlays.labels ? NO_LABELS : null);
+      // one labeller: the nectar map never draws labels; the UI's own (safe-rect culled) pills
+      // show with either overlay (drawScreenOverlay)
+      if (UI.overlays.nectar) ask('Flowers', 'drawNectarOverlay', ctx, view, NO_LABELS);
       if (UI.overlays.trails && BH.Bees && typeof BH.Bees.drawTrails === 'function') ask('Bees', 'drawTrails', ctx, view);
       drawHoverMark(ctx, view);
       drawSelection(ctx, view);
@@ -3010,7 +3167,7 @@
     },
 
     drawScreenOverlay(ctx, view) {
-      if (UI.overlays.labels) drawLabels(ctx, view);
+      if (UI.overlays.labels || UI.overlays.nectar) drawLabels(ctx, view);
       drawOffscreen(ctx, view);
     },
 
@@ -3037,7 +3194,7 @@
     skipToDawn: skipToMorning,
     toggleView,
     openHive: openComb,
-    openHelp() { openModal(R.help); },
+    openHelp() { refreshQuality(); openModal(R.help); },
     closeModal,
     /** Journal entries (oldest first, last JOURNAL_MAX). */
     journal: journal.entries,
