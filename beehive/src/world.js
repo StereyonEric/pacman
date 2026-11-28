@@ -18,8 +18,11 @@
  *  - Shadows: all casters are drawn as opaque shapes into one small offscreen
  *    mask and composited once with the sun's alpha, so overlapping shadows
  *    never double-darken and their edges come out soft from the bilinear
- *    upscale. At far zoom the whole-world mask is cached and only rebuilt
- *    when the sun has moved noticeably.
+ *    upscale. Masks are cached (the whole world at far zoom, the view plus a
+ *    margin nearer) and only repainted when the sun has moved noticeably.
+ *  - Composite: while the camera holds still, ground and cast shadows are
+ *    composed once into a screen-sized canvas, so a frame costs one unscaled
+ *    copy instead of a scaled ground pass plus a full-screen shadow blend.
  */
 (function () {
   'use strict';
@@ -43,6 +46,7 @@
   const SHADOW_ALPHA = 0.3;         // darkness of a full-strength cast shadow
   const SHADOW_COLOR = '#203418';
   const MAX_SHADOW_LEN = 1.8;       // cap on shadow offset per unit of height
+  const FOOT_SQUASH = 0.62;         // ground ellipses read flattened in the ¾ view (ry / rx)
   const SMOKE_MAX = 260;            // pooled chimney smoke particles
   const RIPPLE_MAX = 40;            // pooled pond ripples (more when it rains)
   const WIND_DEFAULT = { x: 5, y: 1, strength: 0.25, gust: 0 };
@@ -53,10 +57,11 @@
   const COL = {
     grass: [134, 184, 90], light: [169, 207, 114], dark: [95, 148, 69], deep: [63, 122, 58],
     meadow: [164, 199, 104], worn: [181, 189, 116], lush: [86, 144, 70], forest: [62, 104, 56],
+    meadowArt: [156, 197, 101], golden: [190, 198, 104],
     mud: '#9b8a5c', mudDark: '#7f6e47',
     waterShallow: '#86c2c6', water: '#5fa7bd', waterDeep: '#3f82a0',
     pathBody: '#e3cfa0', pathEdge: '#c4a774', pathLight: 'rgba(246,234,204,0.5)',
-    soil: '#7a4f34', wood: '#9c6b3f', woodDark: '#6e4527', woodLight: '#c0905e',
+    soil: '#8a5a3b', wood: '#9c6b3f', woodDark: '#6e4527', woodLight: '#c0905e',
   };
 
   // ==================================================================== state
@@ -71,6 +76,7 @@
   const houses = [], lamps = [], casters = [];
   let windmill = null;
   let snapLights = false;
+  let quality = 0;              // main's governor level (0 full … 2 minimal)
   const stats = { initMs: 0, tilesBuilt: 0, steps: {}, spriteMs: 0, sprites: 0, tileMs: {}, maskRebuilds: 0, maskMs: 0 };
 
   // ============================================================ small helpers
@@ -298,6 +304,39 @@
     }
   }
   function shPetal(c, x, y, s, v, r) { c.moveTo(x + s, y); c.ellipse(x, y, s, s * 0.6, r, 0, TAU); }
+  /** Low leafy rosette (bed groundcover): three leaves around the point, foreshortened;
+   *  a single soft blob when too small on screen for leaves to show. */
+  function shLeafy(c, x, y, s, v, r, b) {
+    if (b < 1.4) { c.moveTo(x + s * 0.8, y); c.ellipse(x, y, s * 0.8, s * 0.55, 0, 0, TAU); return; }
+    const n = b < 2.5 ? 2 : 3;
+    for (let k = 0; k < n; k++) {
+      const a = r + k * (TAU / n) + (v - 0.5) * 0.6, ca = Math.cos(a), sa = Math.sin(a);
+      const lx = x + ca * s * 0.42, ly = y + sa * s * 0.3;
+      c.moveTo(lx + ca * s * 0.5, ly + sa * s * 0.5 * 0.7);
+      c.ellipse(lx, ly, s * 0.5, s * 0.3, Math.atan2(sa * 0.7, ca), 0, TAU);
+    }
+  }
+  /** Long meadow grass: a few tall, curving blades leaning together. */
+  function tallBlade(i, n, x, y, s, v, out) {
+    const lean = (v - 0.5) * 1.1, half = (n - 1) / 2;
+    const a = -1.5708 + lean * 0.8 + (i - half) * 0.22, len = s * (0.72 + 0.28 * M.hash(i * 13 + ((v * 997) | 0)));
+    out.bx = x + (i - half) * 0.8; out.tx = out.bx + Math.cos(a) * len + lean * len * 0.3; out.ty = y + Math.sin(a) * len;
+    out.cx = out.bx + Math.cos(a) * len * 0.2; out.cy = y + Math.sin(a) * len * 0.6;
+    return out;
+  }
+  const BLADE = { bx: 0, tx: 0, ty: 0, cx: 0, cy: 0 };
+  function shTallGrass(c, x, y, s, v, r, b) {
+    const n = b < 1.4 ? 2 + ((v * 2) | 0) : 3 + ((v * 3) | 0);
+    for (let i = 0; i < n; i++) { const q = tallBlade(i, n, x, y, s, v, BLADE); c.moveTo(q.bx, y); c.quadraticCurveTo(q.cx, q.cy, q.tx, q.ty); }
+  }
+  /** Seed heads on every other blade of a shTallGrass tuft with the same (x, y, s, v). */
+  function shSeeds(c, x, y, s, v) {
+    const n = 3 + ((v * 3) | 0);
+    for (let i = 0; i < n; i += 2) {
+      const q = tallBlade(i, n, x, y, s, v, BLADE), a = Math.atan2(q.ty - q.cy, q.tx - q.cx);
+      c.moveTo(q.tx + Math.cos(a) * 1.3, q.ty + Math.sin(a) * 1.3); c.ellipse(q.tx, q.ty, 1.3, 0.45, a, 0, TAU);
+    }
+  }
 
   function makeLayers() {
     const def = (name, opts) => (layers[name] = new Scatter(opts));
@@ -354,10 +393,19 @@
     def('tuftLight', { color: '#a8d270', alpha: 0.8, stroke: true, lw: 0.65, shape: shTuft, minB: 0.9, maxR: 8 });
     def('petalPink', { color: '#f6c9da', shape: shPetal, minB: 0.7, maxR: 3 });
     def('petalWhite', { color: '#fff5f7', shape: shPetal, minB: 0.7, maxR: 3 });
+    // low leafy groundcover between the plants of the soil beds (lit from the upper-left)
+    def('coverShade', { color: '#3b6530', alpha: 0.4, shape: shEllipse, maxR: 6 });
+    def('coverA', { color: '#55893f', shape: shLeafy, maxR: 6 });
+    def('coverB', { color: '#6b9d48', shape: shLeafy, maxR: 6 });
+    def('coverHi', { color: '#9ccb6a', alpha: 0.6, shape: shStoneHi, minB: 0.9, maxR: 6 });
+    // long grass in the meadows and wild corners
+    def('tallDark', { color: '#5b8c3c', alpha: 0.75, stroke: true, lw: 0.7, shape: shTallGrass, minB: 0.9, maxR: 14 });
+    def('tallLight', { color: '#b7d67e', alpha: 0.85, stroke: true, lw: 0.6, shape: shTallGrass, minB: 0.9, maxR: 14 });
+    def('seedHead', { color: '#ddd08f', alpha: 0.9, shape: shSeeds, minB: 1.4, maxR: 14 });
   }
   const GROUND_BASE = ['dabCool', 'dabDark', 'dabWarm', 'dabLight', 'litter1', 'litter2', 'litter3', 'brushLight', 'brushDark'];
   const GROUND_DETAIL = ['clover', 'cloverHi', 'speckWhite', 'speckYellow', 'speckPink', 'speckBlue', 'speckViolet', 'daisyEye',
-    'pebbleDark', 'pebbleLight', 'pebbleHi', 'tuftDark', 'tuftLight', 'petalPink', 'petalWhite'];
+    'pebbleDark', 'pebbleLight', 'pebbleHi', 'tuftDark', 'tuftLight', 'tallDark', 'tallLight', 'seedHead', 'petalPink', 'petalWhite'];
 
   // ---------------------------------------------------------------- pond
   function pondOutline(d, n) {
@@ -431,8 +479,7 @@
     pc.beginPath(); tracePoly(pc, pondRing.damp, true); pc.fill();
     pc.lineWidth = 60; pc.stroke();
     for (const s of L.water.streams) { pc.lineWidth = s.width + 50; strokePoly(pc, s.poly); }
-    pc.fillStyle = '#0000ff';
-    for (const b of L.beds) if (!b.soil) { G.traceShape(pc, b.shape); pc.fill(); }
+    for (const b of L.beds) if (!b.soil) { pc.fillStyle = b.style === 'drift' ? '#0000ff' : '#00008c'; G.traceShape(pc, b.shape); pc.fill(); }
     const prox = blurredPixels(pm, 2.5);
     // forest floor: darker and cooler under the woods that frame the map
     const fm = BH.makeCanvas(fw, fh), fc = fm.getContext('2d');
@@ -447,7 +494,7 @@
     field = BH.makeCanvas(fw, fh);
     const fctx = field.getContext('2d');
     const img = fctx.createImageData(fw, fh), d = img.data;
-    const N = BH.noise, c = [0, 0, 0];
+    const N = BH.noise, c = [0, 0, 0], mt = [0, 0, 0];
     const hills = L.hills || [];
     for (let iy = 0; iy < fh; iy++) {
       for (let ix = 0; ix < fw; ix++) {
@@ -462,7 +509,13 @@
           const k = (1 - q) * (1 - q), lit = clamp(0.5 - (dx * 0.7 + dy * 0.9), -0.6, 1.2);
           if (lit > 0) mixInto(c, c, COL.light, k * 0.45 * lit); else mixInto(c, c, COL.deep, k * 0.42 * -lit);
         }
-        mixInto(c, c, COL.meadow, (prox[i + 2] / 255) * 0.45);
+        const mb = prox[i + 2] / 255;
+        if (mb > 0.004) {
+          // meadows: a soft, sunlit tint that drifts between fresh and golden green
+          const n3 = N(x * 0.006 - 21, y * 0.006 + 9);
+          mixInto(mt, COL.meadowArt, COL.golden, 0.5 + 0.5 * n3);
+          mixInto(c, c, mt, mb * (0.62 + 0.2 * n3));
+        }
         mixInto(c, c, COL.worn, (prox[i] / 255) * 0.32);
         mixInto(c, c, COL.lush, (prox[i + 1] / 255) * 0.5);
         // woodland floor creeps in from the map edges along a ragged, noisy line
@@ -599,7 +652,7 @@
     // soil beds: mulch, edging
     for (const b of L.beds) {
       if (!b.soil) continue;
-      const area = G.shapeArea(b.shape), n = Math.round(area / 14);
+      const area = G.shapeArea(b.shape), n = Math.round(area / 26);   // most of it shows only between the groundcover
       for (let k = 0; k < n; k++) {
         const p = G.randomPointInShape(b.shape, rng);
         if (!inShapePad(b.shape, p.x, p.y, 1.5)) continue;
@@ -687,11 +740,11 @@
       A.reedDark.add(x, y, s, v, lean); A.reedLight.add(x + 1.2, y + 0.6, s * 0.85, (v + 0.37) % 1, lean);
       if (rng() < 0.45) A.cattail.add(x, y, s, rng(), lean);
     };
-    const pd = L.water.pond;
+    const pd = L.water.pond, jside = L.water.jetty && L.water.jetty.x0 < pd.x ? -1 : 1;
     for (let i = 0; i < 70; i++) {
       const a = rng() * TAU;
-      // reeds favour the west & south banks; the jetty side stays open
-      if (Math.cos(a) > 0.2 && Math.sin(a) < 0 && rng() < 0.7) continue;
+      // reeds favour the far & south banks; the jetty's side (north-east by default) stays open
+      if (Math.cos(a) * jside > 0.2 && Math.sin(a) < 0 && rng() < 0.7) continue;
       const k = BH.Layout && BH.Layout.pondWobble && pd.wobble ? BH.Layout.pondWobble(pd, a) : 1;
       const dd = (rng() - 0.3) * 8;
       reedClump(pd.x + Math.cos(a) * (pd.rx * k + dd), pd.y + Math.sin(a) * (pd.ry * k + dd), 11 + rng() * 9);
@@ -714,12 +767,72 @@
         if (free(x, y)) (rng() < 0.6 ? A.petalPink : A.petalWhite).add(x, y, 0.8 + rng() * 0.5, 0, rng() * TAU);
       }
     }
+    buildCoverAndLongGrass(free);
     for (const k in layers) layers[k].build();
+  }
+
+  /** Row centre lines of a 'rows' bed, laid out the way Flowers plants it (rows along the
+   *  long axis, about 22 units apart), so furrows fall between the hedges. */
+  function bedRows(b) {
+    const sb = G.shapeBounds(b.shape), horizontal = sb.w >= sb.h, short = horizontal ? sb.h : sb.w;
+    const n = Math.max(1, Math.round(short / 22)), at = [];
+    for (let r = 0; r < n; r++) at.push((horizontal ? sb.y : sb.x) + ((r + 0.5) / n) * short);
+    return { horizontal, at, gap: short / n };
+  }
+
+  /** Leafy groundcover inside the soil beds and long grass in the meadows and wild corners of
+   *  the lawn. Its own random stream, so the older scatter layers keep their places. */
+  function buildCoverAndLongGrass(free) {
+    const rng = BH.makeRng((L.seed ^ 0x6c0e7) >>> 0), N = BH.noise, A = layers;
+    for (const b of L.beds) {
+      if (!b.soil) continue;
+      const sb = G.shapeBounds(b.shape), inset = Math.min(6.5, Math.min(sb.w, sb.h) * 0.2), step = 4.5;
+      const rows = b.style === 'rows' ? bedRows(b) : null, off = rng() * 1000;
+      for (let gy = sb.y; gy < sb.y + sb.h; gy += step) {
+        for (let gx = sb.x; gx < sb.x + sb.w; gx += step) {
+          const x = gx + rng() * step, y = gy + rng() * step;
+          if (!inShapePad(b.shape, x, y, inset)) continue;
+          if (rows) {
+            // under the hedges only: the furrows between the rows stay open soil
+            const q = rows.horizontal ? y : x;
+            let d = Infinity;
+            for (const r of rows.at) if (Math.abs(q - r) < Math.abs(d)) d = q - r;
+            if ((rows.horizontal ? d < -7 || d > 2 : Math.abs(d) > 5) || rng() < 0.15) continue;
+          } else if (N((x + off) / 36, y / 36) + 0.45 * N((x - off) / 13, y / 13) < -0.2) continue;  // soil shows in a few soft gaps
+          const sz = 3.3 + rng() * 2.2, v = rng(), r = rng() * TAU;
+          A.coverShade.add(x + 0.7, y + 0.9, sz * 0.85, 0.5, 0);
+          (rng() < 0.5 ? A.coverA : A.coverB).add(x, y, sz, v, r);
+          if (rng() < 0.55) A.coverHi.add(x, y - 0.3, sz * 0.9, v, r);
+        }
+      }
+    }
+    const hv = L.hive;
+    const addTall = (x, y, sz) => {
+      if (Math.hypot(x - hv.x, y - hv.y) < hv.clearingR + 8) return;   // the apiary lawn is mown
+      const v = rng();
+      (rng() < 0.55 ? A.tallLight : A.tallDark).add(x, y, sz, v);
+      if (rng() < 0.4) A.seedHead.add(x, y, sz, v);
+    };
+    for (const b of L.beds) {
+      if (b.soil || b.style !== 'drift') continue;
+      const n = Math.round(G.shapeArea(b.shape) / 56);
+      for (let k = 0; k < n; k++) {
+        const p = G.randomPointInShape(b.shape, rng);
+        if (!free(p.x, p.y) || rng() > 0.55 + 0.45 * N(p.x / 60 + 5, p.y / 60 - 3)) continue;
+        addTall(p.x, p.y, 7 + rng() * 5);
+      }
+    }
+    // wild patches out on the open lawn, where low-frequency noise says the grass grows long
+    for (let i = 0; i < 2600; i++) {
+      const x = rng() * W, y = rng() * H, nv = N(x * 0.0042 + 31, y * 0.0042 - 17);
+      if (nv < 0.32 || rng() > (nv - 0.32) * 2.2 || !free(x, y)) continue;
+      addTall(x, y, 6 + rng() * 4);
+    }
   }
 
   // ------------------------------------------------ static ground features
   /** Precomputed geometry for things drawn by dedicated painters. */
-  const geo = { dirt: [], grass: [], lanes: [], flags: [], ruts: [], bounds: new Map(), streams: [], skyGlints: [] };
+  const geo = { dirt: [], grass: [], lanes: [], flags: [], ruts: [], bounds: new Map(), streams: [], skyGlints: [], hiveRing: [], wattle: [] };
   function buildGeometry() {
     const rng = BH.makeRng((L.seed ^ 0x7e1a9) >>> 0);
     for (const p of L.paths) {
@@ -729,7 +842,7 @@
         geo.dirt.push(p);
         if (p.width >= 26) geo.ruts.push({ p, a: offsetPoly(p.poly, -p.width * 0.2), b: offsetPoly(p.poly, p.width * 0.2) });
       } else if (p.kind === 'grass') {
-        geo.grass.push({ p, a: offsetPoly(p.poly, -p.width * 0.22), b: offsetPoly(p.poly, p.width * 0.22) });
+        geo.grass.push(grassWalk(p, rng));
       } else if (p.kind === 'stone') {
         geo.lanes.push(p);
         // flagstones: irregular hexagons laid along the lane
@@ -757,11 +870,156 @@
       }
       geo.streams.push({ s, px, py, nx, ny, n, flowA: offsetPoly(s.poly, -s.width * 0.22), flowB: offsetPoly(s.poly, s.width * 0.18) });
     }
+    buildHiveGarden(rng);
     const pd = L.water.pond;
     geo.pondBounds = { x0: pd.x - pd.rx * 1.2 - 30, y0: pd.y - pd.ry * 1.2 - 30, x1: pd.x + pd.rx * 1.2 + 30, y1: pd.y + pd.ry * 1.2 + 30 };
     for (let i = 0; i < 6; i++) {
       geo.skyGlints.push({ x: pd.x - pd.rx * 0.5 + rng() * pd.rx * 0.9, y: pd.y - pd.ry * 0.55 + rng() * pd.ry * 0.7, rx: 14 + rng() * 26, ry: 2 + rng() * 3 });
     }
+  }
+
+  /** A mown grass walk that wanders: its two edges move independently along the walk (noise
+   *  on the arc length, periodic on closed loops), so the band narrows, broadens and drifts to
+   *  either side instead of tracing a ring at a constant offset. Each edge stays at least
+   *  WALK_MIN_HALF from the centreline that villagers follow. → band polygons for three
+   *  nested passes (soft feather, body, worn middle) and two broken foot-trodden lines. */
+  const WALK_MIN_HALF = 6.5;
+  function grassWalk(p, rng) {
+    const pts = G.resample(p.poly, 5), n = pts.length, closed = !!p.closed;
+    const total = G.polyLength(p.poly), seedA = rng() * 100, seedB = rng() * 100, N = BH.noise;
+    const noise = (s, seed, freq) => {
+      if (!closed) return N(s * freq + seed, seed * 0.37);
+      const a = (s / total) * TAU, rr = (total * freq) / TAU;   // sampled on a circle: seamless loop
+      return N(Math.cos(a) * rr + seed, Math.sin(a) * rr - seed);
+    };
+    const passes = [[], [], []], ruts = [[], []];
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
+      const half = (p.width / 2) * (0.82 + 0.34 * noise(s, seedA, 0.0045));          // broad ↔ narrow
+      const drift = clamp(noise(s, seedB, 0.011) * half * 0.45, -(half - WALK_MIN_HALF), half - WALK_MIN_HALF);
+      const left = Math.max(WALK_MIN_HALF, half + drift), right = Math.max(WALK_MIN_HALF, half - drift);
+      const k = [[left + 5, right + 5], [left, right], [left * 0.5, right * 0.5]];
+      for (let q = 0; q < 3; q++) passes[q].push([pts[i][0] + nx * k[q][0], pts[i][1] + ny * k[q][0], pts[i][0] - nx * k[q][1], pts[i][1] - ny * k[q][1]]);
+      const mid = (left - right) / 2, off = Math.min(left, right) * 0.42;
+      ruts[0].push([pts[i][0] + nx * (mid + off), pts[i][1] + ny * (mid + off)]);
+      ruts[1].push([pts[i][0] + nx * (mid - off), pts[i][1] + ny * (mid - off)]);
+    }
+    // round end caps share the band polygon's winding, so the nonzero fill unions them
+    let area = 0;
+    const r0 = passes[1];
+    for (let i = 0; i + 1 < n; i++) area += r0[i][0] * r0[i + 1][1] - r0[i + 1][0] * r0[i][1] + r0[i + 1][2] * r0[i][3] - r0[i][2] * r0[i + 1][3];
+    return { p, closed, passes, ruts, caps: closed ? null : [pts[0], pts[n - 1]], capCCW: area < 0 };
+  }
+  /** The apiary's own little garden: a ring of low lavender and catmint just outside the
+   *  hive pad's edge stones, and a woven wattle windbreak arc behind the hive. Both leave
+   *  openings wherever a road's stepping stones come in (and the wattle wings stop short of
+   *  the stones on either side). Painted by World only: no flower bed, no nectar. */
+  const RING_RX = 66, RING_RY = 42, WATTLE_RX = 82, WATTLE_RY = 46;
+  /** Leafy lobes of one ring clump: [dx, dy, r] around its base point. */
+  const RING_LOBES = [[-4.6, -1.6, 2.8], [4.4, -1.8, 2.7], [-1.6, -2.6, 3.1], [1.8, -3, 3], [-3, -4.4, 2.3], [0.4, -5.2, 2.5], [3.4, -4.6, 2.1]];
+  const HIVE_RING_GREEN = [['#7f957a', '#9bb093', '#c2d2b8'], ['#6c9265', '#86ab7c', '#b1cf9e']];
+  function buildHiveGarden(rng) {
+    const hv = L.hive, cx = hv.x, cy = hv.y - 2;
+    // directions of the stepping-stone trails (same rule as the stones in buildScatter)
+    const trails = [];
+    for (const p of L.paths) {
+      if (p.disc || p.kind === 'stone') continue;
+      for (const end of [p.poly[0], p.poly[p.poly.length - 1]]) {
+        if (Math.hypot(hv.x - end[0], hv.y - 2 - end[1]) <= hv.clearingR + 12) trails.push(Math.atan2((end[1] - cy) / RING_RY, (end[0] - cx) / RING_RX));
+      }
+    }
+    const nearTrail = (a, gap) => trails.some((t) => Math.abs(Math.atan2(Math.sin(a - t), Math.cos(a - t))) < gap);
+    geo.hiveRing = [];
+    let kind = rng() < 0.5, run = 0;
+    for (let a = -Math.PI; a < Math.PI; a += 0.2) {
+      const aa = a + (rng() - 0.5) * 0.08;
+      if (nearTrail(aa, 0.42)) continue;
+      if (++run > 2 + ((rng() * 2) | 0)) { kind = !kind; run = 0; }           // drifts of two or three
+      const k = 1 + (rng() - 0.5) * 0.08;
+      geo.hiveRing.push({ x: cx + Math.cos(aa) * RING_RX * k, y: cy + Math.sin(aa) * RING_RY * k, cat: kind, s: 1.0 + rng() * 0.3, seed: (rng() * 1e6) | 0 });
+    }
+    // wattle wings: the back (north) half of an ellipse, minus the trails' openings
+    geo.wattle = [];
+    let wing = null;
+    for (let a = -2.76; a <= -0.38 + 1e-6; a += 0.0595) {
+      const open = nearTrail(Math.atan2(Math.sin(a) * WATTLE_RY / RING_RY, Math.cos(a) * WATTLE_RX / RING_RX), 0.34);
+      if (open) { wing = null; continue; }
+      if (!wing) geo.wattle.push((wing = []));
+      wing.push([hv.x + Math.cos(a) * WATTLE_RX, hv.y - 8 + Math.sin(a) * WATTLE_RY]);
+    }
+    // chords of about 12 units: smooth enough for the curve, few drawables
+    geo.wattle = geo.wattle.filter((w) => w.length > 4).map((w) => w.filter((q, i) => i % 3 === 0 || i === w.length - 1));
+  }
+  function paintHiveGarden(c, R, b) {
+    const ring = geo.hiveRing;
+    if (!ring || !ring.length) return;
+    const detail = b >= 1.2;
+    // soft shade under each clump, then the foliage mounds (lit on the upper-left)
+    c.fillStyle = 'rgba(40,62,30,0.28)'; c.beginPath();
+    for (const q of ring) { c.moveTo(q.x + 1 + 7.5 * q.s, q.y + 0.8); c.ellipse(q.x + 1, q.y + 0.8, 7.5 * q.s, 3.2 * q.s, 0, 0, TAU); }
+    c.fill();
+    // foliage: a cushion of small leafy lobes per clump (silvery lavender, softer green catmint)
+    for (let pass = 0; pass < 3; pass++) {
+      for (const cat of [false, true]) {
+        c.fillStyle = HIVE_RING_GREEN[cat ? 1 : 0][pass];
+        c.beginPath();
+        for (const q of ring) {
+          if (q.cat !== cat) continue;
+          for (const l of RING_LOBES) {
+            const r = l[2] * q.s * (pass === 2 ? 0.5 : pass === 1 ? 0.82 : 1);
+            const x = q.x + l[0] * q.s - (pass ? r * 0.25 : 0), y = q.y + l[1] * q.s - (pass ? r * 0.3 : 0);
+            c.moveTo(x + r, y); c.ellipse(x, y, r, r * 0.78, 0, 0, TAU);
+          }
+        }
+        c.fill();
+      }
+    }
+    // flowers: lavender spikes on stiff stems, catmint as loose lilac-blue sprays
+    if (detail) {
+      c.strokeStyle = '#7d9877'; c.lineWidth = 0.4; c.beginPath();
+      for (const q of ring) {
+        if (q.cat) continue;
+        for (let i = 0; i < 11; i++) { const u = (i / 10 - 0.5), h = M.hash(q.seed + i); c.moveTo(q.x + u * 8 * q.s, q.y - 4.5 * q.s); c.lineTo(q.x + u * 12 * q.s, q.y - (8.5 + h * 3) * q.s); }
+      }
+      c.stroke();
+    }
+    for (const col of ['#8a6cc8', '#a98ee0', '#93a1e4', '#bcc4f2']) {
+      const lav = col === '#8a6cc8' || col === '#a98ee0';
+      c.fillStyle = col; c.beginPath();
+      for (const q of ring) {
+        if (q.cat === lav) continue;
+        const n = detail ? (lav ? 11 : 16) : 4;
+        for (let i = 0; i < n; i++) {
+          const h = M.hash(q.seed + i * 7 + col.length), u = (i / (n - 1) - 0.5);
+          if (lav) {
+            if ((i % 2) !== (col === '#8a6cc8' ? 0 : 1)) continue;
+            const x = q.x + u * 12 * q.s, y = q.y - (9.2 + M.hash(q.seed + i) * 3) * q.s;
+            c.moveTo(x + 0.85, y); c.ellipse(x, y, 0.85, 2.3 * q.s, u * 0.5, 0, TAU);
+          } else {
+            const x = q.x + (h - 0.5) * 11 * q.s, y = q.y - (4 + M.hash(q.seed + i * 3) * 4.5) * q.s, r = detail ? 0.6 : 1.4;
+            if ((i % 2) !== (col === '#93a1e4' ? 0 : 1)) continue;
+            c.moveTo(x + r, y); c.arc(x, y, r, 0, TAU);
+          }
+        }
+      }
+      c.fill();
+    }
+  }
+
+  /** Trace a band (rows of [lx, ly, rx, ry]) as one closed polygon, or as two rings for a loop. */
+  function traceBand(c, rows, closed) {
+    if (closed) {
+      c.moveTo(rows[0][0], rows[0][1]); for (let i = 1; i < rows.length; i++) c.lineTo(rows[i][0], rows[i][1]); c.closePath();
+      c.moveTo(rows[0][2], rows[0][3]); for (let i = 1; i < rows.length; i++) c.lineTo(rows[i][2], rows[i][3]); c.closePath();
+      return;
+    }
+    c.moveTo(rows[0][0], rows[0][1]);
+    for (let i = 1; i < rows.length; i++) c.lineTo(rows[i][0], rows[i][1]);
+    for (let i = rows.length - 1; i >= 0; i--) c.lineTo(rows[i][2], rows[i][3]);
+    c.closePath();
   }
 
   // ============================================================ ground paint
@@ -889,12 +1147,20 @@
   // ---------------------------------------------------------------- paths
   function paintPaths(c, R, b) {
     const vis = (p) => overlaps(geo.bounds.get(p), R.x0, R.y0, R.x1, R.y1);
-    // grass tracks: worn, lighter, with a faint double rut
+    // mown grass walks: soft-edged, wandering bands with broken foot-trodden lines
+    const BAND = ['rgba(198,214,128,0.2)', 'rgba(206,214,140,0.3)', 'rgba(216,206,150,0.3)'];
     for (const g of geo.grass) {
       if (!vis(g.p)) continue;
-      c.strokeStyle = 'rgba(200,214,130,0.42)'; c.lineWidth = g.p.width + 6; strokePoly(c, g.p.poly);
-      c.strokeStyle = 'rgba(218,206,150,0.4)'; c.lineWidth = g.p.width * 0.66; strokePoly(c, g.p.poly);
-      c.strokeStyle = 'rgba(200,180,128,0.6)'; c.lineWidth = 2.8; strokePoly(c, g.a); strokePoly(c, g.b);
+      for (let q = 0; q < 3; q++) {
+        c.fillStyle = BAND[q];
+        c.beginPath(); traceBand(c, g.passes[q], g.closed);
+        if (g.caps && q < 2) for (const e of g.caps) { const r = g.p.width / 2 + (q ? 0 : 5); c.moveTo(e[0] + r, e[1]); c.arc(e[0], e[1], r, 0, TAU, g.capCCW); }
+        c.fill(g.closed ? 'evenodd' : 'nonzero');
+      }
+      c.strokeStyle = 'rgba(196,176,124,0.34)'; c.lineWidth = 2.2;
+      c.setLineDash([16, 7, 26, 11]); strokePoly(c, g.ruts[0]);
+      c.lineDashOffset = 9; strokePoly(c, g.ruts[1]);
+      c.setLineDash([]); c.lineDashOffset = 0;
     }
     // dirt: each pass across every path so junctions merge seamlessly
     const dirt = geo.dirt.filter(vis);
@@ -997,6 +1263,11 @@
     }
   }
 
+  /** +1 when the rowing boat is moored east of the jetty (the default garden), −1 west. */
+  function jettySide() {
+    const j = L.water.jetty, boat = L.props.find((p) => p.kind === 'boat');
+    return !j || !boat || boat.x >= j.x0 ? 1 : -1;
+  }
   function paintJetty(c, R) {
     const j = L.water.jetty;
     if (!j || j.x0 + 20 < R.x0 || j.x0 - 20 > R.x1 || j.y1 + 20 < R.y0 || j.y0 - 20 > R.y1) return;
@@ -1010,9 +1281,10 @@
       c.fillRect(x0, j.y0 + i * (len / n) + 0.25, j.w, len / n - 0.5);
     }
     c.fillStyle = COL.woodDark; c.fillRect(x0 - 0.8, j.y0, 1.8, len); c.fillRect(x0 + j.w - 1, j.y0, 1.8, len);
-    // mooring post with a coil of rope
-    c.fillStyle = '#5b3d24'; c.fillRect(x0 + j.w - 2, j.y1 - 7, 3.5, 6);
-    c.fillStyle = '#8c6a3e'; c.beginPath(); c.ellipse(x0 + j.w - 0.3, j.y1 - 7, 1.9, 1, 0, 0, TAU); c.fill();
+    // mooring post with a coil of rope, on the side where the boat is tied
+    const px = jettySide() > 0 ? x0 + j.w - 0.3 : x0 + 0.3;
+    c.fillStyle = '#5b3d24'; c.fillRect(px - 1.7, j.y1 - 7, 3.5, 6);
+    c.fillStyle = '#8c6a3e'; c.beginPath(); c.ellipse(px, j.y1 - 7, 1.9, 1, 0, 0, TAU); c.fill();
   }
 
   // ------------------------------------------------------- hive clearing
@@ -1037,6 +1309,7 @@
     pg.addColorStop(0, 'rgba(255,250,235,0.35)'); pg.addColorStop(1, 'rgba(120,100,70,0.18)');
     c.fillStyle = pg; c.beginPath(); c.ellipse(hv.x, hv.y - 2, 52, 32, 0, 0, TAU); c.fill();
     layers.gravelLight.draw(c, R, b); layers.gravelDark.draw(c, R, b);
+    paintHiveGarden(c, R, b);
   }
 
   // ----------------------------------------------------------- soil beds
@@ -1056,22 +1329,28 @@
       // soft tonal variation, then a recessed inner shadow (the edging stands proud)
       const ctr = G.shapeCenter(s), rad = Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0) * 0.6;
       const sg = c.createRadialGradient(ctr.x - rad * 0.3, ctr.y - rad * 0.3, 2, ctr.x, ctr.y, rad);
-      sg.addColorStop(0, 'rgba(150,104,70,0.35)'); sg.addColorStop(1, 'rgba(60,35,20,0.25)');
+      sg.addColorStop(0, 'rgba(176,128,88,0.3)'); sg.addColorStop(1, 'rgba(72,44,26,0.14)');
       c.fillStyle = sg; c.fillRect(bb.x0, bb.y0, bb.x1 - bb.x0, bb.y1 - bb.y0);
       if (bed.style === 'rows') {
-        const sh = s.type === 'rect' ? s : { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0 };
-        for (let y = sh.y + 10; y < sh.y + sh.h; y += 16) {
-          c.fillStyle = 'rgba(52,30,18,0.32)'; c.fillRect(sh.x, y, sh.w, 3.2);
-          c.fillStyle = 'rgba(168,118,78,0.3)'; c.fillRect(sh.x, y - 3, sh.w, 2);
+        // a furrow in front of each hedge row: a shaded trench under a lit ridge
+        const rows = bedRows(bed), sh = G.shapeBounds(s);
+        for (let i = 0; i < rows.at.length; i++) {
+          const q = rows.at[i] + Math.min(5.5, rows.gap * 0.24);
+          if (rows.horizontal) {
+            c.fillStyle = 'rgba(168,118,78,0.32)'; c.fillRect(sh.x, q - 2.6, sh.w, 1.6);
+            c.fillStyle = 'rgba(58,34,20,0.3)'; c.fillRect(sh.x, q - 0.6, sh.w, 2.6);
+          } else {
+            c.fillStyle = 'rgba(58,34,20,0.3)'; c.fillRect(rows.at[i] + rows.gap / 2 - 1.3, sh.y, 2.6, sh.h);
+          }
         }
       }
       G.traceShape(c, s);
-      c.strokeStyle = 'rgba(42,25,14,0.42)'; c.lineWidth = 7; c.stroke();
+      c.strokeStyle = 'rgba(52,32,18,0.3)'; c.lineWidth = 6; c.stroke();
       c.restore();
       paintBedEdge(c, bed);
     }
     if (!any) return;
-    for (const k of ['mulchDark', 'mulchLight', 'mulchFleck']) layers[k].draw(c, R, b);
+    for (const k of ['mulchDark', 'mulchLight', 'mulchFleck', 'coverShade', 'coverA', 'coverB', 'coverHi']) layers[k].draw(c, R, b);
     for (const k of ['edgeShadow', 'edgeStone', 'edgeStone2', 'edgeHi']) layers[k].draw(c, R, b);
   }
   function paintBedEdge(c, bed) {
@@ -1192,10 +1471,11 @@
       budget.ground += now() - t0;
       missing--;
     }
+    let complete = true;
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = map.get(ty * 256 + tx);
-        if (t) { groundLRU.touch(t); ctx.drawImage(t.canvas, t.x, t.y, t.size, t.size); } else drawTileFallback(ctx, b, tx, ty, T);
+        if (t) { groundLRU.touch(t); ctx.drawImage(t.canvas, t.x, t.y, t.size, t.size); } else { drawTileFallback(ctx, b, tx, ty, T); complete = false; }
       }
     }
     // spare budget: prefetch the ring around the view so panning finds tiles ready
@@ -1204,10 +1484,17 @@
         for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(cols - 1, tx1 + 1); tx++) {
           if (map.get(ty * 256 + tx)) continue;
           const t0 = now(); renderTile(b, tx, ty); budget.ground += now() - t0;
-          return;
+          return complete;
         }
       }
     }
+    return complete;
+  }
+  /** Ground of the view into ctx: the overview image far out, cached tiles nearer.
+   *  → false while a stand-in still covers a tile that has not been painted yet. */
+  function paintGround(ctx, view, b) {
+    if (b <= OVERVIEW_SCALE + 1e-6) { drawOverviewRect(ctx, view.left - 2, view.top - 2, view.right + 2, view.bottom + 2); return true; }
+    return drawGroundTiles(ctx, view, b);
   }
 
   // =========================================================== water FX
@@ -1314,7 +1601,8 @@
     oak: [1.25, 0.95], fruit: [1.08, 0.92], birch: [1.55, 0.72], willow: [1.15, 1.1], bush: [0.55, 1.0],
   };
   const SWAY = { oak: 1, fruit: 1.1, pine: 0.55, birch: 1.35, willow: 1.25, bush: 0.6 };
-  const SWAY_MIN_PX = 0.35;  // below this crown displacement (device px) trees are blitted unskewed
+  /** Smallest crown sway amplitude (device px) worth a skewed blit: [far view or reduced quality, otherwise]. */
+  const SWAY_MIN_PX = [1.0, 0.25];
 
   function Tree(t) {
     this.kind = 'tree'; this.t = t; this.x = t.x; this.y = t.y; this.r = t.r;
@@ -1330,12 +1618,15 @@
   Tree.prototype.draw = function (ctx, view) {
     const s = spriteFor(this, objBucket(view));
     const wind = envWind(), str = wind.strength || 0, gust = wind.gust || 0, t = view.time;
+    const amp = 0.003 + 0.012 * str + 0.018 * gust;
+    // A skewed blit takes the slow, non-axis-aligned raster path (about 2× a plain one). When
+    // the swaying crown would move by less than about a pixel the motion can't be seen, so the
+    // tree is blitted upright: in calm weather that is every tree of the whole-garden view.
+    if (this.sway * amp * this.box.oy * view.scale < SWAY_MIN_PX[view.lod > 0 && quality < 1 ? 1 : 0]) { blit(ctx, s, this.x, this.y); return; }
     const osc = Math.sin(t * this.freq + this.phase) + 0.4 * Math.sin(t * this.freq * 2.3 + this.phase * 1.7);
     const lean = (wind.x >= 0 ? 1 : -1) * (0.006 + 0.03 * str + 0.02 * gust);
     // skew x by height: the base stays planted while the crown leans and sways downwind
-    const sk = -this.sway * (lean + osc * (0.003 + 0.012 * str + 0.018 * gust));
-    // far away the sway would move the crown by under a pixel: a plain blit is cheaper
-    if (Math.abs(sk) * this.box.oy * view.scale < SWAY_MIN_PX) { blit(ctx, s, this.x, this.y); return; }
+    const sk = -this.sway * (lean + osc * amp);
     setSkew(ctx, this.x, this.y, sk);
     ctx.drawImage(s.canvas, -s.ox, -s.oy, s.w, s.h);
     restoreBase(ctx);
@@ -1353,7 +1644,8 @@
     }
     const k = TREE_SHADOW[t.kind] || TREE_SHADOW.oak, hc = r * k[0], rc = r * k[1];
     const cx = t.x + sx * hc, cy = t.y + sy * hc;
-    ellipseCW(sc, cx, cy, Math.max(1, rc * (1 + 0.32 * len)), Math.max(1, rc * 0.9), Math.atan2(sy, sx));
+    // the crown's shade pools on the ground as a squashed ellipse, drawn out toward the shadow
+    shadowBlob(sc, cx, cy, rc, rc * FOOT_SQUASH, sx, sy, 0.32 * len);
     if (t.kind !== 'bush') {
       const tw = r * 0.1;
       HX[0] = t.x + nx * tw; HY[0] = t.y + ny * tw; HX[1] = cx + nx * tw; HY[1] = cy + ny * tw;
@@ -1527,13 +1819,21 @@
       const sg = c.createLinearGradient(0, yb - ht * 0.35, 0, yb + r * 0.1);
       sg.addColorStop(0, 'rgba(15,40,30,0)'); sg.addColorStop(1, 'rgba(15,40,30,0.4)');
       c.fillStyle = sg; c.fillRect(-hw, yb - ht * 0.35, hw * 2, ht * 0.5);
-      c.strokeStyle = pal[3]; c.globalAlpha = 0.55; c.lineWidth = r * 0.025;
-      c.beginPath();
-      for (let k = 0; k < 14; k++) {
-        const x = -hw * 0.9 + rng() * hw * 1.1, y = ya + ht * 0.3 + rng() * ht * 0.6;
-        c.moveTo(x, y); c.lineTo(x - r * 0.06, y + r * 0.1);
+      // needle sprays slant outward from the trunk axis (chevrons along the tier, not
+      // parallel dashes that read as rain): pale on the lit left, darker on the right
+      c.lineWidth = r * 0.024;
+      for (let pass = 0; pass < 2; pass++) {
+        c.strokeStyle = pass ? pal[1] : pal[3]; c.globalAlpha = pass ? 0.3 : 0.38;
+        c.beginPath();
+        for (let k = 0; k < 9; k++) {
+          const u = rng(), x = pass ? hw * (0.05 + u * 0.8) : -hw * (0.1 + u * 0.8), y = ya + ht * 0.32 + rng() * ht * 0.6;
+          if (Math.abs(x) > (y - ya) / ht * hw * 0.95) continue;   // keep inside the tier's flanks
+          const side = x < 0 ? -1 : 1, len = 0.6 + rng() * 0.8;
+          c.moveTo(x, y); c.lineTo(x + side * r * 0.06 * len, y + r * 0.085 * len);
+          c.moveTo(x, y); c.lineTo(x + side * r * 0.02 * len, y + r * 0.1 * len);
+        }
+        c.stroke();
       }
-      c.stroke();
       c.restore();
       c.globalAlpha = 1;
     }
@@ -1683,9 +1983,27 @@
   // signed area, like ctx.ellipse) so one nonzero fill per pass unions all the
   // overlapping shadows instead of punching holes where they cross.
   const HX = new Float32Array(24), HY = new Float32Array(24), HULL = new Int32Array(48), SORT_IDX = new Int32Array(24);
+  const COS8 = new Float32Array(8), SIN8 = new Float32Array(8);
+  for (let i = 0; i < 8; i++) { COS8[i] = Math.cos((i / 8) * TAU); SIN8[i] = Math.sin((i / 8) * TAU); }
   function ellipseCW(sc, cx, cy, rx, ry, rot) {
     sc.moveTo(cx + Math.cos(rot) * rx, cy + Math.sin(rot) * rx);
     sc.ellipse(cx, cy, rx, ry, rot, 0, TAU);
+  }
+  /** A ground footprint ellipse (rx0 × ry0, axis-aligned: the ¾ view squashes it vertically)
+   *  stretched by (1 + k) along the shadow direction (sx, sy). The stretched shape is the
+   *  image of the unit circle under A = (I + k·d·dᵀ)·diag(rx0, ry0); its semi-axes are A's
+   *  singular values and its major axis A·Aᵀ's leading eigenvector. */
+  function shadowBlob(sc, cx, cy, rx0, ry0, sx, sy, k) {
+    let a = rx0, b = 0, c = 0, d = ry0;
+    const l = Math.hypot(sx, sy);
+    if (l > 1e-4 && k > 0) {
+      const dx = sx / l, dy = sy / l, kxy = k * dx * dy;
+      a = (1 + k * dx * dx) * rx0; b = kxy * ry0; c = kxy * rx0; d = (1 + k * dy * dy) * ry0;
+    }
+    const q = a * a + b * b + c * c + d * d, det = a * d - b * c;
+    const disc = Math.sqrt(Math.max(0, q * q - 4 * det * det));
+    const s1 = Math.sqrt((q + disc) / 2), s2 = Math.sqrt(Math.max(0, (q - disc) / 2));
+    ellipseCW(sc, cx, cy, Math.max(1, s1), Math.max(0.6, s2), 0.5 * Math.atan2(2 * (a * c + b * d), a * a + b * b - c * c - d * d));
   }
   /** Polygon HX/HY[0..n) with positive winding. */
   function polyCW(sc, n) {
@@ -1844,10 +2162,11 @@
     // facade
     const top = -HW + 12, wh = Math.min(15, HW - 26);
     if (h.kind === 'bakery') {
-      paintWindow(c, o, -38, top - 1, 46, wh + 4, rng, { shop: true, noShutters: true }, layout);
+      const fs = h.door.x >= h.x ? 1 : -1;   // the shop front sits on the far side of the door (mirrored gardens swap it)
+      paintWindow(c, o, -38 * fs, top - 1, 46, wh + 4, rng, { shop: true, noShutters: true }, layout);
       paintDoor(c, o, h.door.x - h.x, HW, rng, layout, { w: 16 });
-      paintWindow(c, o, 64, top, 16, wh, rng, { box: true }, layout);
-      if (!layout) { paintAwning(c, -38, -HW + 6, 58, rng); paintShopSign(c, 12, -HW + 8); }
+      paintWindow(c, o, 64 * fs, top, 16, wh, rng, { box: true }, layout);
+      if (!layout) { paintAwning(c, -38 * fs, -HW + 6, 58, rng); paintShopSign(c, fs > 0 ? 12 : -26, -HW + 8); }
     } else {
       const span = w * 0.31;
       paintWindow(c, o, -span, top, 17, wh, rng, { box: true }, layout);
@@ -1877,9 +2196,8 @@
       c.fillStyle = rg; c.fill();
       c.save(); c.clip();
       roofTexture(c, h.roof, x0 - ov, yR, w + ov * 2, yE - yR, rng, false);
-      // weathering: moss and lichen gather low on the roof
-      c.fillStyle = h.roof === 'thatch' ? 'rgba(120,130,60,0.22)' : 'rgba(110,140,60,0.28)';
-      for (let i = 0; i < 7; i++) { c.beginPath(); c.ellipse(x0 + rng() * w, yE - 4 - rng() * (yE - yR) * 0.5, 3 + rng() * 6, 1.5 + rng() * 2, 0, 0, TAU); c.fill(); }
+      // weathering: small cushions of moss gather low on the roof, near the eave
+      paintMoss(c, x0, w, yE, yE - yR, rng, h.roof === 'thatch');
       if (h.roof !== 'thatch') { // hip faces catch the light on the left, fall into shade on the right
         c.fillStyle = 'rgba(255,240,220,0.18)';
         c.beginPath(); c.moveTo(x0 - ov + 2, yR + hipH); c.lineTo(x0 - ov + 2 + hipW, yR); c.lineTo(x0 - ov + 2 + hipW * 1.6, yR + hipH * 1.4); c.closePath(); c.fill();
@@ -1920,6 +2238,24 @@
     c.moveTo(x0 + 3, -11); c.lineTo(x0 + w * 0.1, -HW + 3);
     c.moveTo(-x0 - 3, -11); c.lineTo(-x0 - w * 0.1, -HW + 3);
     c.stroke();
+  }
+  /** A few soft moss cushions (clusters of small blobs, lit on the upper-left) low on a roof. */
+  function paintMoss(c, x0, w, yE, rise, rng, thatch) {
+    const n = 3 + ((rng() * 3) | 0);
+    for (let i = 0; i < n; i++) {
+      const cx = x0 + 6 + rng() * (w - 12), cy = yE - 3 - rng() * rise * 0.38, k = 3 + ((rng() * 3) | 0);
+      for (let pass = 0; pass < 2; pass++) {
+        c.fillStyle = pass ? (thatch ? 'rgba(150,165,80,0.5)' : 'rgba(150,180,92,0.55)') : (thatch ? 'rgba(98,112,48,0.4)' : 'rgba(96,124,58,0.55)');
+        c.beginPath();
+        for (let j = 0; j < k; j++) {
+          const bx = cx + (j - k / 2) * 1.7 + (M.hash(i * 31 + j) - 0.5) * 1.4, by = cy + (M.hash(i * 17 + j * 5) - 0.5) * 1.2;
+          const r = 1.1 + M.hash(i * 7 + j * 13) * 0.9;
+          if (pass) { c.moveTo(bx - 0.3 + r * 0.55, by - 0.35); c.ellipse(bx - 0.3, by - 0.35, r * 0.55, r * 0.35, 0, 0, TAU); }
+          else { c.moveTo(bx + r, by); c.ellipse(bx, by, r, r * 0.62, 0, 0, TAU); }
+        }
+        c.fill();
+      }
+    }
   }
   function paintScallops(c, x, y, w, col) {
     c.fillStyle = col;
@@ -2002,9 +2338,17 @@
         for (let px = x + off; px < x + w; px += tw) { c.moveTo(px + tw, yy - 0.6); c.arc(px + tw / 2, yy - 0.6, tw / 2, 0, Math.PI, false); }
         c.stroke();
       }
-      if (rng() < 0.5) { // a few odd-coloured tiles
-        c.fillStyle = slate ? 'rgba(160,175,195,0.25)' : 'rgba(240,150,110,0.25)';
-        c.fillRect(x + rng() * w, yy - ch + 0.5, tw - 1, ch - 1);
+      if (rng() < 0.5) { // a few odd-coloured tiles, each one exactly on the course's grid
+        const px = x + off + Math.floor(rng() * (w - off) / tw) * tw;
+        const pale = rng() < 0.6;
+        c.fillStyle = slate ? (pale ? 'rgba(165,180,200,0.28)' : 'rgba(40,50,66,0.18)') : (pale ? 'rgba(242,150,108,0.3)' : 'rgba(140,48,30,0.2)');
+        if (slate) c.fillRect(px + 0.35, yy - ch + 0.45, tw - 0.7, ch - 0.9);
+        else { // a terracotta tile is a scallop: a square with a round lower edge
+          c.beginPath();
+          c.moveTo(px + 0.35, yy - ch + 0.4); c.lineTo(px + tw - 0.35, yy - ch + 0.4); c.lineTo(px + tw - 0.35, yy - 0.6);
+          c.arc(px + tw / 2, yy - 0.6, tw / 2 - 0.35, 0, Math.PI, false);
+          c.closePath(); c.fill();
+        }
       }
     }
   }
@@ -2298,12 +2642,15 @@
   };
 
   // ================================================================= props
+  /** Painted iron and verdigris for the lamp posts (ART.md: soft colour, never black). */
+  const LAMP = { iron: '#4b5a4d', hi: '#7d8f7f', dark: '#36423a', verd: '#5f8f7e', verdHi: '#8bb8a5', verdDark: '#41675a' };
+  const LAMP_Y = 24.6;              // lantern centre above the base
   /** Ground footprint & height used for contact shade and cast shadows. */
   const PROP_SHADOW = {
     well: { rx: 22, ry: 10, h: 30, ao: true }, signpost: { rx: 3, ry: 2, h: 30, thin: true }, bench: { rx: 14, ry: 4, h: 8, ao: true },
     shed: { rx: 36, ry: 10, h: 44, ao: true }, cart: { rx: 22, ry: 7, h: 14, ao: true }, stall: { rx: 24, ry: 9, h: 28, ao: true },
     barrel: { rx: 6.5, ry: 3.5, h: 12, ao: true }, crates: { rx: 10, ry: 5, h: 13, ao: true }, hay: { rx: 12, ry: 6, h: 12, ao: true },
-    rock: { rx: 8, ry: 5, h: 6, ao: true }, lamp: { rx: 2, ry: 2, h: 34, thin: true }, woodpile: { rx: 16, ry: 6, h: 12, ao: true },
+    rock: { rx: 8, ry: 5, h: 6, ao: true }, lamp: { rx: 2, ry: 2, h: 29, thin: true }, woodpile: { rx: 16, ry: 6, h: 12, ao: true },
     trough: { rx: 14, ry: 5, h: 6, ao: true }, wheelbarrow: { rx: 10, ry: 4, h: 7, ao: true }, stump: { rx: 7, ry: 4, h: 6, ao: true },
     log: { rx: 15, ry: 4, h: 6, ao: true }, skeps: { rx: 16, ry: 6, h: 16, ao: true }, scarecrow: { rx: 4, ry: 2, h: 34, thin: true },
     birdbath: { rx: 7, ry: 4, h: 12, ao: true }, washline: { rx: 3, ry: 2, h: 22, thin: true }, boat: null,
@@ -2311,7 +2658,7 @@
   const PROP_BOX = { // [left, top, right, bottom] extents around the base
     well: [26, 48, 26, 6], signpost: [20, 36, 20, 4], bench: [16, 16, 16, 4], shed: [44, 80, 44, 6], cart: [30, 32, 26, 6],
     stall: [28, 44, 28, 6], barrel: [8, 16, 8, 3], crates: [13, 24, 13, 3], hay: [14, 18, 14, 3], rock: [12, 12, 12, 4],
-    lamp: [8, 42, 8, 3], woodpile: [20, 22, 20, 4], trough: [16, 12, 16, 4], wheelbarrow: [16, 14, 12, 4], stump: [9, 10, 9, 4],
+    lamp: [9, 34, 9, 3], woodpile: [20, 22, 20, 4], trough: [16, 12, 16, 4], wheelbarrow: [16, 14, 12, 4], stump: [9, 10, 9, 4],
     log: [18, 10, 18, 4], skeps: [20, 26, 20, 4], scarecrow: [16, 44, 16, 4], birdbath: [9, 16, 9, 3], boat: [22, 12, 22, 10],
   };
 
@@ -2356,9 +2703,15 @@
       else ellipseCW(sc, x + sx * s.h, y + sy * s.h, 4, 3, 0);
       return;
     }
-    const hc = s.h * 0.55 * k;
-    ellipseCW(sc, x + sx * hc, y - s.ry * 0.3 + sy * hc, s.rx * k * (1 + len * 0.25), s.ry * k * 1.1, Math.atan2(sy, sx) * 0.3);
-    ellipseCW(sc, x, y - s.ry * 0.4, s.rx * k, s.ry * k, 0);
+    // a solid: the hull of its footprint and of its top outline thrown along the shadow
+    const rx = s.rx * k, ry = s.ry * k, gy = y - ry * 0.4, ht = s.h * 0.8 * k;
+    const tx = x + sx * ht, ty = gy + sy * ht;
+    for (let i = 0; i < 8; i++) {
+      const ca = COS8[i], sa = SIN8[i];
+      HX[i] = x + ca * rx; HY[i] = gy + sa * ry;
+      HX[i + 8] = tx + ca * rx * 0.85; HY[i + 8] = ty + sa * ry * 0.85;
+    }
+    hullCW(sc, 16);
   };
 
   function drawSwaying(ctx, o, view, amp) {
@@ -2381,16 +2734,18 @@
     // a mooring rope to the jetty post
     const j = L.water.jetty;
     if (j) {
+      const side = o.x >= j.x0 ? 1 : -1, bx = o.x - side * 16, px = j.x0 + side * (j.w / 2 - 0.3);
       ctx.strokeStyle = 'rgba(120,95,60,0.85)'; ctx.lineWidth = 0.6;
-      ctx.beginPath(); ctx.moveTo(o.x - 16, o.y - 3 + bob); ctx.quadraticCurveTo((o.x - 16 + j.x0 + j.w / 2) / 2, o.y + 2, j.x0 + j.w / 2 - 0.3, j.y1 - 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx, o.y - 3 + bob); ctx.quadraticCurveTo((bx + px) / 2, o.y + 2, px, j.y1 - 8); ctx.stroke();
     }
   }
   function drawLantern(ctx, o, view) {
     const k = o.lit * (0.92 + 0.08 * Math.sin(view.time * 7 + o.flick) * Math.sin(view.time * 3.1 + o.flick * 2));
-    const x = o.x, y = o.y - 31;
+    const x = o.x, y = o.y - LAMP_Y;
     ctx.globalAlpha = k;
-    ctx.fillStyle = '#ffd98f'; ctx.fillRect(x - 2.6, y - 3.2, 5.2, 6.4);
-    ctx.fillStyle = '#fff6d0'; ctx.fillRect(x - 1.2, y - 2, 2.4, 3.8);
+    ctx.fillStyle = '#ffc56a';
+    ctx.beginPath(); ctx.moveTo(x - 2.1, y + 2.4); ctx.lineTo(x - 2.8, y - 2.5); ctx.lineTo(x + 2.8, y - 2.5); ctx.lineTo(x + 2.1, y + 2.4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff0c8'; ctx.fillRect(x - 1.1, y - 1.6, 2.2, 3.2);
     ctx.globalAlpha = k * 0.55;
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(glowSprite, x - 14, y - 14, 28, 28);
@@ -2452,9 +2807,10 @@
     signpost(c, p, rng) {
       c.fillStyle = '#6e4527'; c.fillRect(-1.6, -32, 3.2, 32);
       c.fillStyle = 'rgba(255,220,180,0.3)'; c.fillRect(-1.6, -32, 1, 32);
-      const boards = [[-1, -29, 'Village'], [1, -23, 'Apiary'], [-1, -17, 'Pond']];
+      const boards = [[-1, -29, 'Village'], [1, -23, 'Apiary'], [-1, -17, 'Pond']], flip = L.mirrored ? -1 : 1;
       c.font = '600 3.2px ui-rounded, system-ui, sans-serif'; c.textBaseline = 'middle';
-      for (const [dir, y, label] of boards) {
+      for (const [d, y, label] of boards) {
+        const dir = d * flip;
         const w = 18, x0 = dir > 0 ? 1 : -1 - w;
         c.fillStyle = '#c0905e';
         c.beginPath(); c.moveTo(x0, y - 2.4); c.lineTo(x0 + w, y - 2.4);
@@ -2572,14 +2928,43 @@
       c.fillStyle = '#cbc5b4'; c.beginPath(); c.ellipse(-2.6, -7, 2.6, 1.3, -0.3, 0, TAU); c.fill();
       c.fillStyle = 'rgba(110,150,70,0.75)'; c.beginPath(); blob(c, 1.5, -8.2, 3.6, 1.6, rng, 0.25, 8); c.fill();
     },
-    lamp(c) {
-      c.fillStyle = '#3d3a36'; c.fillRect(-2.6, -2, 5.2, 2); c.fillRect(-1.1, -28, 2.2, 27);
-      c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(-1.1, -28, 0.7, 27);
-      c.fillStyle = '#2f2c29'; c.fillRect(-3.6, -35, 7.2, 1.6); c.fillRect(-3, -28.6, 6, 1.4);
-      c.fillStyle = 'rgba(200,190,160,0.55)'; c.fillRect(-2.6, -34, 5.2, 5.6);
-      c.fillStyle = '#2f2c29'; c.fillRect(-0.4, -34, 0.8, 5.6);
-      c.beginPath(); c.moveTo(-4.2, -35); c.lineTo(0, -39); c.lineTo(4.2, -35); c.closePath(); c.fill();
-      c.beginPath(); c.arc(0, -39.4, 0.9, 0, TAU); c.fill();
+    lamp(c, p, rng) {
+      // painted iron-green post (never black): flared foot, tapered shaft lit on the left
+      c.fillStyle = 'rgba(40,55,35,0.22)'; c.beginPath(); c.ellipse(0, -0.2, 3.8, 1.2, 0, 0, TAU); c.fill();
+      c.fillStyle = LAMP.iron;
+      c.beginPath(); c.moveTo(-3.1, 0); c.quadraticCurveTo(-1.5, -0.8, -1.35, -3.6); c.lineTo(1.35, -3.6); c.quadraticCurveTo(1.5, -0.8, 3.1, 0); c.closePath(); c.fill();
+      c.fillStyle = LAMP.hi; c.beginPath(); c.moveTo(-3.1, 0); c.quadraticCurveTo(-1.5, -0.8, -1.35, -3.6); c.lineTo(-0.7, -3.6); c.quadraticCurveTo(-1, -0.6, -2, 0); c.closePath(); c.fill();
+      const g = c.createLinearGradient(-1.3, 0, 1.3, 0);
+      g.addColorStop(0, LAMP.hi); g.addColorStop(0.38, LAMP.iron); g.addColorStop(1, LAMP.dark);
+      c.fillStyle = g;
+      c.beginPath(); c.moveTo(-1.3, -3.4); c.lineTo(-0.8, -21.2); c.lineTo(0.8, -21.2); c.lineTo(1.3, -3.4); c.closePath(); c.fill();
+      c.fillStyle = LAMP.iron; c.fillRect(-1.9, -22.4, 3.8, 1.4);
+      c.fillStyle = LAMP.hi; c.fillRect(-1.9, -22.4, 1.2, 1.4);
+      // cream glass lantern, faintly warm even by day, in a verdigris frame
+      c.beginPath(); c.moveTo(-2.1, -22.2); c.lineTo(-2.9, -27.2); c.lineTo(2.9, -27.2); c.lineTo(2.1, -22.2); c.closePath();
+      c.fillStyle = 'rgba(243,230,201,0.85)'; c.fill();
+      c.fillStyle = 'rgba(255,206,140,0.32)'; c.beginPath(); c.ellipse(0.2, -24.3, 1.3, 1.9, 0, 0, TAU); c.fill();
+      c.strokeStyle = LAMP.verd; c.lineWidth = 0.45;
+      c.beginPath(); c.moveTo(-2.1, -22.2); c.lineTo(-2.9, -27.2); c.lineTo(2.9, -27.2); c.lineTo(2.1, -22.2); c.closePath();
+      c.moveTo(0, -22.2); c.lineTo(0, -27.2); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(-2.2, -26.6, 0.6, 3.6);
+      c.fillStyle = LAMP.verd; c.beginPath(); c.moveTo(-3.7, -27); c.lineTo(0, -30.8); c.lineTo(3.7, -27); c.closePath(); c.fill();
+      c.fillStyle = LAMP.verdHi; c.beginPath(); c.moveTo(-3.7, -27); c.lineTo(0, -30.8); c.lineTo(-0.4, -27); c.closePath(); c.fill();
+      c.fillStyle = LAMP.verdDark; c.fillRect(-3.7, -27.4, 7.4, 0.8);
+      c.fillStyle = LAMP.verd; c.beginPath(); c.arc(0, -31.4, 0.85, 0, TAU); c.fill();
+      if (rng() < 0.5) {
+        // a hanging basket of flowers on a little scroll arm
+        c.strokeStyle = LAMP.iron; c.lineWidth = 0.6;
+        c.beginPath(); c.moveTo(0.7, -18.4); c.lineTo(4.6, -18.4); c.quadraticCurveTo(5.6, -18.4, 5.2, -17.4); c.stroke();
+        c.strokeStyle = 'rgba(70,80,60,0.6)'; c.lineWidth = 0.3;
+        c.beginPath(); c.moveTo(4.6, -18.2); c.lineTo(3.2, -14.6); c.moveTo(4.6, -18.2); c.lineTo(6, -14.6); c.stroke();
+        c.fillStyle = '#6f9e4a';
+        for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(2.4 + rng() * 4.4, -13.2 + rng() * 1.4, 0.5, 0.95, rng() - 0.5, 0, TAU); c.fill(); }
+        c.fillStyle = '#8a5d36'; c.beginPath(); c.ellipse(4.6, -14.4, 2.6, 1.7, 0, 0, Math.PI); c.fill();
+        c.fillStyle = '#5f9445'; c.beginPath(); c.ellipse(4.6, -14.6, 2.7, 1.1, 0, Math.PI, TAU); c.fill();
+        const cols = rng() < 0.5 ? ['#f07fa6', '#fbf6f2', '#e8453c'] : ['#9b7fd1', '#fbf6f2', '#f4c431'];
+        for (let i = 0; i < 9; i++) { c.fillStyle = cols[i % 3]; c.beginPath(); c.arc(2.3 + rng() * 4.6, -15.2 - rng() * 1.4, 0.55 + rng() * 0.25, 0, TAU); c.fill(); }
+      }
     },
     woodpile(c, p, rng) {
       for (let row = 0; row < 3; row++) {
@@ -2680,6 +3065,29 @@
         for (let i = 0; i <= n; i++) { const u = i / n, x = ax + (bx - ax) * u, y = ay + (by - ay) * u; ctx.rect(x + 0.3, y - HT + 1.5, 0.6, HT - 1.5); }
         ctx.fill();
       }
+    } else if (this.fk === 'wattle') {
+      // woven hurdle: stakes with willow withies bending over and under them
+      const n = Math.max(1, Math.round(len / 4.5)), HT = 10.5, dx = (bx - ax) / n, dy = (by - ay) / n;
+      ctx.fillStyle = '#6e4527';
+      ctx.beginPath();
+      for (let i = 0; i <= n; i++) ctx.rect(ax + dx * i - 0.6, ay + dy * i - HT - 1.4, 1.2, HT + 1.4);
+      ctx.fill();
+      for (let tone = 0; tone < 2; tone++) {   // two strokes: the withies alternate light and dark
+        ctx.strokeStyle = tone ? '#a77a4b' : '#8d633a'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = tone; k < 4; k += 2) {
+          const yy = -2 - k * 2.5;
+          ctx.moveTo(ax, ay + yy);
+          for (let i = 0; i < n; i++) ctx.quadraticCurveTo(ax + dx * (i + 0.5), ay + dy * (i + 0.5) + yy + ((i + k) % 2 ? 0.7 : -0.7), ax + dx * (i + 1), ay + dy * (i + 1) + yy);
+        }
+        ctx.stroke();
+      }
+      if (view.lod > 1) {
+        ctx.strokeStyle = 'rgba(236,206,156,0.4)'; ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) { const yy = -2.8 - k * 2.5; ctx.moveTo(ax, ay + yy); ctx.lineTo(bx, by + yy); }
+        ctx.stroke();
+      }
     } else {
       const n = Math.max(1, Math.round(len / 20)), HT = 12;
       ctx.strokeStyle = '#a77a4b'; ctx.lineWidth = 1.7;
@@ -2694,7 +3102,7 @@
   };
   FenceSeg.prototype.shadowPasses = SP_SOFT;
   FenceSeg.prototype.traceShadow = function (sc, sx, sy) {
-    const h = this.fk === 'picket' ? 8 : 11;
+    const h = this.fk === 'picket' ? 8 : this.fk === 'wattle' ? 10 : 11;
     HX[0] = this.ax; HY[0] = this.ay; HX[1] = this.bx; HY[1] = this.by;
     HX[2] = this.bx + sx * h; HY[2] = this.by + sy * h; HX[3] = this.ax + sx * h; HY[3] = this.ay + sy * h;
     polyCW(sc, 4);
@@ -2719,6 +3127,13 @@
   };
 
   function buildFences() {
+    for (const w of geo.wattle) {
+      for (let i = 1; i < w.length; i++) {
+        const o = new FenceSeg(w[i - 1][0], w[i - 1][1], w[i][0], w[i][1], 'wattle');
+        o.shadowPasses = SP_SOLID;
+        objects.push(o);
+      }
+    }
     for (const f of L.fences) {
       const kind = f.kind || 'rail', gates = f.gates || [];
       for (let i = 1; i < f.pts.length; i++) {
@@ -2775,7 +3190,7 @@
     for (const o of lamps) {
       if (o.lit < 0.02 || !view.inView(o.x, o.y, m)) continue;
       const f = 0.94 + 0.06 * Math.sin(view.time * 7 + o.flick);
-      env.addLight(o.x, o.y - 30, 92, P.lampGlow, 0.95 * o.lit * f);
+      env.addLight(o.x, o.y - LAMP_Y, 92, P.lampGlow, 0.95 * o.lit * f);
     }
     for (const o of houses) {
       if (o.glow < 0.02 || !view.inView(o.x, o.y - 30, m)) continue;
@@ -2788,16 +3203,22 @@
   }
 
   // =============================================================== shadows
-  /** Shadow masks: `view` is rebuilt every frame for the visible region at
-   *  near zoom; `world` covers the whole map at low resolution for far zoom,
-   *  where every caster is on screen, and is only rebuilt when the sun has
-   *  moved noticeably (the turning sails are then added per frame). */
-  const shadowMasks = { view: { cv: null, ctx: null }, world: { cv: null, ctx: null, sx: NaN, sy: NaN } };
+  /** Shadow masks, both cached and only repainted when the sun has visibly moved:
+   *  `world` covers the whole map at low resolution for far zoom, where every caster is on
+   *  screen; `view` covers the visible region plus a margin at near zoom, so a still or
+   *  slowly panning camera reuses it, and is also repainted when the view leaves it or the
+   *  zoom crosses a resolution step. The turning windmill sails are stroked per frame. */
+  const shadowMasks = {
+    view: { cv: null, ctx: null, x0: 0, y0: 0, x1: 0, y1: 0, rs: 0, sx: NaN, sy: NaN, ver: 0 },
+    world: { cv: null, ctx: null, x0: 0, y0: 0, x1: W, y1: H, rs: 0, sx: NaN, sy: NaN, ver: 0 },
+  };
   const shadowVis = [];
-  const SHADOW_PASSES = [SP_SOLID, SP_SOFT, SP_LINE, SP_SAIL];
+  const SHADOW_PASSES = [SP_SOLID, SP_SOFT, SP_LINE];
   const SHADOW_FLUSH = 24;          // casters per fill: huge overlapping paths rasterise slowly
   const WORLD_SHADOW_RES = 0.3;     // px per unit of the cached far-zoom mask
   const FAR_SHADOW_SCALE = 1.25;    // below this view.scale the cached world mask is used
+  const NEAR_MASK_MARGIN = 0.3;     // near mask: extra region around the view (fraction of its size)
+  const SAIL_SHADOW_ALPHA = 0.75;   // sail shadows relative to solid ones (canvas is thin)
 
   function shadowVector() {
     const sun = BH.Env && BH.Env.sun;
@@ -2818,7 +3239,7 @@
     return m.ctx;
   }
   /** Paint every caster that can shade region [x0,x1]×[y0,y1] into sc as opaque shapes. */
-  function paintShadowMask(sc, x0, y0, x1, y1, rs, v, sails) {
+  function paintShadowMask(sc, x0, y0, x1, y1, rs, v) {
     const cw = Math.ceil((x1 - x0) * rs) + 2, ch = Math.ceil((y1 - y0) * rs) + 2;
     sc.setTransform(1, 0, 0, 1, 0, 0);
     sc.clearRect(0, 0, cw, ch);
@@ -2834,12 +3255,11 @@
     }
     for (let pi = 0; pi < SHADOW_PASSES.length; pi++) {
       const pass = SHADOW_PASSES[pi];
-      if (pass === SP_SAIL && !sails) continue;
-      const line = pass === SP_LINE || pass === SP_SAIL;
+      const line = pass === SP_LINE;
       // opaque shapes filled in separate batches still union perfectly; airy
       // shapes use one alpha per batch, so a little overlap darkening is fine
-      sc.globalAlpha = pass === SP_SOFT ? 0.55 : pass === SP_SAIL ? 0.75 : 1;
-      sc.lineWidth = pass === SP_SAIL ? 9 : 2;
+      sc.globalAlpha = pass === SP_SOFT ? 0.55 : 1;
+      sc.lineWidth = 2;
       let k = 0;
       sc.beginPath();
       for (let i = 0; i < n; i++) {
@@ -2852,43 +3272,118 @@
     }
     sc.globalAlpha = 1;
     shadowVis.fill(null, 0, n);
-    MASK_SIZE.cw = cw; MASK_SIZE.ch = ch;
-    return MASK_SIZE;
   }
-  const MASK_SIZE = { cw: 0, ch: 0 };
+
+  /** Sun movement worth repainting a mask for (coarser steps at high sim speed). */
+  function sunStep() { return 0.006 * Math.max(1, (BH.sim ? BH.sim.speed : 1) / 3); }
+  function sunMoved(m, v) { const thr = sunStep(); return Math.abs(v.sx - m.sx) > thr || Math.abs(v.sy - m.sy) > thr; }
+  function repaintMask(m, v) {
+    ensureMask(m, Math.ceil((m.x1 - m.x0) * m.rs) + 2, Math.ceil((m.y1 - m.y0) * m.rs) + 2);
+    const t0 = now();
+    paintShadowMask(m.ctx, m.x0, m.y0, m.x1, m.y1, m.rs, v);
+    m.sx = v.sx; m.sy = v.sy; m.ver++;
+    stats.maskRebuilds++; stats.maskMs += now() - t0;
+  }
+  /** The mask for this view (painted only when stale). */
+  function shadowMaskFor(view, v) {
+    if (view.scale < FAR_SHADOW_SCALE) {
+      const m = shadowMasks.world;
+      if (!m.cv || sunMoved(m, v)) { m.rs = WORLD_SHADOW_RES; repaintMask(m, v); }
+      return m;
+    }
+    const m = shadowMasks.view;
+    // resolution in steps, so a slow zoom does not repaint every frame
+    const rs = clamp(Math.round(view.scale * 0.35 / 0.15) * 0.15, 0.3, 0.9);
+    if (!m.cv || m.rs !== rs || view.left < m.x0 || view.top < m.y0 || view.right > m.x1 || view.bottom > m.y1 || sunMoved(m, v)) {
+      const mx = (view.right - view.left) * NEAR_MASK_MARGIN, my = (view.bottom - view.top) * NEAR_MASK_MARGIN;
+      m.x0 = view.left - mx; m.x1 = view.right + mx; m.y0 = view.top - my; m.y1 = view.bottom + my; m.rs = rs;
+      repaintMask(m, v);
+    }
+    return m;
+  }
+  /** Composite the view's part of mask m into ctx (caller sets globalAlpha). */
+  function blitMask(ctx, view, m) {
+    const x0 = Math.max(m.x0, view.left), y0 = Math.max(m.y0, view.top), x1 = Math.min(m.x1, view.right), y1 = Math.min(m.y1, view.bottom);
+    if (x1 <= x0 || y1 <= y0) return;
+    const rs = m.rs;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(m.cv, (x0 - m.x0) * rs, (y0 - m.y0) * rs, (x1 - x0) * rs, (y1 - y0) * rs, x0, y0, x1 - x0, y1 - y0);
+  }
+  /** The turning sails sweep their shadows across the hillside (stroked per frame). */
+  function drawSailShadows(ctx, view, v) {
+    if (!windmill || windmill.bx1 < view.left - 300 || windmill.bx0 > view.right + 300 || windmill.by1 < view.top - 300 || windmill.by0 > view.bottom + 300) return;
+    ctx.globalAlpha = SHADOW_ALPHA * v.alpha * SAIL_SHADOW_ALPHA;
+    ctx.strokeStyle = SHADOW_COLOR; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); windmill.traceShadow(ctx, v.sx, v.sy, v.len, SP_SAIL); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
 
   function drawShadows(ctx, view) {
     const v = shadowVector();
     if (!v) return;
-    ctx.imageSmoothingEnabled = true;
-    if (view.scale < FAR_SHADOW_SCALE) {
-      const m = shadowMasks.world, rs = WORLD_SHADOW_RES;
-      // rebuild when the sun has visibly moved (coarser steps at high sim speed)
-      const thr = 0.006 * Math.max(1, (BH.sim ? BH.sim.speed : 1) / 3);
-      if (!m.cv || Math.abs(v.sx - m.sx) > thr || Math.abs(v.sy - m.sy) > thr) {
-        ensureMask(m, Math.ceil(W * rs) + 2, Math.ceil(H * rs) + 2);
-        const t0 = now();
-        paintShadowMask(m.ctx, 0, 0, W, H, rs, v, false);
-        m.sx = v.sx; m.sy = v.sy;
-        stats.maskRebuilds++; stats.maskMs += now() - t0;
-      }
-      ctx.globalAlpha = SHADOW_ALPHA * v.alpha;
-      const x0 = Math.max(0, view.left), y0 = Math.max(0, view.top), x1 = Math.min(W, view.right), y1 = Math.min(H, view.bottom);
-      ctx.drawImage(m.cv, x0 * rs, y0 * rs, (x1 - x0) * rs, (y1 - y0) * rs, x0, y0, x1 - x0, y1 - y0);
-      if (windmill && windmill.bx1 > view.left - 300 && windmill.bx0 < view.right + 300 && windmill.by1 > view.top - 300 && windmill.by0 < view.bottom + 300) {
-        ctx.globalAlpha = SHADOW_ALPHA * v.alpha * 0.75;
-        ctx.strokeStyle = SHADOW_COLOR; ctx.lineWidth = 9; ctx.lineCap = 'round';
-        ctx.beginPath(); windmill.traceShadow(ctx, v.sx, v.sy, v.len, SP_SAIL); ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      return;
-    }
-    const m = shadowMasks.view, rs = clamp(view.scale * 0.35, 0.3, 0.9);
-    ensureMask(m, Math.ceil((view.right - view.left) * rs) + 2, Math.ceil((view.bottom - view.top) * rs) + 2);
-    const r = paintShadowMask(m.ctx, view.left, view.top, view.right, view.bottom, rs, v, true);
+    // already composed into the ground this frame: only the moving sails are left
+    if (ctx === BH.ctx && comp.frame === view.frame && comp.baked) { drawSailShadows(ctx, view, v); return; }
     ctx.globalAlpha = SHADOW_ALPHA * v.alpha;
-    ctx.drawImage(m.cv, 0, 0, r.cw, r.ch, view.left, view.top, r.cw / rs, r.ch / rs);
+    blitMask(ctx, view, shadowMaskFor(view, v));
     ctx.globalAlpha = 1;
+    drawSailShadows(ctx, view, v);
+  }
+
+  // ======================================================= ground composite
+  /** While the camera holds still, the ground (overview image or tiles) and the world's cast
+   *  shadows are composed once into a screen-sized canvas, so each frame costs a single
+   *  unscaled copy instead of a scaled ground pass plus a full-screen shadow blend. It is
+   *  recomposed when the view, the shadow mask or the shadow strength changes, and while a
+   *  visible tile is still a stand-in. A moving camera draws directly (a composite would
+   *  only add a copy). Only the main canvas uses it, never main's cache-warming passes. */
+  const comp = { cv: null, ctx: null, ok: false, cx: NaN, cy: NaN, zoom: NaN, w: 0, h: 0, dpr: 0, b: 0, mask: null, ver: -1, alpha: -1,
+    baked: false, frame: -1, builds: 0, builtAt: -1e9, buildMs: 0, seenMask: null, seenVer: -1, verFrame: -1e9, gap: Infinity };
+  const lastView = { cx: NaN, cy: NaN, zoom: NaN, w: 0, h: 0, dpr: 0 };
+  let groundComplete = false;   // the main canvas's last ground had no stand-in tiles
+  const BAKE_MIN_GAP = 3;   // frames between shadow-mask repaints below which shadows stay a separate pass
+  const COMPOSITE_MAX_PX = 16e6;   // device pixels: beyond this (huge 2× screens) the extra canvas costs too much memory
+  function sameView(a, view) { return a.cx === view.cx && a.cy === view.cy && a.zoom === view.zoom && a.w === view.w && a.h === view.h && a.dpr === view.dpr; }
+  function keepView(a, view) { a.cx = view.cx; a.cy = view.cy; a.zoom = view.zoom; a.w = view.w; a.h = view.h; a.dpr = view.dpr; }
+  function drawComposite(ctx, view, b) {
+    const v = shadowVector();
+    const m = v ? shadowMaskFor(view, v) : null;
+    const alpha = v ? Math.round(SHADOW_ALPHA * v.alpha * 100) / 100 : 0;   // steps of 0.01: re-bake only on a visible change
+    // When the mask is repainted nearly every frame (the sun racing at high sim speed),
+    // re-baking would cost more than blending it: then only the ground is cached and the
+    // mask is blended per frame as usual. (Shadow strength changes are throttled below.)
+    if (m !== comp.seenMask || (m && m.ver !== comp.seenVer)) {
+      comp.gap = m === comp.seenMask ? view.frame - comp.verFrame : Infinity;
+      comp.seenMask = m; comp.seenVer = m ? m.ver : -1; comp.verFrame = view.frame;
+    }
+    const bake = !!m && comp.gap >= (comp.baked ? BAKE_MIN_GAP - 1 : BAKE_MIN_GAP);   // a little hysteresis
+    const cw = ctx.canvas.width, ch = ctx.canvas.height;
+    if (!comp.cv) { comp.cv = BH.makeCanvas(cw, ch); comp.ctx = comp.cv.getContext('2d'); }
+    const sameGround = comp.ok && sameView(comp, view) && comp.b === b && comp.baked === bake && comp.cv.width === cw && comp.cv.height === ch;
+    // a shadow-only change re-bakes at most every few build-times (the sun's crawl is not
+    // visible frame to frame; on a big 2× canvas a rebuild costs several frames' worth)
+    const fresh = sameGround && (!bake || (comp.mask === m && comp.ver === m.ver && comp.alpha === alpha) ||
+      now() - comp.builtAt < Math.min(600, comp.buildMs * 8));
+    if (!fresh) {
+      const t0 = now();
+      if (comp.cv.width !== cw || comp.cv.height !== ch) { comp.cv.width = cw; comp.cv.height = ch; }
+      const c = comp.ctx;
+      c.setTransform(ctx.getTransform());
+      c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+      // the camera keeps the world filling the screen; paint a backdrop only if it doesn't
+      if (view.left < 0 || view.top < 0 || view.right > W || view.bottom > H) { c.fillStyle = '#6c9b4c'; c.fillRect(view.left - 2, view.top - 2, view.right - view.left + 4, view.bottom - view.top + 4); }
+      const complete = paintGround(c, view, b);
+      if (bake) { c.globalAlpha = alpha; blitMask(c, view, m); c.globalAlpha = 1; }
+      keepView(comp, view);
+      comp.ok = complete; comp.b = b; comp.baked = bake; comp.mask = m; comp.ver = m ? m.ver : -1; comp.alpha = alpha; comp.builds++;
+      comp.builtAt = now(); comp.buildMs = comp.builtAt - t0;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(comp.cv, 0, 0);
+    ctx.restore();
+    comp.frame = view.frame;
+    return comp.ok;
   }
 
   // =============================================================== queries
@@ -2935,8 +3430,10 @@
     if (onPath(x, y, 4)) return false;
     for (const br of L.bridges) if (Math.hypot(x - br.x, y - br.y) < br.length / 2 + 6) return false;
     for (const h of L.houses) if (x > h.x - h.w / 2 - 6 && x < h.x + h.w / 2 + 6 && y > h.y - h.depth - 6 && y < h.y + 4) return false;
-    const hv = L.hive, ex = (x - hv.x) / 62, ey = (y - hv.y + 2) / 40;
+    // the hive, its pad and its own ring of lavender and catmint; the wattle behind it
+    const hv = L.hive, ex = (x - hv.x) / (RING_RX + 9), ey = (y - hv.y + 2) / (RING_RY + 7);
     if (ex * ex + ey * ey < 1) return false;
+    for (const w of geo.wattle) if (G.distToPolyline(x, y, w) < 6) return false;
     const j = L.water.jetty;
     if (j && x > j.x0 - j.w && x < j.x0 + j.w && y > j.y0 - 6 && y < j.y1 + 6) return false;
     qOut.length = 0;
@@ -3034,10 +3531,18 @@
       if (!L) return;
       budgetFrame();
       const b = groundBucket(view);
-      if (b <= OVERVIEW_SCALE + 1e-6) drawOverviewRect(ctx, view.left - 2, view.top - 2, view.right + 2, view.bottom + 2);
-      else drawGroundTiles(ctx, view, b);
+      if (ctx !== BH.ctx) paintGround(ctx, view, b);   // e.g. main's cache-warming passes
+      else {
+        // the composite pays off only for a still camera, once every visible tile is painted
+        const still = sameView(lastView, view) && groundComplete && ctx.canvas.width * ctx.canvas.height <= COMPOSITE_MAX_PX;
+        keepView(lastView, view);
+        groundComplete = still ? drawComposite(ctx, view, b) : paintGround(ctx, view, b);
+      }
       drawWaterFX(ctx, view);
     },
+    /** Governor hook (0 full … 2 minimal): from 1 on, trees sway only where the motion
+     *  reaches a pixel (fewer skewed blits), as they always do in the far view. */
+    setQuality(level) { quality = clamp(level | 0, 0, 2); },
     drawShadows,
     collect(out, view) {
       if (!L) return;
@@ -3052,7 +3557,10 @@
     isWater,
     /** Extra: what world object is at (x, y)? → {type, name, ref} | null. */
     pick,
+    /** Extra: fences World adds beyond the layout (the wattle behind the hive), in the
+     *  layout's fence format {kind, pts, gates}, for walkers to steer around. */
+    get extraFences() { return geo.wattle.map((pts) => ({ kind: 'wattle', pts, gates: [] })); },
     /** Extra: diagnostics for the perf report. */
-    stats() { return { initMs: +stats.initMs.toFixed(1), initSteps: stats.steps, sprites: stats.sprites, spriteMs: +stats.spriteMs.toFixed(1), tilesBuilt: stats.tilesBuilt, tileMs: stats.tileMs, maskRebuilds: stats.maskRebuilds, maskMs: +stats.maskMs.toFixed(1), tileMB: +(groundLRU.bytes / MB).toFixed(1), spriteMB: +(objLRU.bytes / MB).toFixed(1), objects: objects.length }; },
+    stats() { return { initMs: +stats.initMs.toFixed(1), initSteps: stats.steps, sprites: stats.sprites, spriteMs: +stats.spriteMs.toFixed(1), tilesBuilt: stats.tilesBuilt, tileMs: stats.tileMs, maskRebuilds: stats.maskRebuilds, maskMs: +stats.maskMs.toFixed(1), composites: comp.builds, compositeBaked: comp.baked, scatter: Object.keys(layers).reduce((o, k) => ((o[k] = layers[k].count), o), {}), tileMB: +(groundLRU.bytes / MB).toFixed(1), spriteMB: +(objLRU.bytes / MB).toFixed(1), objects: objects.length }; },
   };
 })();

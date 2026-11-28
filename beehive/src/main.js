@@ -66,6 +66,7 @@
   const GOV_DOWN_FPS = 36;        // median below this (sustained) → one level down
   const GOV_UP_FPS = 57;          // median at/above this → try one level up (with back-off)
   const GOV_MIN_GAIN = 1.12;      // a step down must buy at least 12 % more fps to be kept
+  const GOV_UP_WAIT_S = 20;       // first wait before trying a level up again (×3 after each failure)
 
   // ------------------------------------------------------------ debug & guard
   const timings = Object.create(null);
@@ -160,14 +161,12 @@
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[quality.level] || 2);
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
-    // keep the home / whole-garden framing across resizes (maximise, restore, rotate)
-    const keep = !camera.following ? camera.view : null;
     view.w = w; view.h = h; view.dpr = dpr;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     camera.updateLimits();
     BH.events.emit('resize', { w, h, dpr });   // the UI re-lays out first, so its safe rect is current
-    if (keep && BH.ready) camera.setView(keep, 0);
+    if (BH.ready) camera.retarget(0);            // keep the home / whole-garden framing (maximise, restore, rotate)
     renderDirty = true;
     watchDpr();
   }
@@ -273,6 +272,17 @@
       BH.events.emit('cameraView', { view: this.view });
       return this.view;
     },
+    /** The current framing's spot moved (resize, panels): land a glide toward it on the new
+     *  spot without breaking its motion, or re-frame over dur seconds. */
+    retarget(dur) {
+      const tw = this.tween;
+      if (!this.view || this.following) return;
+      if (tw) {
+        const fr = this.view === 'overview' ? this.overviewFrame() : this.homeFrame();
+        tw.x1 = fr.x; tw.y1 = fr.y; tw.z1 = fr.z;
+        tw.p1x = (tw.fx - fr.x) * fr.z; tw.p1y = (tw.fy - fr.y) * fr.z;
+      } else this.setView(this.view, dur);
+    },
     /** Fly to the apiary framing (the default view). */
     home(dur = VIEW_GLIDE_S) { this.cancelIntro(); this.stopFollowing(); return this.setView('home', dur); },
     /** Fly out to the whole garden. */
@@ -286,6 +296,12 @@
     /** Jump straight to where the opening glide would land. */
     skipIntro() { if (this.intro) { this.intro = null; this.setView('home', 0); } },
     stopFollowing() { if (this.following) this.follow(null); },
+    /** Catch the camera mid-glide (a press on the world): stay exactly where it is. */
+    halt() {
+      if (!this.tween) return;
+      this.tween = null; this.anchor = null; this.view = null;
+      this.tx = this.x; this.ty = this.y; this.tz = this.zoom;
+    },
 
     /** Tween to (x, y, z). With a focus point (fx, fy) the motion is anchored on it: the point
      *  travels in a straight screen line while the zoom changes geometrically (no swing). */
@@ -386,15 +402,9 @@
   }
 
   // The free area changes when panels collapse or the layout switches: re-centre the apiary.
+  // (The whole-garden view ignores the cards, so only the apiary re-frames.)
   BH.events.on('safeRect', () => {
-    if (!BH.ready || camera.following || camera.view !== 'home') return;
-    const tw = camera.tween;
-    if (tw) {
-      // mid-glide: move the landing spot, keep the motion
-      const fr = camera.homeFrame();
-      tw.x1 = fr.x; tw.y1 = fr.y; tw.z1 = fr.z;
-      tw.p1x = (tw.fx - fr.x) * fr.z; tw.p1y = (tw.fy - fr.y) * fr.z;
-    } else camera.setView('home', 0.8);
+    if (BH.ready && camera.view === 'home') camera.retarget(0.8);
   });
 
   // ------------------------------------------------------------------- input
@@ -407,7 +417,7 @@
 
   canvas.addEventListener('pointerdown', (ev) => {
     canvas.setPointerCapture(ev.pointerId);
-    camera.cancelIntro();
+    camera.cancelIntro(); camera.halt();
     const p = screenPoint(ev);
     pointers.set(ev.pointerId, p);
     if (pointers.size === 1) {
@@ -521,6 +531,7 @@
       honey: hs.honey || 0, nectar: hs.nectarStored || 0, pollen: hs.pollen || 0,
       population: hs.population || bc.total || 0, brood: hs.brood || 0, cellsBuilt: hs.cellsBuilt || 0,
       out: bc.outside || 0, flowerNectar: fs.fraction || 0,
+      nearNectar: Number.isFinite(fs.nearFraction) ? fs.nearFraction : fs.fraction || 0,   // beds within reach of the hive
       temperature: env.temperature || 0, light: env.light || 0, forage: env.forage || 0,
     };
     history.samples.push(s);
@@ -731,11 +742,13 @@
    *  elsewhere, so the loss would buy nothing). Steps back up after sustained headroom,
    *  waiting longer after every failed attempt. */
   const gov = {
-    samples: [], time: 0, lastDownAt: -1e9, lastUpAt: -1e9, upWait: 20,
+    samples: [], time: 0, lastDownAt: -1e9, lastUpAt: -1e9, upWait: GOV_UP_WAIT_S,
     floor: 2,                      // lowest level the governor may still choose
     probe: null,                   // {from, fps}: the step down being judged
-    settle: 0,                     // windows to skip after a change (caches rebuild, resize)
-    reset() { this.samples.length = 0; this.time = 0; this.probe = null; this.settle = 0; },
+    settle: 0,                     // windows to skip after a canvas resize (every cache rebuilds)
+    leftAt: [null, null, null],    // median fps a level ran at when the governor left it
+    reset() { this.samples.length = 0; this.time = 0; this.probe = null; this.settle = 0; this.leftAt.fill(null); this.upWait = GOV_UP_WAIT_S; },
+    dprChanges(level) { return Math.abs(Math.min(window.devicePixelRatio || 1, QUALITY_DPR[level]) - view.dpr) > 1e-3; },
     add(ms) {
       this.samples.push(ms);
       this.time += ms / 1000;
@@ -764,12 +777,18 @@
         // stepping up again failed quickly: wait (much) longer before the next try
         if (now - this.lastUpAt < 30) this.upWait = Math.min(this.upWait * 3, 600);
         this.lastDownAt = now;
+        this.leftAt[quality.level] = fps;
         this.probe = { from: quality.level, fps };
-        this.settle = 1;
+        this.settle = this.dprChanges(quality.level + 1) ? 1 : 0;
         applyQuality(quality.level + 1);
-      } else if (fps >= GOV_UP_FPS && quality.level > 0 && now - this.lastDownAt >= this.upWait && now - this.lastUpAt >= this.upWait) {
+      } else if (fps >= GOV_UP_FPS && quality.level > 0) {
+        // vsync hides headroom, so going back up is a trial; a level that ran far too slowly
+        // is retried much later (each failed trial costs a couple of seconds of stutter)
+        const was = this.leftAt[quality.level - 1];
+        const wait = was !== null && was < GOV_DOWN_FPS * 0.7 ? this.upWait * 4 : this.upWait;
+        if (now - this.lastDownAt < wait || now - this.lastUpAt < wait) return;
         this.lastUpAt = now;
-        this.settle = 1;
+        this.settle = this.dprChanges(quality.level - 1) ? 1 : 0;
         applyQuality(quality.level - 1);
       }
     },
@@ -779,6 +798,7 @@
   let last = 0;
   let fpsAcc = 0, fpsFrames = 0, renderCount = 0;
   let renderedPrev = false;
+  let pendAnim = 0, pendReal = 0;  // animation / real time since the last drawn frame
   const rendered = { cx: NaN, cy: NaN, zoom: NaN, w: 0, h: 0, dpr: 0, at: -1e9 };
   function frame(now) {
     requestAnimationFrame(frame);
@@ -817,10 +837,16 @@
     const moved = view.cx !== rendered.cx || view.cy !== rendered.cy || view.zoom !== rendered.zoom ||
       view.w !== rendered.w || view.h !== rendered.h || view.dpr !== rendered.dpr;
     const since = view.realTime - rendered.at;
-    let draw = running || moved || renderDirty || camera.intro !== null || since >= IDLE_HEARTBEAT_S;
+    // a lightning flash runs on real time (and can outlast a pause): keep drawing until it fades
+    const flashing = !!(BH.Env && BH.Env.lightning > 0);
+    let draw = running || moved || renderDirty || flashing || camera.intro !== null || since >= IDLE_HEARTBEAT_S;
     if (draw && covered && since < COVERED_FRAME_S && !(view.w !== rendered.w || view.h !== rendered.h || view.dpr !== rendered.dpr)) draw = false;
+    // frames that were not drawn still pass time: the next drawn frame animates by all of it
+    pendAnim += view.dtAnim; pendReal += dtReal;
     if (draw) {
       renderDirty = false;
+      view.dtAnim = Math.min(pendAnim, MAX_FRAME_DT); view.dtReal = Math.min(pendReal, MAX_FRAME_DT);
+      pendAnim = pendReal = 0;
       render();
       rendered.cx = view.cx; rendered.cy = view.cy; rendered.zoom = view.zoom;
       rendered.w = view.w; rendered.h = view.h; rendered.dpr = view.dpr; rendered.at = view.realTime;

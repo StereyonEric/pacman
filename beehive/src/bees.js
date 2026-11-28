@@ -15,7 +15,8 @@
  *                 · idle foragers follow dances (Hive.recruit) with realistic
  *                   angular/distance error, search the area, and once they
  *                   find flowers become employed with a memory of the patch;
- *                 · employed foragers return to their patch with flower
+ *                 · employed foragers remember when their flowers open and
+ *                   set out just before; they return to their patch with flower
  *                   constancy (one species per trip), skip plants they or
  *                   others just emptied (scent marks), hop over a handful of
  *                   flowers (longer stays the farther they flew), beeline
@@ -32,8 +33,8 @@
  *                   sip for themselves;
  *                 · nobody sets out when Env.forage is low; dusk, rain or cold
  *                   call everyone home; bees caught far out in heavy rain
- *                   shelter on a plant until it eases (never into the night);
- *                   at night all are in;
+ *                   shelter on a plant until it eases (one spell at most after
+ *                   dark, then they brave it); at night all are in;
  *                 · old bees die quietly, inside when they can.
  *   flight      seek/arrive steering with a force limit, smooth sum-of-sines
  *               wander, arcing approach curves, wind drift, smoothed heading
@@ -69,7 +70,8 @@
  *                the crops of bees outside right now), refusedTodayMg (mg the
  *                house bees had no room for today), pollenToday (mg),
  *                discoveries, deaths, born}
- *   Bees.info(bee)          inspector-friendly summary (call at UI rates)
+ *   Bees.info(bee)          inspector-friendly summary (call at UI rates), incl.
+ *                           cropSugar (sugar share of the nectar she carries)
  *   Bees.drawTrails(ctx, v) trails for the UI's unlit overlay pass (when the UI
  *                           calls it, Bees.draw stops drawing them itself)
  *   Bees.STATE_LABELS, Bees.STATE_COLORS, Bees.health() (+ abandoned: why
@@ -101,6 +103,11 @@
   const EXPERIENCED_DAYS = 2.6;         // starting foragers older than this know the way already
   const INIT_MEMORY_RANGE = 520;        // …and most remember a bed within this range of the hive
   const INIT_MEMORY_SHARE = 0.75;
+  const INIT_REST = [0, 3];             // s the starting foragers rest before their first decision
+  // Opening in daylight: the colony has been up a while. Foragers whose flowers
+  // have been open WARM_OPEN_H or more may already be out (WARM_SHARE of them):
+  // some on their way home with a load (WARM_HOME), the rest at their flowers.
+  const WARM_OPEN_H = 0.25, WARM_SHARE = 0.8, WARM_HOME = 0.5;
   const ORIENT_FLIGHTS = [1, 2];        // orientation flights before a new forager forages
 
   // ---- flight ------------------------------------------------------------
@@ -144,7 +151,9 @@
   const SIP_DRY = 0.45;                 // leave after this long with (almost) nothing flowing
   const DRY_FLOW = 0.15;                // mg/s that counts as "flowing"
   const GOOD_SIP = 1.5;                 // mg: a visit worth remembering the spot for
-  const MIN_NECTAR = 1.0;               // plants with less are not worth landing on
+  const MIN_NECTAR = 1.0;               // plants with less are not worth landing on (scaled by the plant's
+                                        // share of its bed's budget, so densely planted beds still count)
+  const MIN_SHARE = 0.35;               // floor of that share
   const SCOUT_MIN_NECTAR = 2.0;
   const POLLEN_MIN = 0.6;
   const RECENT_N = 6;                   // recently visited plants a bee skips
@@ -174,6 +183,10 @@
   const OUT_ARRIVE = 30;
   const POLLEN_BASE = 0.1, POLLEN_GAIN = 0.5, POLLEN_SHARE_MAX = 0.5;
   const IDLE_NEED = 0.3;                // below this nectar need (a honey-bound hive) foragers mostly stay in
+  // Time memory: a forager knows when her flowers open and sets out just
+  // before (arriving as they open) instead of searching closed beds at dawn.
+  const OPEN_LEAD = [0.35, 0.05];       // h before her species' openHour she leaves (bold … cautious)
+  const OPEN_WAIT_MAX = 4;              // only wait for flowers opening within this many hours
   const REFUSED_REST = 5;               // a forager whose load was turned away rests this many times longer
 
   // ---- energy (0..1) -----------------------------------------------------
@@ -299,7 +312,7 @@
   // later namesakes are told apart by a little epithet, not a number
   const EPITHETS = ['the Younger', 'the Bold', 'the Swift', 'Goldwing', 'the Gentle', 'Sunbeam', 'the Brave', 'Brighteye',
     'the Small', 'Quickfoot', 'the Busy', 'Honeydew', 'the Merry', 'Dustwing', 'the Kind', 'Fuzzback', 'the Wise',
-    'Pollenpaw', 'the Third', 'Dewdrop', 'the Steady', 'Hummer', 'the Fair', 'Amberstripe'];
+    'Pollenpaw', 'the Nimble', 'Dewdrop', 'the Steady', 'Hummer', 'the Fair', 'Amberstripe'];
 
   // ======================================================================
   // Module state
@@ -320,7 +333,7 @@
   let kTurn = 0, kAlt = 0, kBank = 0;
 
   // findFlower predicate context (one shared predicate: no per-call closures)
-  let curBee = null, curSpecies = null, curPollen = false;
+  let curBee = null, curSpecies = null, curPollen = false, curMin = 0;
   const scratch = [];
 
   // the colony's shared "where have we looked lately" map (drives scout novelty)
@@ -465,15 +478,18 @@
   /** How rewarding (0..1) a plant's patch is from the hive's point of view:
    *  sugar concentration × how much a plant holds × how full the patch is ÷
    *  flight distance. This is what scouts judge and dances encode. */
+  /** The plant's share of what one of its kind would hold on its own (Flowers
+   *  spreads a bed's budget over its plants: the denser the bed, the smaller each). */
+  function plantShare(f) { return clamp(f.nectarScale || 1, MIN_SHARE, 1); }
   function foodQuality(f, pollen, x, y) {
     const sp = f.species || {};
     const dx = x - EX, dy = y - EY;
     const distF = 1 / (1 + Math.pow(Math.sqrt(dx * dx + dy * dy) / QUALITY_DIST, 1.4));
     let avail, rich;
     if (pollen) {
-      const pm = f.pollenMax || sp.pollenMax || 4;
+      const pm = f.pollenMax || sp.pollenMax || 4, ps = f.patch && f.patch.pollenScale > 0 ? clamp(f.patch.pollenScale, MIN_SHARE, 1) : 1;
       avail = pm > 0 ? clamp(f.pollen / pm, 0, 1) : 0.5;
-      rich = Math.sqrt(clamp(pm / POLLEN_REF, 0.3, 1.5));
+      rich = Math.sqrt(clamp(pm / ps / POLLEN_REF, 0.3, 1.5));
       return clamp(QUALITY_GAIN * rich * (0.2 + 0.8 * avail) * distF, 0, 1);
     }
     const pt = f.patch;
@@ -481,7 +497,8 @@
     else avail = f.nectarMax > 0 ? clamp(f.nectar / f.nectarMax, 0, 1) : 0.5;
     const sugar = Number.isFinite(f.sugar) ? f.sugar : Number.isFinite(sp.sugar) ? sp.sugar : 0.4;
     const sugarF = Math.pow(clamp(sugar / SUGAR_REF, 0.05, 1.2), 0.7);
-    rich = Math.sqrt(clamp((f.nectarMax || sp.nectarMax || 6) / RICH_REF, 0.3, 1.5));
+    // richness of the kind of flower, not of this plant's share of a crowded bed
+    rich = Math.sqrt(clamp((f.nectarMax ? f.nectarMax / plantShare(f) : sp.nectarMax || 6) / RICH_REF, 0.3, 1.5));
     return clamp(QUALITY_GAIN * sugarF * rich * (0.2 + 0.8 * avail) * distF, 0, 1);
   }
 
@@ -493,7 +510,7 @@
     const rec = curBee.recent;
     for (let i = 0; i < RECENT_N; i++) if (rec[i] === f) return true;     // she just emptied it
     if (sim.time - f.lastVisit < SCENT_MARK) return true;                  // someone else just did
-    if (curPollen && !(f.pollen >= POLLEN_MIN)) return true;
+    if (curPollen ? !(f.pollen >= POLLEN_MIN) : f.nectar < curMin * plantShare(f)) return true;
     return false;
   }
   function findFlower(b, x, y, r, allowSwitch) {
@@ -503,7 +520,8 @@
     curPollen = b.tripKind === TRIP_POLLEN;
     const m = b.memory;
     curSpecies = b.tripSpecies || (m && m.recruit ? speciesById(m.speciesId) : null);
-    const min = curPollen ? 0 : b.tripKind === TRIP_SCOUT && b.s === SCOUTING ? SCOUT_MIN_NECTAR : MIN_NECTAR;
+    curMin = curPollen ? 0 : b.tripKind === TRIP_SCOUT && b.s === SCOUTING ? SCOUT_MIN_NECTAR : MIN_NECTAR;
+    const min = curMin * MIN_SHARE;     // coarse cut; excludeFlower applies each plant's own share
     let f = F.findNearest(x, y, r, min, excludeFlower);
     if (!f && curSpecies !== null && allowSwitch) { curSpecies = null; f = F.findNearest(x, y, r, min, excludeFlower); }
     curBee = null; curSpecies = null;
@@ -511,7 +529,7 @@
   }
   function stillWorthIt(b, f) {
     if (f.open !== undefined && f.open < 0.5) return false;
-    return b.tripKind === TRIP_POLLEN ? f.pollen >= POLLEN_MIN * 0.5 : f.nectar >= MIN_NECTAR * 0.5;
+    return b.tripKind === TRIP_POLLEN ? f.pollen >= POLLEN_MIN * 0.5 : f.nectar >= MIN_NECTAR * 0.5 * plantShare(f);
   }
   /** A tall-enough plant near (x, y) to shelter under, or null. */
   function shelterPlant(x, y) {
@@ -583,6 +601,7 @@
     this.approachTime = 0; this.sipTime = 0; this.sipMax = 2; this.sipGot = 0; this.dryTime = 0;
     this.homePhase = 0; this.hurry = false;
     this.sheltering = false; this.shelterF = null; this.shelterLanded = false; this.shelterT = 0;
+    this.shelterDone = false;           // she has sat out one spell this trip (at night she then flies on home)
     this.danceQ = 0; this.danceFor = 0; this.unloadFor = 0; this.forget = false;
     this.scoutDur = 40; this.scoutTrips = 0; this.orientDur = 10; this.recruitDist = 0;
     this.x0 = 0; this.y0 = 0;
@@ -689,6 +708,7 @@
         return;
       }
     }
+    if (b.memory && waitForFlowers(b)) return;
     if (b.memory) {
       // a much livelier dance can lure an employed forager away from her patch
       if (rng() < SWITCH_PEEK) {
@@ -706,6 +726,19 @@
     b.activity = dancesActive() ? 'Watching the dancers' : 'Waiting for news of flowers';
   }
 
+  /** Her flowers are not open yet: she waits in the hive (true) rather than
+   *  set out early. Bees learn when their flowers give nectar. */
+  function waitForFlowers(b) {
+    const sp = speciesById(b.memory.speciesId);
+    if (!sp || !Number.isFinite(sp.openHour)) return false;
+    let until = sp.openHour - lerp(OPEN_LEAD[0], OPEN_LEAD[1], clamp((b.boldness - BOLDNESS[0]) / (BOLDNESS[1] - BOLDNESS[0]), 0, 1)) - sim.hour;
+    until -= Math.floor(until / 24) * 24;   // hours until she sets out, round the clock
+    if (until <= 0 || until > OPEN_WAIT_MAX) return false;
+    b.activity = 'Waiting for the ' + spName(sp) + ' to open';
+    b.restFor = b.stateTime + Math.min(until * BH.SECONDS_PER_HOUR, rng.range(1, 2.5));
+    return true;
+  }
+
   function depart(b, kind) {
     b.tripKind = kind;
     b.tripTime = 0; b.tripSpecies = null; b.tripFlowers = 0; b.tripNectar = 0; b.tripPollen = 0; b.patchTime = 0; b.tripSugar = 0;
@@ -713,7 +746,7 @@
     b.availSum = 0; b.availN = 0; b.goodX = 0; b.goodY = 0; b.goodN = 0; b.lastFlower = null;
     for (let i = 0; i < RECENT_N; i++) b.recent[i] = null;
     b.nectar = 0; b.pollen = 0; b.pollenColor = null;
-    b.sheltering = false; b.shelterLanded = false; b.hurry = false; b.recalled = false; b.faceHive = false;
+    b.sheltering = false; b.shelterLanded = false; b.shelterDone = false; b.hurry = false; b.recalled = false; b.faceHive = false;
     // she emerges from the slot mouth, at the top of the board
     b.x = EX + b.landOff * SLOT_SPREAD; b.y = EY - ENTER_DEPTH; b.z = EZ + SLOT_RISE;
     b.vx = 0; b.vy = 12; b.heading = Math.PI / 2; b.bank = 0;
@@ -1097,7 +1130,7 @@
   function recallText() {
     if (envRain > 0.3) return 'Racing home ahead of the rain';
     if (envNight || envLight < 0.3) return 'Hurrying home before dark';
-    if (envTemp < 12) return 'Too chilly to forage — heading home';
+    if (envTemp < 10) return 'Too chilly to forage — heading home';   // bees fly from ~9 °C (Env)
     return 'Conditions are turning — heading home';
   }
   /** Called at think ticks in flight: returns true if the bee was sent home. */
@@ -1149,7 +1182,7 @@
   }
   function maybeShelter(b) {
     if (envRain < SHELTER_RAIN || distHome2(b) < SHELTER_DIST * SHELTER_DIST) return;
-    if ((envNight || envLight < 0.35) && distHome2(b) < DUSK_HOME_DIST * DUSK_HOME_DIST) return;   // home before dark
+    if ((envNight || envLight < 0.35) && (b.shelterDone || distHome2(b) < DUSK_HOME_DIST * DUSK_HOME_DIST)) return;   // home before (or through) the dark
     const f = shelterPlant(b.x, b.y);
     if (!f) return;
     b.sheltering = true; b.shelterF = f; b.shelterLanded = false; b.shelterT = 0;
@@ -1167,8 +1200,8 @@
     if (sim.time < b.think) return;
     b.think = sim.time + FLY_THINK;
     if (envRain < SHELTER_CLEAR || b.shelterT > SHELTER_MAX || (envNight && envRain < SHELTER_RAIN)) {
-      b.sheltering = false; b.shelterLanded = false; b.shelterF = null; b.homePhase = 0; b.stateTime = 0;
-      b.activity = 'The rain has eased — heading home';
+      b.sheltering = false; b.shelterLanded = false; b.shelterF = null; b.homePhase = 0; b.stateTime = 0; b.shelterDone = true;
+      b.activity = envRain < SHELTER_RAIN ? 'The rain has eased — heading home' : 'Braving the rain to get home';
     }
   }
 
@@ -1452,6 +1485,41 @@
     if (f.species) { b.speciesVisits[f.species.id] = b.flowersVisited; b.favourite = f.species.id; b.favouriteCount = b.flowersVisited; }
   }
 
+  /** A daylight start doesn't begin with an empty garden: foragers whose
+   *  flowers are already open are out at them, or flying home with a load. */
+  function warmStart() {
+    if (envNight || envForage < 0.3) return;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i], m = b.memory;
+      if (!m || b.role === 'scout' || b.orientLeft > 0) continue;
+      const sp = speciesById(m.speciesId);
+      if (!sp || !Number.isFinite(sp.openHour)) continue;
+      let since = sim.hour - sp.openHour;
+      since -= Math.floor(since / 24) * 24;              // hours her flowers have been open
+      if (since < WARM_OPEN_H || since > 10 || rng() > WARM_SHARE) continue;
+      depart(b, TRIP_NECTAR);
+      b.fade = 1;
+      if (rng() < WARM_HOME) {
+        // part-way home from her patch with a crop of its nectar
+        const t = rng.range(0.15, 0.8), mg = b.nectarCap * rng.range(0.3, 0.75);
+        b.x = lerp(m.x, EX, t) + rng.range(-20, 20); b.y = lerp(m.y, EY + FUNNEL_DY, t) + rng.range(-20, 20); b.z = b.cruiseZ;
+        b.nectar = b.tripNectar = mg; b.lifetimeNectar += mg; colony.sippedTodayMg += mg;
+        b.tripSugar = mg * (Number.isFinite(sp.sugar) ? sp.sugar : 0.42);
+        b.tripSpecies = sp; b.tripFlowers = rng.int(FLOWER_BUDGET[0], FLOWER_BUDGET[1]); b.budgetSet = true;
+        b.tripTime = b.patchTime = b.patchBudget; b.goodX = m.x; b.goodY = m.y; b.goodN = 1;
+        const a = Math.atan2(EY - b.y, EX - b.x);
+        b.heading = a; b.vx = Math.cos(a) * b.speed; b.vy = Math.sin(a) * b.speed;
+        goHome(b, homeText(b), false);
+      } else {
+        // working her patch
+        const a = rng.angle(), r = rng.range(0, SEARCH_R);
+        b.x = m.x + Math.cos(a) * r; b.y = m.y + Math.sin(a) * r; b.z = b.searchZ;
+        b.vx = 0; b.vy = 0;
+        beginSearch(b, m.x, m.y, SEARCH_R);
+      }
+    }
+  }
+
   function init() {
     list.length = 0; byIdMap.clear(); claimed.clear(); announced.clear(); placeCache.clear(); speciesNameCache.clear();
     for (const k in colony) colony[k] = 0;
@@ -1475,8 +1543,9 @@
       const b = spawn({ age, role: i < nScouts ? 'scout' : 'forager', experienced: age > EXPERIENCED_DAYS * DAY, initial: true });
       if (!b) break;
       seedHistory(b, patches);
-      b.restFor = rng.range(0, 8);
+      b.restFor = rng.range(INIT_REST[0], INIT_REST[1]);
     }
+    warmStart();
     tallyAll();
     if (!API._wired) {
       API._wired = true;
@@ -1923,6 +1992,7 @@
       tripKind: TRIP_NAMES[b.tripKind], dead: b.dead,
       ageDays: b.age / DAY, lifespanDays: b.lifespan / DAY, lifeFrac: clamp(b.age / b.lifespan, 0, 1),
       energy: b.energy, nectar: b.nectar, nectarCap: b.nectarCap, pollen: b.pollen, pollenCap: POLLEN_LOAD, pollenColor: b.pollenColor,
+      cropSugar: b.nectar > 0.05 && b.tripSugar > 0 ? clamp(b.tripSugar / b.nectar, 0, 1) : null,   // sugar share of the nectar she carries
       trips: b.trips, lifetimeNectar: b.lifetimeNectar, lifetimePollen: b.lifetimePollen, flowersVisited: b.flowersVisited,
       favourite: fav ? { id: fav.id, name: fav.name, color: fav.color, visits: b.favouriteCount } : null,
       memory: m ? { name: m.name, speciesId: m.speciesId, quality: m.quality, distance: Math.hypot(m.x - EX, m.y - EY), recruit: !!m.recruit } : null,

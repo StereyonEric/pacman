@@ -999,7 +999,8 @@
     if (harvestDue(v, hour) && startErrand(v, 'hive', pickPoi(v, 'hive', hour))) {
       v.harvesting = true;
       v.activity = 'Walking to the hive to take the honey off';
-      if (v.visitIdx < v.visits.length && hour >= v.visits[v.visitIdx] - 1.5) v.visitIdx++;   // this is today's look at the hive too
+      // the harvest is also his look at the hive: drop any check-up planned for the next few hours
+      while (v.visitIdx < v.visits.length && v.visits[v.visitIdx] < hour + 3) v.visitIdx++;
       return;
     }
     // the beekeeper's hive visits come first

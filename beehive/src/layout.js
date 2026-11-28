@@ -8,7 +8,16 @@
  * not (a tree trunk on a path, a rock in the pond, a lamp in a flower bed…),
  * so every seed stays clean. Every other module reads BH.layout, never writes.
  *
- * Map (world units, 2400 × 1500, north is up):
+ * New gardens: the default seed (20261127) is the hand-composed garden exactly. Any other
+ * seed also reshapes it (vary): the four beds around the hive trade their plantings, the
+ * smaller meadows trade wildflower mixes, the cottages trade roofs, walls, timbering and gable
+ * orientation, and on one seed bit the whole composition is mirrored east–west, so
+ * "a new garden" really is a different garden. Mirroring moves every coordinate of the
+ * layout (points, polylines, shapes, angles, gates, jetty, washing line, hills, keep-outs,
+ * the hive) and renames east/west names; the ¾ view (buildings face south) is kept.
+ *   layout.mirrored — true on a mirrored garden (absent otherwise)
+ *
+ * Map of the default garden (world units, 2400 × 1500, north is up):
  *   NW  village: cobbled market square with a well, six cottages, the bakery
  *   N   windmill on its hill with the barn and hay; woodland-edge flower strip
  *   NE  sunflower patch, birch copse and the hilltop meadow
@@ -41,6 +50,7 @@
     'rose', 'tulip', 'marigold', 'borage', 'salvia', 'primrose'];
 
   // ------------------------------------------------------------- tuning
+  const DEFAULT_SEED = 20261127;  // the hand-composed garden, generated without variation
   const PATH_SAMPLES = 12;        // catmull-rom samples per control segment
   const BRIDGE_OVERHANG = 24;     // deck length beyond the stream banks
   const SETTLE_TRIES = 10;        // nudge attempts before an item is dropped
@@ -370,7 +380,77 @@
       hive, village, houses, paths, water, bridges, beds, trees, props, fences, keepOut, hills,
     };
     settle(layout, rng);
+    if ((seed >>> 0) !== DEFAULT_SEED) vary(layout, seed);
     return layout;
+  }
+
+  // --------------------------------------------------------------- vary
+  /** Macro variation for every seed but the default (its own random stream, so the
+   *  composition and settle pass above are untouched by it). */
+  function vary(L, seed) {
+    const vr = BH.makeRng((seed ^ 0x51a7e) >>> 0);
+    const mirrored = vr() < 0.5;
+    const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(vr() * (i + 1)); const t = a[i]; a[i] = a[k]; a[k] = t; } return a; };
+    const bedById = (id) => L.beds.find((b) => b.id === id);
+    // cottages trade roofs, walls, timbering and which way their gables face
+    const cots = L.houses.filter((h) => h.kind === 'cottage');
+    for (const key of ['roof', 'wall', 'timber', 'style']) {
+      const vals = shuffle(cots.map((h) => h[key]));
+      cots.forEach((h, i) => { h[key] = vals[i]; });
+    }
+    for (const b of L.beds) {
+      const h = b.house && cots.find((q) => q.id === b.house);
+      if (h) b.edge = h.roof === 'terracotta' ? 'brick' : 'wood';
+    }
+    // the four beds around the hive trade their plantings (each keeps its own name)
+    const ring = ['hive_nw', 'hive_ne', 'hive_sw', 'hive_se'].map(bedById).filter(Boolean);
+    const plantings = shuffle(ring.map((b) => ({ name: b.name, species: b.species, density: b.density })));
+    ring.forEach((b, i) => Object.assign(b, plantings[i]));
+    // the three smaller meadows trade wildflower mixes (the big wildflower meadow keeps its
+    // own, so the garden's nectar stays close to the default's): names follow the place,
+    // except the poppy field's, which follows its poppies
+    const places = { poppies: 'Pond meadow', west_meadow: 'West meadow', ne_meadow: 'Hilltop meadow' };
+    const meadows = Object.keys(places).map(bedById).filter(Boolean);
+    const poppyMix = (bedById('poppies') || {}).species;
+    const mixes = shuffle(meadows.map((b) => b.species));
+    meadows.forEach((b, i) => { b.species = mixes[i]; b.name = mixes[i] === poppyMix ? 'Poppy field' : places[b.id]; });
+    const stall = L.props.find((p) => p.kind === 'stall');
+    if (stall) stall.awning = ['#d65f4a', '#4f86b8', '#5f9a5a', '#c9862f'][Math.floor(vr() * 4)];
+    if (mirrored) mirror(L);
+  }
+
+  /** Mirror the whole composition east–west, in place. */
+  function mirror(L) {
+    const W = L.width, X = (x) => W - x;
+    const pts = (a) => { for (const p of a) p[0] = W - p[0]; };
+    const shape = (s) => { if (s.type === 'ellipse') s.x = X(s.x); else if (s.type === 'rect') s.x = W - s.x - s.w; else pts(s.pts); };
+    const SWAP = { 'East road': 'West road', 'West road': 'East road', 'West meadow': 'East meadow' };
+    L.mirrored = true;
+    L.hive.x = X(L.hive.x); L.hive.entrance.x = X(L.hive.entrance.x);
+    L.village.x = W - L.village.x - L.village.w; L.village.square.x = X(L.village.square.x);
+    for (const h of L.houses) { h.x = X(h.x); h.door.x = X(h.door.x); }
+    for (const p of L.paths) {
+      pts(p.pts); pts(p.poly);
+      if (p.disc) p.disc.x = X(p.disc.x);
+      if (SWAP[p.name]) p.name = SWAP[p.name];
+    }
+    const w = L.water, pd = w.pond;
+    pd.x = X(pd.x);
+    for (const q of pd.wobble) q[2] = -q[0] * Math.PI - q[2];   // k'(a) = k(π − a)
+    for (const st of w.streams) { pts(st.pts); pts(st.poly); }
+    for (const l of w.lilies) { l.x = X(l.x); l.rot = Math.PI - l.rot; }
+    if (w.jetty) { w.jetty.x0 = X(w.jetty.x0); w.jetty.x1 = X(w.jetty.x1); }
+    for (const b of L.bridges) { b.x = X(b.x); b.angle = Math.PI - b.angle; }
+    for (const b of L.beds) { shape(b.shape); if (SWAP[b.name]) b.name = SWAP[b.name]; }
+    for (const t of L.trees) t.x = X(t.x);
+    for (const p of L.props) { p.x = X(p.x); if (p.x2 !== undefined) p.x2 = X(p.x2); if (p.angle) p.angle = -p.angle; }
+    for (const f of L.fences) { pts(f.pts); for (const g of f.gates) g.x = X(g.x); }
+    for (const k of L.keepOut) shape(k);
+    for (const h of L.hills || []) h.x = X(h.x);
+    // the beekeeper's way round the apiary shed passes its west side (as in the default
+    // garden): mirrored, the old skeps would stand on it, so they step back a little
+    const shed = L.props.find((p) => p.kind === 'shed');
+    for (const k of L.props) if (k.kind === 'skeps' && shed && k.x < shed.x) k.y += 32;
   }
 
   // -------------------------------------------------------------- settle
@@ -504,5 +584,5 @@
     for (const p of L.props) delete p.fixed;
   }
 
-  BH.Layout = { generate, SPECIES_IDS, pondWobble, inPond };
+  BH.Layout = { generate, SPECIES_IDS, DEFAULT_SEED, pondWobble, inPond };
 })();
