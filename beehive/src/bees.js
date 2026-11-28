@@ -95,7 +95,7 @@
 
   // ---- population & identity ------------------------------------------
   const MAX_ENTITIES = 240;
-  const DEFAULT_FORAGERS = 40;
+  const DEFAULT_FORAGERS = 60;           // starting foragers when Hive gives no initialForagers (it says 60)
   const SCOUT_FRACTION = 0.12;          // share of foragers that are scouts
   const LIFESPAN_DAYS = [5, 8];         // total adult life (the hive passes age since emergence)
   const MIN_LEFT_DAYS = [0.6, 1.6];     // a bee spawned close to her lifespan still gets this long
@@ -1130,7 +1130,17 @@
   function tripTooLong(b) {
     if (b.tripTime > TRIP_MAX) return true;
     if (b.tripKind === TRIP_SCOUT || b.tripKind === TRIP_ORIENT || b.tripTime < TRIP_TOTAL_MAX - 16) return false;
-    return b.tripTime + Math.sqrt(distHome2(b)) / (b.speed * SPEED_HOME) + HOME_ETA_PAD > TRIP_TOTAL_MAX;
+    return b.tripTime + homeFlightS(b, Math.sqrt(distHome2(b))) + HOME_ETA_PAD > TRIP_TOTAL_MAX;
+  }
+  /** Seconds to fly `d` units home at SPEED_HOME, with the long-haul cruise (haul()) over the
+   *  leg: plain speed for the last HAUL_D[0], the ramp up to HAUL_D[1] at its mid-point speed,
+   *  full cruise beyond. */
+  function homeFlightS(b, d) {
+    const v = b.speed * SPEED_HOME;
+    if (d <= HAUL_D[0]) return d / v;
+    const d1 = Math.min(d, HAUL_D[1]);
+    const ramp = (d1 - HAUL_D[0]) / (1 + HAUL_BOOST * smooth(HAUL_D[0], HAUL_D[1], (HAUL_D[0] + d1) / 2));
+    return (HAUL_D[0] + ramp + Math.max(0, d - HAUL_D[1]) / (1 + HAUL_BOOST)) / v;
   }
   function shouldHeadHome(b) {
     return envNight || envForage < RECALL_FORAGE || b.energy < EXHAUSTED || tripTooLong(b) || loadFrac(b) >= RETURN_FULL || budgetDone(b);

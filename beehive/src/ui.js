@@ -60,7 +60,8 @@
   const TOAST_STALE_S = 30;          // sim s (3 in-game h): a queued notice older than this is dropped (it is in the journal)
   const TOAST_JUMP_AGE_S = 15;       // sim s (1.5 in-game h): after a jump in time (skip, fast-forward) older notices retire
   const TOAST_MAX_LOW = 1;           // phones with a card open or planting: one notice, docked low (see dockToasts)
-  const TICKER_MIN_MS = 1200;        // the journal ticker shows a new line at most this often (real ms), always the newest
+  const TICKER_MIN_MS = 1200;        // the journal ticker shows a new line at most this often (real ms), always the newest…
+  const TICKER_MAX_MS = 3200;        // …and holds a long one up to this long, so it can be read at 16×
   const DAWN_TOAST_UNTIL = 11;       // the dawn summary toast is only worth showing in the morning (it is in the journal)
   const JOURNAL_MAX = 120;
   const AGG_WINDOW_S = 30;           // sim s (3 in-game h) over which routine colony events become one journal line
@@ -437,6 +438,12 @@
       '<path class="dial-track" d="M13 42 A31 31 0 0 1 75 42"/>' +
       '<g class="dial-sun"><g class="dial-rays"><path d="M0-8.2v-2.4M0 8.2v2.4M-8.2 0h-2.4M8.2 0h2.4M-5.8-5.8l-1.7-1.7M5.8 5.8l1.7 1.7M-5.8 5.8l-1.7 1.7M5.8-5.8l1.7-1.7"/></g><circle r="5.4" fill="url(#bh-sun-g)"/></g>' +
       '<g class="dial-moon"><circle r="5" class="moon-disc"/><circle r="5" class="moon-shade" clip-path="url(#bh-moon-clip)"/></g>' +
+      // weather: two clouds that gather with the cloud cover (grey in rain, dark in a storm) and rain under them
+      '<g class="dial-wx" clip-path="url(#bh-dial-clip)" style="opacity:0">' +
+      '<g class="dial-rain" style="opacity:0"><path d="M27 31.5l-1.5 4M32 31.5l-1.5 4M37 31.5l-1.5 4M52 26.5l-1.5 4M57 26.5l-1.5 4M62 26.5l-1.5 4M67 26.5l-1.5 4"/></g>' +
+      '<path class="dial-cloud" transform="translate(18.6 11.2) scale(1.25)" d="' + CLOUD_HI + '"/>' +
+      '<path class="dial-cloud" transform="translate(40.8 4) scale(1.55)" d="' + CLOUD_HI + '"/>' +
+      '</g>' +
       '<path class="dial-ground" d="M2 43.5 Q14 39.5 27 42.4 T52 42 T86 42.6 V50 H2Z"/>' +
       '</svg>';
     R.dial = row.firstChild;
@@ -445,6 +452,9 @@
     R.dialSun = R.dial.querySelector('.dial-sun');
     R.dialMoon = R.dial.querySelector('.dial-moon');
     R.moonShade = R.dial.querySelector('.moon-shade');
+    R.dialWx = R.dial.querySelector('.dial-wx');
+    R.dialRain = R.dial.querySelector('.dial-rain');
+    R.dialClouds = R.dial.querySelectorAll('.dial-cloud');
     const txt = h('div', { class: 'clock-text' }, [
       h('div', { class: 'clock-label' }, [
         R.day = h('span', { class: 'c-day', text: 'Day 1' }),
@@ -490,6 +500,8 @@
     return K[0][1];
   }
 
+  /** Quantised 0..1 (fewer distinct colours and attribute writes). */
+  const q20 = (v) => Math.round(clamp(v, 0, 1) * 20) / 20;
   function refreshClock() {
     const E = envObj();
     const hr = sim.hour, rise = sunrise(), set = sunset();
@@ -505,8 +517,31 @@
     const px = (DIAL_CX + DIAL_R * Math.cos(a)).toFixed(1), py = (DIAL_CY - DIAL_R * Math.sin(a)).toFixed(1);
     setAttr(isDay ? R.dialSun : R.dialMoon, 'transform', 'translate(' + px + ' ' + py + ')');
     setClass(R.dial, 'is-night', !isDay);
-    setAttr(R.dialSky, 'fill', dialSky(hr, rise, set));
-    setStyle(R.dialStars, 'opacity', String(Math.round(num(E.darkness) * 20) / 20));
+    // …under the weather: the dome greys with the cloud cover, darkens in rain and storms, pales
+    // in fog; the sun (or moon and stars) fade behind it and clouds gather in the dome
+    const day = q20(M.smoothstep(rise - 0.7, rise + 0.5, hr) * (1 - M.smoothstep(set - 0.5, set + 0.7, hr)));
+    const over = q20(M.smoothstep(0.35, 1, num(E.cloud))), wet = q20(Math.max(num(E.rain), num(E.storm)));
+    const fog = q20(M.smoothstep(0.15, 0.85, num(E.fog))), storm = q20(num(E.storm));
+    const mix = BH.color.mix;
+    let sky = dialSky(hr, rise, set);
+    if (over > 0) sky = mix(sky, mix('#3d4356', '#aab3bd', day), 0.82 * over);
+    if (wet > 0) sky = mix(sky, mix('#2b2f3a', '#7f8996', day), 0.72 * wet);
+    if (fog > 0) sky = mix(sky, mix('#4d5368', '#d3d8d6', day), 0.7 * fog);
+    setAttr(R.dialSky, 'fill', sky);
+    const veil = clamp(1 - 0.85 * over - 0.5 * fog, 0.1, 1);
+    setStyle(R.dialSun, 'opacity', String(q20(veil)));
+    setStyle(R.dialMoon, 'opacity', String(q20(clamp(1 - 0.75 * over - 0.5 * fog, 0.15, 1))));
+    setStyle(R.dialStars, 'opacity', String(q20(num(E.darkness) * clamp(1 - 0.95 * over - 0.8 * fog, 0, 1))));
+    const cl = q20(M.smoothstep(0.18, 0.62, num(E.cloud)) * (1 - 0.6 * fog));
+    setStyle(R.dialWx, 'opacity', String(cl));
+    if (cl > 0) {
+      let cc = mix('#ffffff', '#c6ccd4', over);
+      if (wet > 0) cc = mix(cc, '#9aa3ae', wet);
+      if (storm > 0) cc = mix(cc, '#6e7682', storm);
+      cc = mix(cc, mix('#676f8c', '#ffffff', 0.25 * over), 1 - day);   // moonlit by night
+      for (let i = 0; i < R.dialClouds.length; i++) setAttr(R.dialClouds[i], 'fill', cc);
+      setStyle(R.dialRain, 'opacity', String(q20(wet * 0.95)));
+    }
     if (!isDay) {
       // moon phase: a shadow disc slides across (waxing lit on the right)
       const ph = E.moon && Number.isFinite(E.moon.phase) ? E.moon.phase : 0.5;
@@ -514,23 +549,34 @@
       const dx = (ph < 0.5 ? -1 : 1) * 10 * lit;
       setAttr(R.moonShade, 'cx', dx.toFixed(2));
     }
-    // weather
+    // weather: one line that never wraps (a second line would resize the card and nudge what is
+    // below it); the wind word goes first when it is tight, the whole line is in the tooltip
     const wtype = E.weather || 'clear';
     setIcon(R.wxIcon, weatherIcon(wtype, !!E.isNight));
     let desc = typeof E.describe === 'function' ? (ask('Env', 'describe') || '') : '';
     if (desc && desc.indexOf('°') < 0 && Number.isFinite(E.temperature)) desc += ' · ' + fmt.temp(E.temperature);
-    setText(R.wxText, desc || weatherWord(wtype, !!E.isNight));
+    const wl = desc || weatherWord(wtype, !!E.isNight), cut = wl.lastIndexOf(' · ');
+    fitLine(R.wxText, wl, cut > 0 && wl.indexOf(' · ') < cut ? wl.slice(cut) : '');
     const fc = forecastText(E);
-    setText(R.forecast, fc);
     setHidden(R.forecast.parentNode, !fc);
+    fitLine(R.forecast, fc, ' · set Auto to release');
     // skip button wording follows the time of day
     const label = hr >= NIGHTISH_FROM || hr < MORNING_HOUR - 0.05 ? 'Skip to morning' : 'Skip to tomorrow morning';
     setAttr(R.skip, 'data-tip', label);
     setAttr(R.skip, 'aria-label', label);
   }
+  /** A one-line text that drops its tail (e.g. the wind word) when the whole would not fit; the
+   *  whole line is the tooltip. Measured only when the text or the layout changes. */
+  function fitLine(el, full, tail, force) {
+    if (!el || (el._full === full && !force)) return;
+    el._full = full; el._tail = tail;
+    setText(el, full);
+    setAttr(el.parentNode, 'title', full);
+    if (tail && full.endsWith(tail) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) setText(el, full.slice(0, full.length - tail.length));
+  }
 
   function forecastText(E) {
-    if (E.weatherMode && E.weatherMode !== 'auto') return 'Weather held: ' + weatherWord(E.weatherMode, false) + ' · set Auto to release';
+    if (E.weatherMode && E.weatherMode !== 'auto') return 'Weather held: ' + weatherWord(E.weatherMode, !!E.isNight) + ' · set Auto to release';
     const n = E.next;
     if (!n || !n.weather) return '';
     const hrs = num(n.inHours);
@@ -719,24 +765,56 @@
     body.appendChild(buildTrends());
     body.appendChild(buildCombPanel());
     side.appendChild(body);
+    body.addEventListener('scroll', refreshSideFade, { passive: true });
     return side;
   }
 
   let sheetHidden = false;   // phones: the sheet is tucked away while planting or inspecting
+  // Whole-garden view on wider screens: the colony sidebar folds to its header so the village
+  // under it shows, and opens again on the way home. Never saved; a toggle by the viewer while
+  // out there wins (and is saved as usual), and nothing is restored over it afterwards.
+  const sideAuto = { folded: false, manual: false };
+  const OVERVIEW_ZOOM_SLACK = 1.2;   // still "the whole garden" while the zoom stays within this of the cover fit
   function setSidebarCollapsed(collapsed) {
     if (layout.narrow) {
       prefs.sheet = !collapsed; sheetHidden = false;
       if (!collapsed) dismissIntro();          // the hint would sit on the open sheet
-    } else prefs.sidebar = collapsed;
+    } else {
+      prefs.sidebar = collapsed;
+      if (sideAuto.folded || inOverview()) { sideAuto.folded = false; sideAuto.manual = true; }
+    }
     savePrefs();
     applySidebarState();
   }
-  function sidebarCollapsed() { return layout.narrow ? !prefs.sheet || sheetHidden : prefs.sidebar; }
+  function sidebarCollapsed() { return layout.narrow ? !prefs.sheet || sheetHidden : prefs.sidebar || sideAuto.folded; }
+  /** The camera shows the whole garden: the named view, or (once folded for it) drifting about at
+   *  that zoom after a little drag. Not during the opening shot, which glides home by itself. */
+  function inOverview() {
+    const C = BH.camera;
+    if (!C || C.intro || C.following) return false;
+    if (C.view === 'overview') return true;
+    return sideAuto.folded && C.view == null && num(C.zoom) <= num(C.minZoom) * OVERVIEW_ZOOM_SLACK;
+  }
+  /** Fold / unfold the sidebar for the whole-garden view ('cameraView' and the 5 Hz tick). */
+  function syncOverviewSidebar() {
+    const over = !layout.narrow && inOverview();
+    if (!over) sideAuto.manual = false;
+    const want = over && !sideAuto.manual && !prefs.sidebar;
+    if (want !== sideAuto.folded) { sideAuto.folded = want; applySidebarState(); }
+  }
   /** Phones: close the colony sheet while something needs the map (planting, a selection); it
    *  comes back as the viewer left it once that is over. */
   function sheetAside(aside) {
     aside = !!aside && layout.narrow;
     if (sheetHidden !== aside) { sheetHidden = aside; applySidebarState(); }
+  }
+  /** A sidebar that scrolls fades out at the bottom (until scrolled to the end), so a cut-off
+   *  panel reads as "more below" rather than as clipped. */
+  function refreshSideFade() {
+    const b = R.sideBody;
+    if (!b) return;
+    const over = b.clientHeight > 0 && b.scrollHeight - b.clientHeight > 4;
+    setClass(b, 'more', over && b.scrollTop + b.clientHeight < b.scrollHeight - 6);
   }
   function applySidebarState() {
     const c = sidebarCollapsed();
@@ -871,11 +949,12 @@
     setHidden(R.gardenWhole, !hasNear);
     if (hasNear) setStyle(R.gardenWhole, 'left', (clamp(whole, 0, 1) * 100).toFixed(1) + '%');
     const parts = [];
-    if (hasNear) parts.push('whole garden ' + fmt.pct(whole));
-    if (Number.isFinite(fs.blooming)) parts.push(fmt.int(fs.blooming) + ' blooming');
-    else if (fs.total) parts.push(fmt.int(fs.total) + ' plants');
-    if (fs.total) parts.push(fmt.int(num(fs.open)) + ' open now');
-    setText(R.gardenSub, parts.join(' · '));
+    // (no-break spaces keep each figure with its words when the line wraps)
+    if (hasNear) parts.push('whole garden\u00a0' + fmt.pct(whole));
+    if (Number.isFinite(fs.blooming)) parts.push(fmt.int(fs.blooming) + '\u00a0blooming');
+    else if (fs.total) parts.push(fmt.int(fs.total) + '\u00a0plants');
+    if (fs.total) parts.push(fmt.int(num(fs.open)) + '\u00a0open\u00a0now');
+    setText(R.gardenSub, parts.join('\u00a0· '));
     setAttr(R.garden, 'title', (hasNear ? 'Nectar left in the beds within a short flight of the hive — they drain by day and refill overnight. ' : '') + 'Flowers close at night and in the rain.');
     setText(R.sideSummary, fmt.grams(honey) + ' · ' + fmt.int(pop) + ' bees · ' + out + ' out');
     const qf = queenFrame(), fname = frameName(qf);
@@ -977,7 +1056,8 @@
     const axisFmt = spec.axis || spec.format;
     const yl1 = axisFmt(vmax / 2), yl2 = axisFmt(vmax);
     const gut = Math.ceil(Math.max(ctx.measureText(yl1).width, ctx.measureText(yl2).width)) + 7;
-    const x0 = gut, x1 = W - 2, y0 = 14, y1 = H - 14;
+    // the right edge leaves room for the "now" dots (radius 3.2 + 1.6 halo), so they show whole
+    const x0 = gut, x1 = W - 7, y0 = 14, y1 = H - 14;
     const t0 = S[0].t, span = Math.max(S[S.length - 1].t - t0, CHART_MIN_SPAN_S);
     const kx = (x1 - x0) / span;
     const ky = (y1 - y0) / vmax;
@@ -1685,11 +1765,13 @@
     card.appendChild(activityLine());
     card.appendChild(r.meters = h('div', { class: 'meters' }, [
       meter('Energy', 'energy', 'energy'),
-      // her crop: amount, and how sweet the load is (Bees.info().cropSugar)
+      // her crop: amount, and how sweet the load is (Bees.info().cropSugar) on a small line of
+      // its own under the bar, its room always kept, so neither bar changes width or the card height
       h('div', { class: 'meter honey crop' }, [
         h('span', { class: 'm-lbl', text: 'Nectar' }),
         h('span', { class: 'm-bar' }, [r.cropBar = h('i')]),
-        h('span', { class: 'm-val' }, [r.cropVal = h('span', { text: '' }), r.cropSugar = h('span', { class: 'm-sugar', hidden: true, title: 'Sugar share of the nectar she carries', text: '' })]),
+        r.cropVal = h('span', { class: 'm-val', text: '' }),
+        r.cropSugar = h('span', { class: 'm-sub', title: 'Sugar share of the nectar she carries', text: '' }),
       ]),
       h('div', { class: 'meter pollen' }, [h('span', { class: 'm-lbl', text: 'Pollen' }), r.pollenSw = h('i', { class: 'swatch' }), r.pollenVal = h('span', { class: 'm-val wide', text: '' })]),
     ]));
@@ -1826,7 +1908,7 @@
       card.appendChild(h('h4', { class: 'insp-sub', text: r.residents.length === 1 ? 'Lives here' : 'Live here' }));
       const list = h('ul', { class: 'residents' });
       r.resRows = r.residents.map((v) => {
-        const text = h('span', { text: '' });
+        const text = h('span', { class: 'res-act', text: '' });
         const row = h('li', {}, [h('span', { class: 'res-dot' }), h('span', { class: 'res-text' }, [h('b', { text: v.name || 'A neighbour' }), text])]);
         const btn = h('button', { type: 'button', class: 'btn tiny', text: 'Find' });
         btn.addEventListener('click', () => { if (v.visible) { select('life', v); followCreature(v); } });
@@ -1859,7 +1941,13 @@
       setText(r.state, dead ? 'At rest' : info.stateLabel || labels[b.state] || cap(b.state || ''));
       setStyle(r.stateDot, 'background', dead ? '#a89a86' : colors[b.state] || '#e89a1e');
       const cause = insp.cause;
-      setText(r.activity, ' · ' + (dead ? (cause === 'age' || cause === 'old age' ? 'she died of old age after a full summer’s work' : cause ? 'she did not make it home' : 'her work is done') : b.activity || info.activity || stateWords(b)));
+      // "Heading home · Heading home with no news" reads twice: an activity that starts with the
+      // state's words just carries on from the bold state ("Heading home with no news")
+      const stTxt = r.state._t || '';
+      let act = dead ? (cause === 'age' || cause === 'old age' ? 'she died of old age after a full summer’s work' : cause ? 'she did not make it home' : 'her work is done') : b.activity || info.activity || stateWords(b);
+      if (!dead && stTxt && act.length > stTxt.length && act.slice(0, stTxt.length).toLowerCase() === stTxt.toLowerCase() && /^[\s,:;—–-]/.test(act.charAt(stTxt.length))) act = act.slice(stTxt.length);
+      else act = ' · ' + act;
+      setText(r.activity, act);
       setHidden(r.meters, dead);
       if (!dead) {
         setBar(r.energyBar, num(b.energy));
@@ -1871,8 +1959,8 @@
         setText(r.cropVal, (nec < 10 ? nec.toFixed(1) : Math.round(nec)) + ' / ' + Math.round(capMg) + ' mg');
         const sug = info.cropSugar;
         const sweet = typeof sug === 'number' && Number.isFinite(sug) && nec > 0.05;
-        if (sweet) setText(r.cropSugar, '· sugar ' + Math.round(clamp(sug, 0, 1) * 100) + '%');
-        setHidden(r.cropSugar, !sweet);
+        if (sweet) setText(r.cropSugar, 'Her load is ' + Math.round(clamp(sug, 0, 1) * 100) + '% sugar');
+        setStyle(r.cropSugar, 'visibility', sweet ? 'visible' : 'hidden');
         const pol = num(b.pollen);
         setStyle(r.pollenSw, 'background', pol > 0.05 && b.pollenColor ? b.pollenColor : 'transparent');
         setClass(r.pollenSw, 'none', !(pol > 0.05));
@@ -1952,7 +2040,9 @@
       if (r.resRows) {
         for (const row of r.resRows) {
           const v = row.v;
-          setText(row.text, ' · ' + (v.visible ? v.activity || 'Out and about' : 'At home'));
+          const act = v.visible ? v.activity || 'Out and about' : 'At home';
+          setText(row.text, act);
+          setAttr(row.text.parentNode, 'title', (v.name || 'A neighbour') + ' · ' + act);
           if (row.btn.disabled !== !v.visible) row.btn.disabled = !v.visible;
         }
       }
@@ -2126,12 +2216,14 @@
     setAttr(R.jToggle, 'data-tip', (prefs.journal ? 'Expand' : 'Collapse') + ' journal (J)');
     setAttr(R.jHead, 'title', prefs.journal ? 'Open the garden journal (J)' : '');
     if (!prefs.journal) { journal.unread = 0; setHidden(R.jBadge, true); }
+    else if (ticker.entry) { ticker.entry = null; ticker.at = -1e9; pumpTicker(); }   // re-fit the line now it shows
   }
-  /** Add a journal line (public as UI.log). kind picks the colour, icon and filter category. */
-  function log(text, kind, iconName) {
+  /** Add a journal line (public as UI.log). kind picks the colour, icon and filter category;
+   *  `short` (optional) is a compact wording the two-line ticker uses when the line won't fit. */
+  function log(text, kind, iconName, short) {
     if (!text) return;
     const k = kind || 'info';
-    const e = { text: String(text), kind: k, cat: JOURNAL_CATS[k] || 'stories', icon: ICONS[iconName] ? iconName : JOURNAL_ICONS[k] || 'leaf', day: sim.day, hour: sim.hour };
+    const e = { text: String(text), kind: k, cat: JOURNAL_CATS[k] || 'stories', icon: ICONS[iconName] ? iconName : JOURNAL_ICONS[k] || 'leaf', day: sim.day, hour: sim.hour, short: short ? String(short) : '' };
     journal.entries.push(e);
     if (journal.entries.length > JOURNAL_MAX) journal.entries.shift();
     journal.pending.push(e);
@@ -2151,26 +2243,56 @@
         h('time', { class: 'j-time', title: 'Day ' + e.day + ' · ' + BH.Clock.format(e.hour), text: e.kind === 'day' ? 'Day ' + e.day : BH.Clock.format(e.hour) }),
       ]));
     }
-    const latest = journal.pending[journal.pending.length - 1];
     if (prefs.journal && fresh) { journal.unread += fresh; setText(R.jBadge, journal.unread > 9 ? '9+' : String(journal.unread)); setHidden(R.jBadge, false); }
     journal.pending.length = 0;
     R.jList.insertBefore(frag, R.jList.firstChild);
     while (R.jList.children.length > JOURNAL_MAX) R.jList.removeChild(R.jList.lastChild);
-    ticker.want = latest.text;
     pumpTicker();
   }
-  /** The collapsed journal's one-line ticker: the newest entry, swapped at most once per
-   *  TICKER_MIN_MS (at 16× entries arrive several times a second). The roll-in keeps full
+  /** The collapsed journal's ticker (two lines): the newest entry that is not already on screen as
+   *  a notice. A line stays up at least TICKER_MIN_MS, longer for a longer line (time to read
+   *  it), however fast entries arrive at 16×; then the newest one shows. The roll-in keeps full
    *  opacity and never restarts while one is running, so the line is always readable. */
-  const ticker = { want: '', at: -1e9 };
+  const ticker = { at: -1e9, hold: TICKER_MIN_MS, entry: null };
+  const noticed = [];                     // texts recently shown as notices, newest last
+  const NOTICED_MAX = 8, TICKER_SCAN = 8;
+  function markNoticed(text) {
+    if (!text || noticed[noticed.length - 1] === text) return;
+    noticed.push(text);
+    if (noticed.length > NOTICED_MAX) noticed.shift();
+  }
+  function isNotice(text) {
+    if (noticed.indexOf(text) >= 0) return true;
+    for (let i = 0; i < toastQ.length; i++) if (toastQ[i].text === text) return true;
+    if (R.toasts) for (const c of R.toasts.children) if (c._text === text && !c.classList.contains('out')) return true;
+    return false;
+  }
+  function tickerEntry() {
+    const E = journal.entries;
+    for (let i = E.length - 1, k = 0; i >= 0 && k < TICKER_SCAN; i--, k++) if (!isNotice(E[i].text)) return E[i];
+    return null;
+  }
   function pumpTicker() {
     const el = R.jTicker;
-    if (!el || !ticker.want || el._t === ticker.want) return;
+    if (!el) return;
     const now = performance.now();
-    if (now - ticker.at < TICKER_MIN_MS) return;
+    if (now - ticker.at < ticker.hold) return;
+    const e = tickerEntry();
+    if (!e || ticker.entry === e) return;
+    ticker.entry = e;
     ticker.at = now;
-    el._t = ticker.want;
-    el.textContent = ticker.want;
+    el._t = e.text;
+    el.textContent = e.text;
+    setAttr(el, 'title', e.text);
+    // too long for two lines: the entry's compact wording, if it has one, losing its last
+    // " · " parts while it still overflows (measured only when a line is put up)
+    const over = () => el.scrollHeight > el.clientHeight + 1;
+    if (e.short && prefs.journal && el.clientWidth > 0 && over()) {
+      let t = e.short;
+      el.textContent = t;
+      for (let k = t.lastIndexOf(' · '); over() && k > 0 && t.indexOf(' · ') < k; k = t.lastIndexOf(' · ')) { t = t.slice(0, k); el.textContent = t; }
+    }
+    ticker.hold = clamp(500 + 26 * el.textContent.length, TICKER_MIN_MS, TICKER_MAX_MS);
     if (!reducedMotion && prefs.journal) { el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); }
   }
 
@@ -2188,20 +2310,23 @@
     if (due(d)) {
       let top = '', tn = 0;
       for (const [k, v] of d.places) if (v > tn) { tn = v; top = k; }
-      log(d.n === 1 ? 'A forager waggle-danced about ' + (top || 'a patch') : 'Foragers waggle-danced ' + d.n + ' times' + (top ? ' — mostly about ' + top : ''), 'dance');
+      log(d.n === 1 ? 'A forager waggle-danced about ' + (top || 'a patch') : 'Foragers waggle-danced ' + d.n + ' times' + (top ? ' — mostly about ' + top : ''), 'dance', null,
+        d.n === 1 ? '' : d.n + ' waggle dances' + (top ? ', mostly about ' + top : ''));
       d.n = 0; d.since = -1; d.places.clear();
     }
     const c = agg.colony;
     if (due(c)) {
-      const parts = [];
-      if (c.born) parts.push(plural(c.born, 'a young bee emerged', 'young bees emerged'));
-      if (c.foragers) parts.push(plural(c.foragers, 'one house bee took up foraging', 'took up foraging'));
+      // the journal's full wording, and a compact one for the ticker
+      const parts = [], brief = [];
+      if (c.born) { parts.push(plural(c.born, 'a young bee emerged', 'young bees emerged')); brief.push(plural(c.born, 'a bee emerged', 'bees emerged')); }
+      if (c.foragers) { parts.push(plural(c.foragers, 'one house bee took up foraging', 'took up foraging')); brief.push(plural(c.foragers, 'one began foraging', 'began foraging')); }
       if (c.oldAge) parts.push(plural(c.oldAge, 'an old forager died', 'old foragers died'));
       const lost = c.died - c.oldAge;
       if (lost > 0) parts.push(plural(lost, 'one forager was lost', 'foragers were lost'));
-      if (c.built) parts.push(plural(c.built, 'one new cell drawn', 'new cells drawn'));
-      if (c.capped) parts.push(plural(c.capped, 'one cell capped', 'cells capped'));
-      if (parts.length) log(cap(parts.join(' · ')), 'colony');
+      if (c.died > 0) brief.push(plural(c.died, 'one died', 'died'));
+      if (c.built) { parts.push(plural(c.built, 'one new cell drawn', 'new cells drawn')); brief.push(plural(c.built, 'a cell drawn', 'cells drawn')); }
+      if (c.capped) { parts.push(plural(c.capped, 'one cell capped', 'cells capped')); brief.push(plural(c.capped, 'one capped', 'capped')); }
+      if (parts.length) log(cap(parts.join(' · ')), 'colony', null, cap(brief.join(' · ')));
       c.since = -1; c.born = c.foragers = c.died = c.oldAge = c.capped = c.built = 0;
     }
   }
@@ -2235,6 +2360,8 @@
     E.on('quality', refreshQuality);
     E.on('sample', (d) => { chart.dirty = true; if (d && d.honey > honeyPeak) honeyPeak = d.honey; snapshotDay(); flushAgg(false); checkDawn(); });
     E.on('timeJump', () => { chart.dirty = true; });
+    // (after the emitting call returns: at boot the opening shot is flagged just after its view is set)
+    E.on('cameraView', () => { Promise.resolve().then(syncOverviewSidebar); });
     E.on('newDay', (d) => {
       pendingDawn = { day: d && d.day ? d.day : sim.day, nectar: today.nectar, stored: today.stored, honey: today.honey, born: today.born, trips: today.trips };
       today.yesterday = today.nectar;
@@ -2332,10 +2459,13 @@
     if (sim.day === p.day && sim.hour < Math.min(DAWN_SUMMARY_HOUR, sunrise() - 0.2) - 0.05) return;
     if (!p.text) {
       let text = 'Day ' + p.day + ' dawns';
-      if (p.nectar >= 0.05) text += ' — yesterday the colony gathered ' + fmt.grams(p.nectar) + ' of nectar' + (p.trips ? ' on ' + fmt.int(p.trips) + ' trips' : '') + (p.honey >= 0.05 ? ' and made ' + fmt.grams(p.honey) + ' of honey' : '');
-      else text += ' over a quiet hive';
+      let short = '';
+      if (p.nectar >= 0.05) {
+        short = text + ' — yesterday ' + fmt.grams(p.nectar) + ' nectar' + (p.trips ? ', ' + fmt.int(p.trips) + ' trips' : '') + (p.honey >= 0.05 ? ', ' + fmt.grams(p.honey) + ' honey' : '');
+        text += ' — yesterday the colony gathered ' + fmt.grams(p.nectar) + ' of nectar' + (p.trips ? ' on ' + fmt.int(p.trips) + ' trips' : '') + (p.honey >= 0.05 ? ' and made ' + fmt.grams(p.honey) + ' of honey' : '');
+      } else text += ' over a quiet hive';
       p.text = text;
-      log(text, 'day');
+      log(text, 'day', null, short);
     }
     if (skip || inJump()) return;
     pendingDawn = null;
@@ -2421,7 +2551,7 @@
         if (c._key !== opts.key || c.classList.contains('out')) continue;
         c._count++;
         const t = opts.merge ? opts.merge(c._count) : text;
-        c._text = t; setText(c._textEl, t);
+        c._text = t; setText(c._textEl, t); markNoticed(t);
         c._at = sim.time; c._j0 = jumpSim;
         if (iconName && ICONS[iconName]) setIcon(c._icoEl, iconName);
         armToast(c);
@@ -2470,6 +2600,7 @@
     el._text = t.text; el._textEl = textEl; el._icoEl = icoEl; el._key = t.key; el._count = t.count; el._phase = t.phase; el._at = t.at; el._j0 = t.j0;
     el.addEventListener('click', () => dismissToast(el));
     R.toasts.appendChild(el);
+    markNoticed(t.text);
     armToast(el);
     toastNext = now + TOAST_GAP_MS;
     if (toastQ.length && !toastTimer) toastTimer = setTimeout(() => { toastTimer = 0; pumpToasts(); }, TOAST_GAP_MS + 5);
@@ -2573,7 +2704,8 @@
     const coarse = !finePointer;
     R.intro = h('div', { class: 'intro', role: 'note' }, [
       h('span', { class: 'intro-ico', html: icon('bees') }),
-      h('span', { text: coarse ? 'Pinch to zoom · tap a bee to follow her' : 'Drag to pan · scroll to zoom · click a bee to follow her' }),
+      // (no-break spaces before the dots: a wrapped hint never starts a line with one)
+      h('span', { text: coarse ? 'Pinch to zoom\u00a0· tap a bee to follow her' : 'Drag to pan\u00a0· scroll to zoom\u00a0· click a bee to follow her' }),
     ]);
     R.bottom.appendChild(R.intro);
     introTimer = setTimeout(dismissIntro, INTRO_MS);
@@ -2842,7 +2974,11 @@
   let hiveLabel = '', pctW = 0;
   const labelCache = new WeakMap();                    // labelled object → {name, w} (measured once)
   const HIVE_KEY = {};
-  const LABEL_INSET = 4;                               // px a label keeps from the free area's edges
+  const LABEL_INSET = 4;                               // px a label keeps from the screen edges and the cards
+  const LABEL_MIN_VIS = 36;                            // px of a bed that must show beside a card for it to be labelled
+  // the docked cards (CSS px, refreshed with the safe rect): labels keep clear of these rather
+  // than of the whole column, so the open map beside and below them carries labels too
+  const obst = [];
   /** Bed labels (and the hive's). The UI is the only labeller: they show with the labels
    *  overlay or the nectar map (which is always asked to draw none of its own). */
   function drawLabels(ctx, view) {
@@ -2860,29 +2996,99 @@
     let n = 0;
     // the hive gets the first, unmissable label
     const H = BH.Hive;
-    if (H && Number.isFinite(H.x)) n = drawPill(ctx, view, H.x, H.y - 84, 'The hive', hiveLabel, -1, '#f4a72b', n, HIVE_KEY);
+    if (H && Number.isFinite(H.x)) n = drawPill(ctx, view, H.x - 40, H.x + 40, H.y - 84, H.y + 26, 'The hive', hiveLabel, -1, '#f4a72b', n, HIVE_KEY);
     for (let i = 0; i < labelOrder.length && n < labelRects.length; i++) {
       const pt = labelOrder[i];
-      const cx = Number.isFinite(pt.minX) ? (pt.minX + pt.maxX) / 2 : pt.x;
-      const top = Number.isFinite(pt.minY) ? pt.minY - num(pt.maxZ) * 0.6 : pt.y - num(pt.r);
+      const has = Number.isFinite(pt.minX);
+      const r = num(pt.r);
+      const top = has ? pt.minY - num(pt.maxZ) * 0.6 : pt.y - r;
       const fr = Number.isFinite(pt.fraction) ? pt.fraction : pt.capacity ? pt.nectar / pt.capacity : 0;
-      n = drawPill(ctx, view, cx, top, pt.name || (pt.bed && pt.bed.name) || 'Flower bed', '', fr, pt.color || '#f4a72b', n, pt);
+      n = drawPill(ctx, view, has ? pt.minX : pt.x - r, has ? pt.maxX : pt.x + r, top, has ? pt.maxY : pt.y + r, pt.name || (pt.bed && pt.bed.name) || 'Flower bed', '', fr, pt.color || '#f4a72b', n, pt);
     }
   }
-  /** One label pill (name · nectar bar · %), skipped where it would overlap another. */
-  function drawPill(ctx, view, wx, wy, name, extra, frac, color, n, key) {
-    const z = view.zoom;
-    const sx = (wx - view.cx) * z + view.w / 2, sy = (wy - view.cy) * z + view.h / 2 - 10;
-    if (sx < -120 || sx > view.w + 120 || sy < -30 || sy > view.h + 30) return n;
+  const underCard = (x, y) => { for (let i = 0; i < obst.length; i++) { const o = obst[i]; if (x >= o.x0 && x <= o.x1 && y >= o.y0 && y <= o.y1) return o; } return null; };
+  /** An anchor x on the bed's span that is not under a card (the bed may peek out beside one). */
+  function freeAnchorX(sx, sy, bx0, bx1) {
+    const o = underCard(sx, sy);
+    if (!o) return sx;
+    const l = o.x0 - 2, r = o.x1 + 2;
+    const okL = l - bx0 >= LABEL_MIN_VIS, okR = bx1 - r >= LABEL_MIN_VIS;
+    let x = NaN;
+    if (okL && (!okR || sx - l <= r - sx)) x = l - LABEL_MIN_VIS / 2; else if (okR) x = r + LABEL_MIN_VIS / 2;
+    return x === x && !underCard(x, sy) ? x : NaN;
+  }
+  const pillAt = { x: 0, y: 0 };
+  /** Fit a w × hh pill for the screen anchor (sx, sy): clamped onto the screen, nudged off the
+   *  docked cards (the smallest move that keeps it beside its anchor) and clear of the pills
+   *  already placed (slid along beside one, if that still sits over the anchor). Leaves the spot
+   *  in pillAt; false when it can't. */
+  function fitPill(sx, sy, w, hh, n, W, H) {
+    const I = LABEL_INSET;
+    let x0 = clamp(sx - w / 2, I, W - I - w), y0 = clamp(sy - hh / 2, I, H - I - hh);
+    for (let pass = 0; pass < 3; pass++) {
+      const o = cardHit(x0, y0, w, hh);
+      if (!o) break;
+      if (pass === 2) return false;
+      // candidate moves: right of, left of, below, above the card; keep the anchor within reach,
+      // and prefer a spot clear of every card (stacked cards would bounce it back and forth)
+      let bx = NaN, by = NaN, best = 1e9;
+      for (let k = 0; k < 4; k++) {
+        const nx = k === 0 ? o.x1 + I : k === 1 ? o.x0 - I - w : x0;
+        const ny = k === 2 ? o.y1 + I : k === 3 ? o.y0 - I - hh : y0;
+        if (nx < I - 0.5 || nx + w > W - I + 0.5 || ny < I - 0.5 || ny + hh > H - I + 0.5) continue;
+        if (sx < nx - 6 || sx > nx + w + 6 || Math.abs(ny + hh / 2 - sy) > hh * 1.6) continue;
+        const d = Math.abs(nx - x0) + Math.abs(ny - y0) + (cardHit(nx, ny, w, hh) ? 1e5 : 0);
+        if (d < best) { best = d; bx = nx; by = ny; }
+      }
+      if (!(best < 1e9)) return false;
+      x0 = bx; y0 = by;
+    }
+    // on another label: slide along beside it once (still over the anchor), else give up
+    let hit = pillHit(x0, y0, w, hh, n);
+    if (hit) {
+      const a = hit.x1 + 1, b = hit.x0 - w - 1;
+      const okA = a + w <= W - I && sx >= a - 6 && sx <= a + w + 6 && !cardHit(a, y0, w, hh) && !pillHit(a, y0, w, hh, n);
+      const okB = b >= I && sx >= b - 6 && sx <= b + w + 6 && !cardHit(b, y0, w, hh) && !pillHit(b, y0, w, hh, n);
+      if (okA && (!okB || a - x0 <= x0 - b)) x0 = a; else if (okB) x0 = b; else return false;
+    }
+    pillAt.x = x0; pillAt.y = y0;
+    return true;
+  }
+  function pillHit(x0, y0, w, hh, n) {
+    for (let i = 0; i < n; i++) { const r = labelRects[i]; if (x0 < r.x1 && x0 + w > r.x0 && y0 < r.y1 && y0 + hh > r.y0) return r; }
+    return null;
+  }
+  function cardHit(x0, y0, w, hh) {
+    const I = LABEL_INSET;
+    for (let i = 0; i < obst.length; i++) { const q = obst[i]; if (x0 < q.x1 + I && x0 + w > q.x0 - I && y0 < q.y1 + I && y0 + hh > q.y0 - I) return q; }
+    return null;
+  }
+  /** One label pill (name · nectar bar · %) for a bed spanning world x bx0..bx1, its top at wyTop
+   *  and its foot at wyBot. Above the bed if there is room, else below it; never clipped by the
+   *  screen edge, under a card or on another label (then it is skipped). */
+  function drawPill(ctx, view, bx0, bx1, wyTop, wyBot, name, extra, frac, color, n, key) {
+    const z = view.zoom, W = view.w, H = view.h;
+    const sxL = (bx0 - view.cx) * z + W / 2, sxR = (bx1 - view.cx) * z + W / 2;
+    const syTop = (wyTop - view.cy) * z + H / 2 - 10, syBot = (wyBot - view.cy) * z + H / 2;
+    // only beds that show on screen (by at least a little)
+    if (sxR < LABEL_MIN_VIS || sxL > W - LABEL_MIN_VIS || syBot < 8 || syTop > H + 12) return n;
     let lc = labelCache.get(key);
     if (!lc) { lc = { name: '', w: 0, extra: '', ew: 0 }; labelCache.set(key, lc); }
     if (lc.name !== name) { lc.name = name; ctx.font = labelFont; lc.w = ctx.measureText(name).width; }
     const pctText = frac >= 0 ? PCT[Math.round(clamp(frac, 0, 1) * 100)] : extra;
     if (frac < 0 && lc.extra !== extra) { lc.extra = extra; ctx.font = labelSmall; lc.ew = ctx.measureText(extra).width; }
-    const w = 22 + lc.w + 9 + (frac >= 0 ? pctW : lc.ew) + 10, hh = 24, x0 = sx - w / 2, y0 = sy - hh / 2;
-    // a label half under a docked card or cut by the screen edge is noise: wholly inside the free area
-    if (x0 < safe.left + LABEL_INSET || x0 + w > safe.right - LABEL_INSET || y0 < safe.top + LABEL_INSET || y0 + hh > safe.bottom - LABEL_INSET) return n;
-    for (let i = 0; i < n; i++) { const r = labelRects[i]; if (x0 < r.x1 && x0 + w > r.x0 && y0 < r.y1 && y0 + hh > r.y0) return n; }
+    const w = 22 + lc.w + 9 + (frac >= 0 ? pctW : lc.ew) + 10, hh = 24;
+    // the anchor: the middle of the bed's visible span, at its top (or, failing that, its foot)
+    const sxMid = clamp((sxL + sxR) / 2, Math.max(sxL, 0) + 8, Math.min(sxR, W) - 8);
+    let ok = false;
+    for (let pass = 0; pass < 2 && !ok; pass++) {
+      const sy = pass === 0 ? syTop : syBot + 8 + hh / 2;
+      if (sy < -hh || sy > H + 4) continue;
+      const sx = freeAnchorX(sxMid, clamp(sy, 0, H), sxL, sxR);
+      if (sx === sx) ok = fitPill(sx, sy, w, hh, n, W, H);
+    }
+    if (!ok) return n;
+    const x0 = pillAt.x, y0 = pillAt.y, sy = y0 + hh / 2;
     const r = labelRects[n];
     r.x0 = x0 - 4; r.y0 = y0 - 3; r.x1 = x0 + w + 4; r.y1 = y0 + hh + 3;
     ctx.fillStyle = 'rgba(255,250,238,0.93)';
@@ -2951,26 +3157,43 @@
     sizeChart(); sizeComb(); sizeCombBig();
     if (pop) placePop(pop.el, pop.anchor);
     dockToasts();
+    for (const el of [R.wxText, R.forecast]) if (el && el._full) fitLine(el, el._full, el._tail, true);
     markSafeDirty();
   }
 
   // ---- safe rect: the canvas area the docked cards leave free (main frames the apiary in it).
   // Only the docked furniture counts — columns, the sidebar (unless collapsed), the toolbar, and
-  // on phones the clock card and the sheet's handle — never transient things (inspector, tray,
-  // toasts, the sheet while it is briefly tucked away), so the framing doesn't jump about.
+  // on phones the clock card, an open inspector card and the sheet's handle — never transient
+  // things (toasts, tray, the sheet while it is briefly tucked away), so the framing doesn't
+  // jump about.
   const safe = { left: 0, top: 0, right: 1, bottom: 1 };
   const sent = { left: NaN, top: NaN, right: NaN, bottom: NaN };
   let safeDirty = true, safeTimer = 0, sheetHeadH = 58;
+  const INSP_SLACK_PX = 8;            // phones: the inspector's height must change by more than this to re-frame
+  let inspFoot = NaN;                 // phones: the inspector bottom the safe rect last used (CSS px)
   function markSafeDirty() {
     safeDirty = true;
     if (!built) return;
     clearTimeout(safeTimer);                        // announce once things settle (e.g. the sidebar's width transition)
     safeTimer = setTimeout(emitSafe, 160);
   }
+  /** An element's laid-out box (CSS px), ignoring its own transform (cards pop in with a little
+   *  slide and scale; their resting place is what counts). Null when it is not shown. */
+  function boxOf(el) {
+    if (!el || el.hidden || !el.isConnected) return null;
+    const w = el.offsetWidth, hh = el.offsetHeight;
+    if (!(w > 0 && hh > 0)) return null;
+    const par = el.offsetParent;
+    if (!par) return null;
+    const p = par.getBoundingClientRect();
+    const x0 = p.left + el.offsetLeft - par.scrollLeft, y0 = p.top + el.offsetTop - par.scrollTop;
+    return { x0, y0, x1: x0 + w, y1: y0 + hh };
+  }
   function computeSafe() {
     safeDirty = false;
     const W = Math.max(1, window.innerWidth), H = Math.max(1, window.innerHeight);
     let l = 0, t = 0, r = W, b = H;
+    obst.length = 0;
     if (built) {
       const gap = layout.narrow ? 8 : 16;
       const rect = (el) => el.getBoundingClientRect();
@@ -2979,15 +3202,32 @@
         t = rect(R.clock).bottom + gap;
         if (R.sideHead && R.sideHead.offsetHeight > 0) sheetHeadH = R.sideHead.offsetHeight + 2;
         b = (tb.height > 0 ? tb.top : H - 60) - gap - sheetHeadH - gap;
+        // an open card docks under the clock: frame the apiary below it (re-framed only when its
+        // height really changes, not for every line of text it updates)
+        const ib = boxOf(R.insp);
+        if (ib) {
+          if (!(Math.abs(ib.y1 - inspFoot) <= INSP_SLACK_PX)) inspFoot = ib.y1;
+          t = Math.max(t, Math.min(inspFoot + gap, b - H * 0.28));
+        } else inspFoot = NaN;
       } else {
         const lc = rect(R.left);
         if (lc.width > 0) l = lc.right + gap;
-        if (!prefs.sidebar) { const sd = rect(R.side); if (sd.width > 0) r = sd.left - gap; }
+        if (!sidebarCollapsed()) { const sd = rect(R.side); if (sd.width > 0) r = sd.left - gap; }
         if (tb.height > 0) b = tb.top - gap;
       }
       // a tiny window keeps a usable rect
       if (r - l < W * 0.3) { l = 0; r = W; }
       if (b - t < H * 0.25) { t = 0; b = H; }
+      // the cards themselves, for the labels
+      // (cards that pop in by their resting box; the rest as drawn, e.g. a centred sheet)
+      for (const el of [R.insp, R.tray, R.follow]) { const o = boxOf(el); if (o) obst.push(o); }
+      // notices on screen too (a label would show through one): it steps aside while they last
+      if (R.toasts && R.toasts.childElementCount) { const o = boxOf(R.toasts); if (o) obst.push(o); }
+      for (const el of [R.clock, layout.narrow ? null : R.journal, R.side, R.toolbar]) {
+        if (!el || el.hidden) continue;
+        const q = rect(el);
+        if (q.width > 0 && q.height > 0) obst.push({ x0: q.left, y0: q.top, x1: q.right, y1: q.bottom });
+      }
     }
     safe.left = Math.round(l); safe.top = Math.round(t); safe.right = Math.round(r); safe.bottom = Math.round(b);
   }
@@ -3070,11 +3310,16 @@
       }, true);
       root.addEventListener('pointerdown', dismissIntro);
       if (window.ResizeObserver) {
-        const ro = new ResizeObserver(() => { sizeChart(); sizeComb(); sizeCombBig(); });
+        const ro = new ResizeObserver(() => { sizeChart(); sizeComb(); sizeCombBig(); refreshSideFade(); });
         ro.observe(R.chartWrap); ro.observe(R.combWrap); ro.observe(R.combStage);
+        // the sidebar's fade follows its height and its panels' (a line that wraps, a layout switch)
+        ro.observe(R.sideBody);
+        for (const c of R.sideBody.children) ro.observe(c);
         // the docked cards' sizes define the safe rect (sidebar width transition, clock height…)
         const so = new ResizeObserver(markSafeDirty);
         so.observe(R.left); so.observe(R.side); so.observe(R.toolbar); so.observe(R.clock);
+        // …and the cards the labels keep clear of (and, on phones, the inspector frames the apiary)
+        so.observe(R.insp); so.observe(R.journal); so.observe(R.tray); so.observe(R.follow); so.observe(R.toasts);
       }
       if (BH.Bees && BH.Bees.showTrails) UI.overlays.trails = true;
       // the viewer's graphics choice, unless the URL pins one (?quality=…, as tests do)
@@ -3110,7 +3355,7 @@
         refreshClock(); refreshSpeed();
         refreshStats();
         if (UI.selected) refreshInspector();
-        refreshFollowPill(); refreshToggles(); refreshWeatherBtn();
+        refreshFollowPill(); refreshToggles(); refreshWeatherBtn(); syncOverviewSidebar();
         if (modal === R.combModal) refreshCombModal();
         snapshotDay(); flushAgg(false); checkDawn(); flushJournal(); pumpTicker(); retireToasts();
         if (toastDock.low) placeLowDock();

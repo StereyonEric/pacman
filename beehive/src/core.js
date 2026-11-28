@@ -479,6 +479,8 @@
   };
 
   // -------------------------------------------------------------- clock
+  // Clock.phase: 'dawn' starts at first light and 'dusk' ends with the blue hour (Env's light keys)
+  const DAWN_BEFORE_SUNRISE_H = 0.9, DUSK_AFTER_SUNSET_H = 0.95;
   /** Simulation state shared by all modules. Read-only outside main/Clock. */
   const sim = (BH.sim = {
     time: 0,        // sim seconds since start
@@ -513,17 +515,20 @@
       const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
       return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
     },
-    /** Time-of-day label: night, dawn, morning, midday, afternoon, evening (18:00 to sunset),
-     *  dusk (sunset to 21:30), night. Sunset comes from BH.Env.sunset when Env exposes it. */
+    /** Time-of-day label: night, dawn (first light, about SUNRISE − 0.9 h, to 06:30), morning,
+     *  midday, afternoon, evening (18:00 to sunset), dusk (sunset to the end of the blue hour,
+     *  about SUNSET + 0.95 h), night. Sunrise and sunset come from BH.Env when it exposes them
+     *  (05:45 and 20:15 otherwise), so the label never says dawn or dusk while it is fully dark. */
     phase(hour = sim.hour) {
-      if (hour < 4.5 || hour >= 21.5) return 'night';
+      const E = BH.Env;
+      const sr = E && typeof E.sunrise === 'number' && E.sunrise > 3.5 && E.sunrise < 7.2 ? E.sunrise : 5.75;
+      const ss = E && typeof E.sunset === 'number' && E.sunset > 18 && E.sunset < 22 ? E.sunset : 20.25;
+      if (hour < sr - DAWN_BEFORE_SUNRISE_H || hour >= ss + DUSK_AFTER_SUNSET_H) return 'night';
       if (hour < 6.5) return 'dawn';
       if (hour < 11) return 'morning';
       if (hour < 14) return 'midday';
       if (hour < 18) return 'afternoon';
-      const E = BH.Env, ss = E && typeof E.sunset === 'number' && E.sunset > 18 && E.sunset < 21.5 ? E.sunset : 20.25;
-      if (hour < ss) return 'evening';
-      return 'dusk';
+      return hour < ss ? 'evening' : 'dusk';
     },
   };
 

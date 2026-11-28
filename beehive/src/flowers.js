@@ -15,7 +15,9 @@
  *                carries an equal share of the bed's unchanged nectar budget.
  *   bloom cycle  bud → full bloom → fading → seed heads → regrow, on a
  *                multi-day cycle phased per patch, so the nectar landscape
- *                shifts over days and scouting matters.
+ *                shifts over days and scouting matters. The four beds round
+ *                the hive share one cycle and take turns, with a few
+ *                straggler clumps half a cycle out of step (RING_*).
  *   nectar       secretion = species rate × light × temperature × time of day ×
  *                bloom stage; heavy rain pauses it and dilutes what is there;
  *                refills overnight from stored sugars.
@@ -80,7 +82,23 @@
   const STAGE_NAMES = ['Regrowing', 'In bud', 'In bloom', 'Fading', 'Gone to seed'];
   const CYCLE_BLOOM = 0.1, CYCLE_FADE = 0.72, CYCLE_SEED = 0.84, CYCLE_REGROW = 0.94;
   const PHASE_JITTER = 0.05;        // per-plant spread around its patch's phase (in cycles)
+  /* The four beds round the hive are the home view's foreground. They share one bloom cycle
+   * and take turns: each goes to seed only once the one before it is flowering again, so at
+   * most one of them is between blooms at a time, and RING_STRAGGLERS of every ring bed's
+   * clumps (picked by a position hash) run half a cycle out of step: late blooms while the
+   * rest set seed and regrow, a few buds and seed heads among the full bloom. Only phases
+   * change: every plant still spends the same share of its cycle in flower on the same budget.
+   * RING_BEDS is the order they go to seed in, front and back beds in turn; the first is just
+   * coming back into flower at the start, so the first turns fall on day 2 (a back bed) and
+   * day 3 (the other front bed), and the story opens with all four in flower. */
+  const RING_BEDS = ['hive_sw', 'hive_ne', 'hive_se', 'hive_nw'];
+  const RING_CYCLE_DAYS = 6;
+  const RING_PHASE = [0.12, 0.78, 0.56, 0.34]; // each bed's cycle position at the start (same order)
+  const RING_JITTER = 0.09;         // per-plant spread round a ring bed's phase (softer turns)
+  const RING_STRAGGLERS = 0.3;
   const PLANT_GROW_HOURS = 1;       // a freshly planted cluster: buds → bloom in about an hour
+  const FRESH_LEAF = 0.32;          // regrowing plants: their leaf greens move this far towards the light tone…
+  const REGROW_SIZE = 0.88;         // …and their foliage is this much smaller (on top of stageGrow)
   const SPROUT_SCALE = 0.42;        // size a planted cluster starts at
   const PLANT_MERGE_R = 46;         // a new cluster of the same species this close joins the earlier one
 
@@ -645,7 +663,7 @@
     const young = L.stage === REGROW;
     for (const l of st.leaves) {
       if (l.stemLeaf || (l.tone > 0.62) !== front) continue;
-      const len = l.len * (young ? 0.8 : 1);
+      const len = l.len * (young ? REGROW_SIZE : 1);
       const col = leafTone(pal, l.tone);
       const light = L.detail ? mix(col, pal.leafLight, 0.55) : null;
       const vein = L.detail > 1 ? rgba(pal.leafLight, 0.55) : null;
@@ -685,8 +703,10 @@
     const young = L.stage === REGROW;
     for (const h of st.heads) {
       if (young) {
-        // young shoots: short, no heads yet
-        stem(c, h.bx, h.by, lerp(h.bx, h.x, 0.35), h.y * 0.38, h.bend * 0.4, a.stemW || 0.4, pal.stem);
+        // young shoots: short, each tipped with a tight new bud
+        const tx = lerp(h.bx, h.x, 0.35), ty = h.y * 0.38, r = Math.max(0.55, (a.headR || 2) * 0.24);
+        stem(c, h.bx, h.by, tx, ty, h.bend * 0.4, a.stemW || 0.4, pal.stem);
+        shadedBall(c, tx, ty - r * 0.6, r * 0.8, r, pal.bud, shade(pal.bud, 0.3), shade(pal.bud, -0.3));
         continue;
       }
       const top = a.head === 'spike' ? a.spikeLen * 0.5 : 0;
@@ -706,13 +726,13 @@
     const m = st.mound || sp.art.mound;
     if (m) {
       // lavender: a rounded cushion of silvery foliage under the blades
-      const k = L.stage === REGROW ? 0.8 : 1, pal = st.pal;
+      const k = L.stage === REGROW ? REGROW_SIZE : 1, pal = st.pal;
       shadedBall(c, 0, -m[1] * 0.45 * k, m[0] * k, m[1] * 0.6 * k, pal.leaf, pal.leafLight, pal.leafDark);
     }
     const cu = st.cushion;
     if (cu) {
       // garden clumps: three overlapping lobes of foliage, back pair darker
-      const k = L.stage === REGROW ? 0.8 : 1, pal = st.pal, rx = cu.rx * k, ry = cu.ry * k;
+      const k = L.stage === REGROW ? REGROW_SIZE : 1, pal = st.pal, rx = cu.rx * k, ry = cu.ry * k;
       const mid = leafTone(pal, 0.45), back = leafTone(pal, 0.15);
       for (let s = -1; s <= 1; s += 2) shadedBall(c, s * rx * 0.5, -ry * (0.95 + 0.25 * s * cu.tilt), rx * 0.62, ry * 0.78, back, mix(back, pal.leafLight, 0.35), shade(pal.leafDark, -0.15));
       shadedBall(c, 0, -ry * 0.6, rx * 0.78, ry * 0.72, mid, mix(mid, pal.leafLight, 0.5), pal.leafDark);
@@ -728,7 +748,7 @@
   /** Bushes: dark interior, leaves over a dome, canes, then the blooms on top. */
   function paintBush(c, sp, st, L, rng) {
     const pal = st.pal, m = st.mound;
-    const k = L.stage === REGROW ? 0.78 : 1;
+    const k = L.stage === REGROW ? REGROW_SIZE : 1;
     c.save(); c.scale(k, k);
     shadedBall(c, 0, -m.ry * 0.48, m.rx * 0.95, m.ry * 0.6, pal.leafDark, pal.leaf, shade(pal.leafDark, -0.25));
     if (sp.id === 'rose') {
@@ -753,6 +773,12 @@
     if (L.stage !== REGROW) {
       const head = HEADS[sp.art.head];
       for (const h of st.heads) head(c, h, L, pal, rng, sp, st);
+    } else {
+      // new shoots coming through: a few tight buds over the fresh leaves
+      for (const h of st.heads) {
+        const r = h.r * 0.24;
+        shadedBall(c, h.x * 0.9, h.y * 0.85, r * 0.8, r, pal.bud, shade(pal.bud, 0.3), shade(pal.bud, -0.3));
+      }
     }
     c.restore();
   }
@@ -1354,10 +1380,18 @@
   let wS = 1, wE = 0, wF = 0;       // the world transform of this frame (scale, offsets)
 
   function paintJob(c) {
-    const sp = job.sp, st = job.st;
+    const sp = job.sp, st = job.st, pal = st.pal;
     spritePaints++;
     groundShade(c, st.aoR);
-    PAINTERS[sp.art.form](c, sp, st, LOOK, BH.makeRng(st.seed));
+    // regrowth is fresh young foliage: lighter, livelier greens, not a dark stub on bare soil
+    if (LOOK.stage === REGROW) st.pal = st.palFresh || (st.palFresh = freshPalette(pal));
+    try { PAINTERS[sp.art.form](c, sp, st, LOOK, BH.makeRng(st.seed)); } finally { st.pal = pal; }
+  }
+  function freshPalette(pal) {
+    const f = Object.assign({}, pal);
+    f.leaf = mix(pal.leaf, pal.leafLight, FRESH_LEAF); f.leafDark = mix(pal.leafDark, pal.leaf, FRESH_LEAF);
+    f.stem = mix(pal.stem, pal.leafLight, FRESH_LEAF * 0.6);
+    return f;
   }
 
   function refreshSprite(p, code) {
@@ -1412,6 +1446,7 @@
     this.open = 0;
     this.stage = BLOOM; this.stageName = STAGE_NAMES[BLOOM];
     this.phase = 0;                         // bloom-cycle phase (cycles)
+    this.cycleDays = sp.cycleDays;          // bloom-cycle length (the hive ring beds share one)
     this.hourJitter = rng.range(-1, 1) * HOUR_JITTER_H;
     this.growUntil = -1;                    // planted clusters: in-game hour their sprouting ends
     this.facing = 1;                        // sunflowers: −1 west … 1 east
@@ -1443,7 +1478,7 @@
   // Bloom cycle & dynamics
   // ======================================================================
   function cyclePos(p, th) {
-    const c = th / 24 / p.species.cycleDays + p.phase;
+    const c = th / 24 / p.cycleDays + p.phase;
     return c - Math.floor(c);
   }
   function stageAt(pos) {
@@ -1455,11 +1490,11 @@
     if (p.growUntil > th) return p.growUntil - th;      // a planted cluster blooms as it finishes growing
     if (isFlowering(p.stage)) return 0;
     const pos = cyclePos(p, th);
-    return (pos < CYCLE_BLOOM ? CYCLE_BLOOM - pos : 1 - pos + CYCLE_BLOOM) * p.species.cycleDays * 24;
+    return (pos < CYCLE_BLOOM ? CYCLE_BLOOM - pos : 1 - pos + CYCLE_BLOOM) * p.cycleDays * 24;
   }
   /** Set the phase so the plant is at cycle position `pos` at in-game hour `th`. */
   function setCyclePos(p, pos, th) {
-    const c = pos - th / 24 / p.species.cycleDays;
+    const c = pos - th / 24 / p.cycleDays;
     p.phase = c - Math.floor(c);
   }
 
@@ -1907,14 +1942,31 @@
   }
 
   /** Initial bloom phases: the cultivated beds open the story in prime bloom; the wild
-   *  patches mostly too, but a few are still budding or already past their best.
-   *  Companions draw their jitter from their own stream (rngC). */
+   *  patches mostly too, but a few are still budding or already past their best. The hive
+   *  ring beds take turns instead (RING_*). Companions draw their jitter from their own
+   *  stream (rngC); the ring beds draw exactly as many numbers as before, so every other
+   *  bed keeps its phases. */
   function seedPhases(rng, rngC, th) {
     for (const pt of patches) {
       const u = rng();
       pt.phase0 = pt.bed && pt.bed.soil ? rng.range(0.15, 0.4)
         : u < 0.7 ? rng.range(0.14, 0.55) : u < 0.85 ? rng.range(0.0, 0.07) : rng.range(0.6, 0.7);
+      const ring = pt.planted ? -1 : RING_BEDS.indexOf(pt.id);
+      if (ring >= 0) { seedRingPhases(pt, ring, rng, rngC, th); continue; }
       for (const f of pt.flowers) setCyclePos(f, pt.phase0 + (f.companion ? rngC : rng).range(-PHASE_JITTER, PHASE_JITTER), th);
+    }
+  }
+  /** A hive ring bed: the shared cycle, its turn in the round, and its stragglers. */
+  function seedRingPhases(pt, ring, rng, rngC, th) {
+    pt.phase0 = RING_PHASE[ring];
+    const fl = pt.flowers, n = fl.length;
+    // stragglers: an exact share, picked by a hash of the position (no random stream is touched)
+    const rank = fl.map((f) => M.hash2(Math.round(f.x * 8), Math.round(f.y * 8))).sort((a, b) => a - b);
+    const cut = n ? rank[Math.min(n - 1, Math.round(n * RING_STRAGGLERS))] : 0;
+    for (const f of fl) {
+      f.cycleDays = RING_CYCLE_DAYS;
+      const late = M.hash2(Math.round(f.x * 8), Math.round(f.y * 8)) < cut ? 0.5 : 0;
+      setCyclePos(f, pt.phase0 + late + (f.companion ? rngC : rng).range(-PHASE_JITTER, PHASE_JITTER) * (RING_JITTER / PHASE_JITTER), th);
     }
   }
 

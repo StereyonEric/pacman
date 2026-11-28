@@ -109,7 +109,7 @@
 
   // ---- supers: added like a beekeeper in a good flow would — the first once the
   // brood box is drawn out and filling, the next when the top super is about half drawn
-  const SUPER_DRAWN = [0.92, 0.45, 0.5];// share of the top box's cells drawn (brood box, super 1, super 2)…
+  const SUPER_DRAWN = [0.92, 0.55, 0.5];// share of the top box's cells drawn (brood box, super 1, super 2)…
   const SUPER_USED = 0.6;            // …and share of its drawn storage cells in use
   const SUPER_HONEY_G = [7, 12, 18]; // or simply once the stores pass this (per next super)
   const HARVEST_FREE_CELLS = 140;    // harvestReady(): little room left…
@@ -130,6 +130,7 @@
   // rungs are closer where the stores grow slowly (days 3–7 while super 2's foundation waits,
   // days 9–12 before super 3), so there is no 3-day gap
   const HONEY_MILESTONES = [5, 6.5, 8, 9, 10, 12, 14, 16, 18, 20, 22.5, 25, 27.5, 30, 33, 36, 40, 45];
+  const HARVEST_RUNG_MARGIN = 1.0;      // g: after a harvest, the ladder restarts above (honey left + this)
   const POP_MILESTONES = [150, 200, 250, 300];
 
   // =====================================================================
@@ -2574,7 +2575,9 @@
         const g = cnt.honey / 1000;
         milestones.harvestPeak = Math.max(milestones.harvestPeak, milestones.honeyPeak, (cnt.honey + mg) / 1000);
         milestones.honey = 0;
-        while (milestones.honey < HONEY_MILESTONES.length && g >= HONEY_MILESTONES[milestones.honey]) milestones.honey++;
+        // rungs within HARVEST_RUNG_MARGIN of what is left count as passed, so ripening doesn't
+        // announce 'back up to X g' minutes after the harvest
+        while (milestones.honey < HONEY_MILESTONES.length && g + HARVEST_RUNG_MARGIN >= HONEY_MILESTONES[milestones.honey]) milestones.honey++;
         milestone('harvest', mg / 1000, 'The beekeeper harvested ' + BH.fmt.grams(mg / 1000) + ' of capped honey');
       }
       return mg / 1000;

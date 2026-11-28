@@ -772,8 +772,10 @@
     quality.level = level;
     debug.perf.quality = level;
     for (const m of INIT_ORDER) call(m, 'setQuality', level);
+    // the level's resolution cap applies at once, also during boot (a saved Low or Medium
+    // choice the UI restores while it initialises); resize() only re-frames once BH.ready
     const want = Math.min(window.devicePixelRatio || 1, QUALITY_DPR[level]);
-    if (BH.ready && Math.abs(want - view.dpr) > 1e-3) resize();
+    if (Math.abs(want - view.dpr) > 1e-3) resize();
     renderDirty = true;
     if (changed || !BH.ready) BH.events.emit('quality', { level, auto: quality.auto });
   }

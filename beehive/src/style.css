@@ -121,6 +121,9 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .clock-row { display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 7px 8px 7px 6px; border-radius: var(--r-md); background: var(--well); border: 1px solid var(--hair); }
 .bh-ui .dial { width: 80px; height: 46px; flex: none; overflow: visible; }
 .bh-ui .dial-sky { transition: fill 1s; }
+.bh-ui .dial-sun, .bh-ui .dial-moon, .bh-ui .dial-wx, .bh-ui .dial-rain { transition: opacity 1s; }
+.bh-ui .dial-cloud { transition: fill 1s; }
+.bh-ui .dial-rain { fill: none; stroke: #e6eef8; stroke-width: 1.1; stroke-linecap: round; }
 .bh-ui .dial-track { fill: none; stroke: rgba(255, 255, 255, .7); stroke-width: 1.1; stroke-dasharray: 1.5 2.6; }
 .bh-ui .dial-stars { fill: #fffbe8; transition: opacity 1s; }
 .bh-ui .dial-rays { stroke: #f6b73a; stroke-width: 1.5; stroke-linecap: round; transform-origin: 0 0; animation: spin 24s linear infinite; }
@@ -140,9 +143,10 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .chip-paused { background: rgba(80, 100, 170, .16); color: #3d4f8a; }
 .bh-ui .chip-slow { background: rgba(201, 88, 63, .13); color: #9a3f2a; cursor: help; }
 .bh-ui .is-paused .c-time { color: var(--ink-3); }
-.bh-ui .wx-line { display: flex; align-items: flex-start; gap: 5px; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--ink-2); min-width: 0; line-height: 1.3; }
+/* one line: a wrapped weather line would resize the card (ui.js drops the wind word when tight) */
+.bh-ui .wx-line { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--ink-2); min-width: 0; line-height: 1.3; }
 .bh-ui .wx-icon .ico { width: 17px; height: 17px; color: var(--honey-deep); }
-.bh-ui .wx-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bh-ui .wx-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bh-ui .forecast { display: flex; align-items: center; gap: 5px; margin: 7px 2px 0; font-size: 11.5px; color: var(--ink-2); font-weight: 700; min-width: 0; }
 .bh-ui .fc-ico .ico { width: 14px; height: 14px; color: var(--ink-3); }
 .bh-ui .fc-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -176,7 +180,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .insp-activity { font-size: 12.5px; color: var(--ink-2); margin-bottom: 10px; padding: 7px 10px; border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--hair); line-height: 1.4; }
 .bh-ui .insp-activity b { color: var(--ink); }
 .bh-ui .state-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .8); }
-.bh-ui .insp-desc { font-size: 12.5px; color: var(--ink-2); margin-bottom: 10px; line-height: 1.45; }
+.bh-ui .insp-desc { font-size: 12.5px; color: var(--ink-2); margin-bottom: 10px; line-height: 1.45; text-wrap: pretty; }
 .bh-ui .meter { display: grid; grid-template-columns: 62px 1fr 74px; align-items: center; gap: 8px; margin: 6px 0; font-size: 11.5px; }
 .bh-ui .m-lbl { font-weight: 800; color: var(--ink-3); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
 .bh-ui .m-bar { position: relative; height: 8px; border-radius: 999px; background: rgba(120, 90, 40, .12); overflow: hidden; box-shadow: inset 0 1px 2px rgba(80, 55, 20, .12); }
@@ -192,7 +196,9 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .meters > .meter { grid-column: 1 / -1; }
 .bh-ui .meters > .meter:not(.pollen) { grid-template-columns: 62px 1fr auto; grid-template-columns: subgrid; }
 .bh-ui .meters > .meter:not(.pollen) .m-val { min-width: 66px; }
-.bh-ui .m-sugar { margin-left: 5px; font-weight: 700; color: var(--ink-2); }
+/* the crop's sugar share sits on its own small line under the bar (its room is always kept) */
+.bh-ui .meter.crop { row-gap: 0; margin-bottom: 2px; }
+.bh-ui .meter.crop .m-sub { grid-column: 2 / -1; font-size: 10.5px; font-weight: 700; line-height: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bh-ui .swatch { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(80, 55, 20, .25); }
 .bh-ui .swatch.none { background: repeating-linear-gradient(45deg, rgba(120, 90, 40, .15) 0 2px, transparent 2px 4px) !important; }
 .bh-ui .stats4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 8px; }
@@ -200,7 +206,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .st { padding: 7px 3px 6px; border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--hair); text-align: center; min-width: 0; }
 .bh-ui .st b { display: block; font-size: 14px; font-weight: 850; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bh-ui .st span { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bh-ui .insp-note { font-size: 11.5px; color: var(--ink-2); margin: 2px 0 8px; font-weight: 650; }
+.bh-ui .insp-note { font-size: 11.5px; color: var(--ink-2); margin: 2px 0 8px; font-weight: 650; text-wrap: pretty; }
 .bh-ui .insp-actions { display: flex; gap: 8px; margin-top: 10px; }
 .bh-ui .insp-actions .btn { flex: 1; }
 .bh-ui .insp-avatar.place { background: radial-gradient(circle at 35% 30%, #fffdf4, #f1dfb8); color: #8a5a2a; }
@@ -211,20 +217,24 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .residents li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px 5px 9px; border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--hair); font-size: 12px; }
 .bh-ui .residents .btn { flex: none; }
 .bh-ui .res-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #8cc06a; }
-.bh-ui .res-text { flex: 1; min-width: 0; color: var(--ink-2); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* name, then what they are up to on a line of its own (the whole of it in the tooltip) */
+.bh-ui .res-text { flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--ink-2); font-weight: 650; line-height: 1.3; }
+.bh-ui .res-text b, .bh-ui .res-text .res-act { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bh-ui .res-text b { color: var(--ink); font-weight: 800; }
+.bh-ui .res-text .res-act { font-size: 11.5px; }
 
-/* journal: a one-line ticker of the latest entry when collapsed (the default) */
+/* journal: a two-line ticker of the latest entry when collapsed (the default) */
 /* the (possibly empty) notice stack takes the free space, keeping notices + journal docked at the bottom */
 .bh-ui .col-left > .toasts { margin-top: auto; }
 /* when the column is short the journal list gives way first (to its min-height), then the inspector scrolls */
 .bh-ui .journal { padding: 0; overflow: hidden; display: flex; flex-direction: column; flex: 0 1000 auto !important; min-height: 44px; }
+.bh-ui .journal.collapsed { min-height: 50px; }
 /* an opened journal keeps a few lines even when the inspector is tall (the inspector scrolls) */
 .bh-ui .col-left > .journal:not(.collapsed) { min-height: min(190px, 32vh); }
 .bh-ui .j-head { display: flex; align-items: center; gap: 7px; padding: 9px 8px 7px 13px; min-width: 0; }
 .bh-ui .j-head .hero-ico .ico { width: 16px; height: 16px; }
 .bh-ui .j-title { font-size: 13px; font-weight: 850; white-space: nowrap; }
-.bh-ui .j-ticker { display: none; flex: 1; min-width: 0; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.bh-ui .j-ticker { display: none; flex: 1; min-width: 0; font-size: 12px; line-height: 15px; color: var(--ink-2); overflow: hidden; font-weight: 700; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: break-word; }
 .bh-ui .j-ticker.tick { animation: tick-in .26s ease-out; }
 /* a new line rolls up into place at full opacity, so the ticker never sits blank or faded */
 @keyframes tick-in { from { transform: translateY(55%); } }
@@ -232,10 +242,15 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .j-toggle .ico { width: 16px; height: 16px; transition: transform .2s; }
 .bh-ui .journal.collapsed .j-toggle .ico { transform: rotate(180deg); }
 .bh-ui .journal.collapsed .j-list, .bh-ui .journal.collapsed .j-chips { display: none; }
-.bh-ui .journal.collapsed .j-ticker { display: block; }
+.bh-ui .journal.collapsed .j-ticker { display: -webkit-box; }
 .bh-ui .journal.collapsed .j-title { display: none; }
+/* collapsed, the unread count rides on the book icon, leaving the ticker the width */
+.bh-ui .journal.collapsed .j-head { position: relative; }
+.bh-ui .journal.collapsed .badge { position: absolute; left: 19px; top: 7px; min-width: 15px; height: 15px; padding: 0 3.5px; font-size: 9.5px; box-shadow: 0 0 0 2px #fffaf2; }
+.bh-ui .journal.collapsed .j-ticker { margin-left: 4px; }
 .bh-ui .journal.collapsed .j-toggle { margin-left: 0; }
-.bh-ui .journal.collapsed .j-head { cursor: pointer; padding-top: 7px; padding-bottom: 7px; }
+/* always two lines tall, so a short line never changes the card (and the notices above it) */
+.bh-ui .journal.collapsed .j-head { cursor: pointer; min-height: 50px; padding-top: 7px; padding-bottom: 7px; }
 .bh-ui .journal.collapsed .j-head:hover .j-ticker { color: var(--ink); }
 .bh-ui .badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--honey); color: #fff; font-size: 10.5px; font-weight: 850; flex: none; }
 .bh-ui .j-chips { display: flex; gap: 3px; padding: 0 10px 6px 12px; }
@@ -283,6 +298,8 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .sidebar.collapsed .side-toggle { margin-left: 0; }
 .bh-ui .sidebar.collapsed .side-toggle .ico { transform: rotate(180deg); }
 .bh-ui .side-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px 14px; scrollbar-width: thin; scrollbar-color: rgba(120, 90, 40, .3) transparent; }
+/* it scrolls (short windows): the last panel fades out at the bottom edge instead of being cut */
+.bh-ui .side-body.more { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 46px), rgba(0, 0, 0, .12)); mask-image: linear-gradient(180deg, #000 calc(100% - 46px), rgba(0, 0, 0, .12)); }
 
 .bh-ui .hero { display: grid; grid-template-columns: 1.12fr 1fr 1fr; gap: 7px; }
 .bh-ui .hero-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 9px 8px; border-radius: var(--r-md); background: var(--well); border: 1px solid var(--hair); min-width: 0; }
@@ -290,7 +307,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .hero-lbl { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: .01em; text-transform: none; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bh-ui .hero-tile > .hero-ico { position: absolute; top: 27px; right: 8px; opacity: .75; }
 .bh-ui .hero-val { font-size: 20px; font-weight: 850; letter-spacing: -.01em; line-height: 1.12; font-variant-numeric: tabular-nums; white-space: nowrap; color: #2f2416; }
-.bh-ui .hero-sub { font-size: 10.5px; color: var(--ink-2); font-weight: 650; line-height: 1.25; }
+.bh-ui .hero-sub { font-size: 10.5px; color: var(--ink-2); font-weight: 650; line-height: 1.25; text-wrap: balance; }
 .bh-ui .hero-sub.up { color: #3f7a2a; font-weight: 800; white-space: nowrap; }
 .bh-ui .hero-sub.warn { color: #a8432c; font-weight: 800; }
 .bh-ui .hero-bar { position: relative; height: 4px; margin: 2px 0 1px; border-radius: 999px; background: rgba(150, 100, 20, .16); overflow: hidden; }
@@ -298,7 +315,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .out-bar { display: flex; gap: 1.5px; height: 4px; margin: 2px 0 1px; border-radius: 999px; overflow: hidden; background: rgba(120, 90, 40, .12); }
 .bh-ui .out-bar i { flex: 0 1 0; min-width: 0; transition: flex-grow .4s ease-out; }
 .bh-ui .out-bar.empty i { display: none; }
-.bh-ui .status-line { display: flex; align-items: center; gap: 8px; margin: 9px 1px 9px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.bh-ui .status-line { display: flex; align-items: center; gap: 8px; margin: 9px 1px 9px; font-size: 12px; font-weight: 700; color: var(--ink-2); text-wrap: balance; }
 .bh-ui .pulse { position: relative; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #7cbc56; }
 .bh-ui .pulse::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid #7cbc56; opacity: 0; animation: pulse 2.2s ease-out infinite; }
 @keyframes pulse { 0% { transform: scale(.5); opacity: .7; } 100% { transform: scale(1.4); opacity: 0; } }
@@ -327,7 +344,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .garden-bar.low i { background: linear-gradient(90deg, #e7a06a, #d0603f); }
 /* a tick on the bar marks the whole garden, for comparison with the beds near the hive */
 .bh-ui .garden-mark { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; border-radius: 1px; background: rgba(59, 47, 34, .55); box-shadow: 0 0 0 1px rgba(255, 252, 240, .7); transition: left .5s ease-out; }
-.bh-ui .garden-sub { font-size: 10.5px; color: var(--ink-2); font-weight: 700; }
+.bh-ui .garden-sub { display: block; font-size: 10.5px; color: var(--ink-2); font-weight: 700; text-wrap: balance; }
 .bh-ui .garden { cursor: default; }
 
 .bh-ui .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 6px; }
@@ -378,7 +395,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: anti
 .bh-ui .sp-dot { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0 18%, var(--c) 22%); box-shadow: inset 0 0 0 1px rgba(60, 40, 20, .2); }
 .bh-ui .sp-drops { font-size: 7px; letter-spacing: 1px; color: var(--honey); }
 
-.bh-ui .intro { pointer-events: none; display: inline-flex; align-items: center; gap: 9px; padding: 9px 16px 9px 12px; border-radius: 999px; background: rgba(52, 40, 26, .86); color: #fff6e2; font-size: 13px; font-weight: 750; box-shadow: 0 8px 24px rgba(40, 25, 5, .3); animation: intro-in .6s cubic-bezier(.2, .8, .3, 1.2) .4s both; transition: opacity .5s, transform .5s; white-space: nowrap; }
+.bh-ui .intro { pointer-events: none; display: inline-flex; align-items: center; gap: 9px; padding: 9px 16px 9px 12px; border-radius: 999px; background: rgba(52, 40, 26, .86); color: #fff6e2; font-size: 13px; font-weight: 750; box-shadow: 0 8px 24px rgba(40, 25, 5, .3); animation: intro-in .6s cubic-bezier(.2, .8, .3, 1.2) .4s both; transition: opacity .5s, transform .5s; white-space: nowrap; text-wrap: balance; }
 .bh-ui .intro-ico .ico { width: 18px; height: 18px; color: var(--honey-light); }
 .bh-ui .intro.out { opacity: 0; transform: translateY(8px); }
 @keyframes intro-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }

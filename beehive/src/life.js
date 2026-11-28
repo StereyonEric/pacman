@@ -12,7 +12,9 @@
  *                windmill, the jetty — stop to chat, admire the flowers, open
  *                umbrellas or hurry home in the rain, and go indoors at dusk.
  *   beekeeper    Bram lives by the apiary shed and visits the hive once or twice
- *                a day: walks there, stands beside it and puffs his smoker.
+ *                a day: walks there, stands beside it and puffs his smoker (a
+ *                check-up that could not reach the hive by 18:00 waits for the
+ *                next day).
  *   the cat      Marmalade naps in favourite village spots by day and prowls at
  *                night with glinting eyes.
  *   robins       hop, peck and look about on the lawns; flit off from walkers.
@@ -92,6 +94,7 @@
   const ROBIN_COUNT = 2;
   const MOTHS_PER_LAMP = 3;
   const HARVEST_HOURS = [8, 17.5]; // the beekeeper harvests a honey-bound hive in these hours
+  const VISIT_LATEST = 18;         // a planned check-up must reach the hive by then (else it waits for tomorrow)
   const HARVEST_WORK_H = 0.35;     // in-game hours of smoking and lifting before the honey comes off
   const FLOCK_GAP_H = [1.3, 3.6];  // in-game hours between passing flocks
   const FLOCK_ALT = [170, 235];    // flock altitude (world units)
@@ -947,6 +950,12 @@
     return false;
   }
   function etaHours(v, x0, y0, x1, y1) { return (Math.hypot(x1 - x0, y1 - y0) * DETOUR) / v.def.speed / HOUR; }
+  /** In-game hours to walk the rest of the walker's current route. */
+  function routeHours(v) {
+    let len = 0, x = v.x, y = v.y;
+    for (let k = v.ri; k < v.rl; k++) { const p = waypoint(v, k); len += Math.hypot(p.x - x, p.y - y); x = p.x; y = p.y; }
+    return len / v.def.speed / HOUR;
+  }
   /** Is the hive honey-bound (supers full and sealed)? Then the beekeeper comes to harvest. */
   function hiveReady() {
     const H = BH.Hive;
@@ -1025,7 +1034,13 @@
     if (v.def.beekeeper && v.visitIdx < v.visits.length && hour >= v.visits[v.visitIdx]) {
       if ((e.rain || 0) < 0.12 && (e.storm || 0) < 0.2 && !e.isNight) {
         v.visitIdx++;
-        if (startErrand(v, 'hive', pickPoi(v, 'hive', hour))) return;
+        // a check-up must reach the hive within his working hours (no smoking the bees at dusk):
+        // a visit held up by lunch or a far errand is skipped once he could not arrive in time
+        const p = pickPoi(v, 'hive', hour);
+        if (p && hour + etaHours(v, v.x, v.y, p.x, p.y) <= VISIT_LATEST && startErrand(v, 'hive', p)) {
+          if (hour + routeHours(v) <= VISIT_LATEST) return;
+          releasePoi(v);                                     // the paths wind further than it looks
+        }
       } else if (hour < 17.5) v.visits[v.visitIdx] += 0.5;   // wait for the shower to pass
       else v.visitIdx++;
     }
@@ -3256,7 +3271,8 @@
   //   census() → {villagersOut, villagers, butterflies, dragonflies, ducks, robins, birds, moths}
   //   debug.nav (bool) — draw the walk graph and points of interest in drawAir
   //   navStats() → {nodes, edges, pois: {kind: count}}
-  //   event 'lifeEvent' {kind: 'beekeeper', text, ref} when Bram starts a hive visit
+  //   event 'lifeEvent' {kind, text, ref} when Bram reaches the hive: kind 'beekeeper' for a
+  //     check-up ('… is checking on the hive'), 'harvest' when he comes to take the full supers off
   // =====================================================================
   const Life = (BH.Life = {
     init, update, collect, drawShadows, drawAir, pick,

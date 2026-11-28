@@ -2,11 +2,13 @@
  * ---------------------------------------------------------------------------
  * Pure data: the composition of the world. BH.Layout.generate(seed) returns
  * the layout object described in docs/ARCHITECTURE.md. The macro composition
- * is hand-designed (so the garden always reads well as a storybook map); the
- * seed only adds organic jitter to trees, rocks and lily pads. A final
- * "settle" pass nudges or drops anything that would overlap something it must
- * not (a tree trunk on a path, a rock in the pond, a lamp in a flower bed…),
- * so every seed stays clean. Every other module reads BH.layout, never writes.
+ * is hand-designed (so the garden always reads well as a storybook map). The
+ * seed adds organic jitter to trees, rocks and lily pads, and every seed but the
+ * default one also varies the garden (see "New gardens" below: mirroring and
+ * swapped plantings, meadow mixes and cottage styles). A final "settle" pass
+ * nudges or drops anything that would overlap something it must not (a tree
+ * trunk on a path, a rock in the pond, a lamp in a flower bed…), so every seed
+ * stays clean. Every other module reads BH.layout, never writes.
  *
  * New gardens: the default seed (20261127) is the hand-composed garden exactly. Any other
  * seed also reshapes it (vary): the four beds around the hive trade their plantings, the

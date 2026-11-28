@@ -61,10 +61,10 @@
   const NIGHT_RGB = [50, 62, 114];                      // ≈ #1d2a55 multiply, softened so the garden stays legible
   const MOONLIT_RGB = [80, 94, 148];                    // full moon high in a clear sky
   const NO_HAZE = [255, 255, 255];
-  /** Colour grading by hour: [hour, multiply rgb, screen-haze rgb, haze alpha].
-   *  Multiply sets the exposure and the cool/warm cast; the screen haze adds the
-   *  luminous glow of low sunlight without muddying the greens. Keys are
-   *  relative to sunrise/sunset so the palette follows them. */
+  /** Colour grading by hour, night → dawn → day: [hour, multiply rgb, overlay-haze rgb,
+   *  haze alpha]. Multiply sets the exposure and the cool/warm cast; the 'overlay' haze
+   *  adds the glow of the low morning sun. Keys are relative to sunrise/sunset so the
+   *  palette follows them. From EVE_START to EVE_END the evening table takes over. */
   const AMBIENT_KEYS = [
     [0, NIGHT_RGB, NO_HAZE, 0],
     [SUNRISE - 1.6, NIGHT_RGB, NO_HAZE, 0],
@@ -77,24 +77,37 @@
     [SUNRISE + 3.3, [255, 252, 247], NO_HAZE, 0],
     [SOLAR_NOON, [255, 255, 255], NO_HAZE, 0],
     [SUNSET - 3.4, [255, 251, 243], NO_HAZE, 0],
-    // Evening: the multiply stays light and only slightly warm (strong warm multiplies
-    // strip blue from green grass and turn it olive, and gold mixed into green reads
-    // khaki); the 'overlay' glow carries the gold (an orange with green below 128 lifts
-    // red and trims green: golden, not lime) and SUN_GLOW adds the light itself.
-    [SUNSET - 1.9, [255, 247, 237], [255, 130, 58], 0.24],   // golden hour begins
-    [SUNSET - 0.9, [255, 240, 228], [255, 98, 46], 0.46],    // deep gold
-    [SUNSET - 0.2, [248, 220, 208], [255, 90, 60], 0.44],    // sunset: orange-rose
-    [SUNSET + 0.35, [168, 156, 210], [236, 128, 168], 0.16], // dusk: lavender-blue light that keeps the greens, rose afterglow
-    [SUNSET + 0.95, [106, 108, 180], [124, 110, 196], 0.05], // blue hour
     [SUNSET + 1.7, NIGHT_RGB, NO_HAZE, 0],
     [24, NIGHT_RGB, NO_HAZE, 0],
   ];
+  const NO_TINT = [255, 255, 255], NO_LIGHT = [0, 0, 0];
+  const EVE_START = SUNSET - 3.4, EVE_END = SUNSET + 1.7;
+  /** Evening grade, EVE_START → EVE_END: [hour, ambient multiply, sun-side tint, shade-side
+   *  tint, sunlight rgb]. The two tints scale the ambient multiply across the view, from the
+   *  side facing the sun (warm: trims a little green and blue) to the far side (a cool
+   *  violet-blue shade that keeps greens green and blues blue). 'Sunlight' is a
+   *  'color-dodge' from the sun's side: a per-channel gain of 255 / (255 - c), so it adds
+   *  light rather than paint. Lit grass turns a luminous honey-gold where an orange overlay
+   *  or a warm multiply made it olive or mustard, dark strokes keep their contrast, whites
+   *  go warm cream and reds glow; it fades out before the far side. */
+  const EVENING_KEYS = [
+    [EVE_START, [255, 251, 243], NO_TINT, NO_TINT, NO_LIGHT],
+    [SUNSET - 2.3, [255, 249, 238], [255, 246, 230], [236, 240, 250], [34, 14, 0]],   // ≈17:57 golden hour begins
+    [SUNSET - 1.3, [255, 247, 234], [255, 236, 224], [204, 214, 250], [90, 38, 0]],    // ≈18:57
+    [SUNSET - 0.7, [255, 245, 232], [255, 232, 222], [186, 198, 250], [100, 44, 0]],   // ≈19:33 deep honey gold
+    [SUNSET - 0.15, [252, 238, 228], [255, 232, 214], [182, 186, 238], [100, 40, 24]], // ≈20:06 sunset: orange-rose, lavender shade
+    [SUNSET + 0.1, [220, 208, 224], [255, 248, 244], [200, 202, 246], [34, 8, 32]],    // ≈20:21 rose afterglow (the gold goes with the sun)
+    [SUNSET + 0.4, [164, 158, 212], [255, 250, 250], [222, 226, 252], [34, 4, 46]],    // ≈20:39 dusk: lavender-blue light, rose-lilac glow in the west
+    [SUNSET + 0.95, [106, 108, 180], NO_TINT, [236, 238, 252], [12, 4, 30]],           // ≈21:12 blue hour
+    [EVE_END, NIGHT_RGB, NO_TINT, NO_TINT, NO_LIGHT],
+  ];
+  /** Evening gradients in "fitted" sun space, where +1 is the screen edge facing the sun and
+   *  -1 the opposite edge whatever the aspect ratio: the multiply runs from the sun-side tint
+   *  at EVE_TINT_NEAR to the shade tint at EVE_TINT_FAR; the sunlight from full at
+   *  EVE_LIGHT_NEAR to none at EVE_LIGHT_FAR (only that part of the screen is filled). */
+  const EVE_TINT_NEAR = 0.2, EVE_TINT_FAR = -0.75, EVE_LIGHT_NEAR = 0.6, EVE_LIGHT_FAR = -0.45;
   const FOG_HAZE_CSS = 'rgb(222,228,236)';             // fog scatters light: bright, low contrast
-  const HAZE_FAR = 0.12;                                // sun glow on the side away from the sun (fraction): that side falls into cool shade
-  /** Evening sunlight: a 'soft-light' honey wash on the side facing a low sun. Unlike the
-   *  overlay it raises red AND green on lit grass (a luminous honey-gold rather than a dull
-   *  mustard) and fades out across the view, so even the apiary view runs warm → cool. */
-  const SUN_GLOW_RGB = 'rgb(255,150,64)', SUN_GLOW_K = 0.65;
+  const HAZE_FAR = 0.12;                                // morning glow on the side away from the sun (fraction): that side falls into cool shade
   const LIGHTMAP_SCALE = 0.25;          // light map resolution relative to CSS px (lights are soft)
   const MAX_LIGHTS = 600;
   const LIGHT_TINT = 0.7, LIGHT_ADD = 0.42; // light-map passes: warm tint (source-over) + brightness (lighter)
@@ -105,7 +118,7 @@
   const EMISSIVE_ALPHA = 0.46;
   const GLOW_SPRITE_PX = 128;
   const GLOW_STOPS = [[0, 1], [0.12, 0.86], [0.3, 0.52], [0.52, 0.22], [0.75, 0.06], [1, 0]]; // soft glow falloff (offset, alpha)
-  const ANTISUN_TINT = [202, 210, 238]; // cool blue on the side away from a low sun (keeps greens green)
+  const ANTISUN_TINT = [202, 210, 238]; // morning: cool blue on the side away from a low sun (keeps greens green)
 
   // ---- weather -----------------------------------------------------------
   const WEATHER_TYPES = ['clear', 'partly', 'overcast', 'rain', 'storm', 'fog'];
@@ -227,10 +240,12 @@
   /** Visual state (animation-time driven). */
   const ambient = [255, 255, 255];   // multiply colour from time of day, weather and moon
   const ambientNow = [255, 255, 255]; // …plus this frame's lightning
-  const haze = [255, 255, 255, 0];  // low-sun glow ('overlay', from the sun's side): rgb + alpha
+  const haze = [255, 255, 255, 0];  // morning low-sun glow ('overlay', from the sun's side): rgb + alpha
   let fogGlow = 0;                  // even pale glow of fog ('screen')
-  let sunGlow = 0;                  // evening honey light ('soft-light', from the sun's side), see SUN_GLOW_K
-  let antisunAmt = 0;             // strength of the directional low-sun grading
+  let antisunAmt = 0;             // strength of the directional morning grading
+  const eveNear = [255, 255, 255], eveFar = [255, 255, 255]; // evening tints (sun side / shade side), see EVENING_KEYS
+  const eveLight = [0, 0, 0];     // evening sunlight ('color-dodge' from the sun's side)
+  let eveTint = false, eveLit = false; // whether the evening gradients are visible this frame
   let sceneDesat = 0;             // 0..1 how muted the colours are (grey skies, fog), see WASH_K
   let lightVis = 0;               // how visible registered lights are (0 by day)
   let fireflyActivity = 0;
@@ -639,13 +654,15 @@
 
   /** Ambient grading: time-of-day key colours, adjusted for weather, moon and lightning. */
   function computeAmbient(hour, night, mlight) {
+    const eve = hour > EVE_START && hour < EVE_END;
+    const keys = eve ? EVENING_KEYS : AMBIENT_KEYS;
     let i = 0;
-    while (i < AMBIENT_KEYS.length - 2 && hour >= AMBIENT_KEYS[i + 1][0]) i++;
-    const a = AMBIENT_KEYS[i], b = AMBIENT_KEYS[i + 1];
+    while (i < keys.length - 2 && hour >= keys[i + 1][0]) i++;
+    const a = keys[i], b = keys[i + 1];
     const t = smooth(0, 1, (hour - a[0]) / (b[0] - a[0]));
     let r = lerp(a[1][0], b[1][0], t), g = lerp(a[1][1], b[1][1], t), bl = lerp(a[1][2], b[1][2], t);
-    let hr = lerp(a[2][0], b[2][0], t), hg = lerp(a[2][1], b[2][1], t), hb = lerp(a[2][2], b[2][2], t);
-    let ha = lerp(a[3], b[3], t);
+    let hr = 255, hg = 255, hb = 255, ha = 0;
+    if (!eve) { hr = lerp(a[2][0], b[2][0], t); hg = lerp(a[2][1], b[2][1], t); hb = lerp(a[2][2], b[2][2], t); ha = lerp(a[3], b[3], t); }
 
     // moonlight lifts the night toward a cool silver-blue
     const m = mlight * night;
@@ -669,13 +686,27 @@
     ha *= (1 - 0.85 * overcast) * (1 - 0.6 * c.weatherFog);
     ha += c.mist * 0.06 * (1 - night) * (ha > 0.01 ? 1 : 0);
     fogGlow = c.weatherFog * 0.2 * (1 - night);
-    // evening only (dawn keeps its peach and rose); it hands over to the rose dusk at sunset
-    sunGlow = hour > SOLAR_NOON ? ha * SUN_GLOW_K * (1 - smooth(SUNSET - 0.35, SUNSET + 0.2, hour)) : 0;
 
     ambient[0] = r; ambient[1] = g; ambient[2] = bl;
     haze[0] = hr; haze[1] = hg; haze[2] = hb; haze[3] = ha;
-    // directional grading when the sun is low and the sky clear
-    antisunAmt = smooth(-0.08, 0.03, Env.sun.altitude) * (1 - smooth(0.1, 0.3, Env.sun.altitude)) * (1 - 0.85 * overcast) * (1 - 0.7 * Env.fog);
+    // morning: directional grading when the sun is low and the sky clear
+    antisunAmt = eve ? 0 : smooth(-0.08, 0.03, Env.sun.altitude) * (1 - smooth(0.1, 0.3, Env.sun.altitude)) * (1 - 0.85 * overcast) * (1 - 0.7 * Env.fog);
+    // evening: the warm/cool tints and the sunlight need the low sun to be seen; clouds and
+    // fog flatten them (a partly cloudy evening keeps about two thirds, an overcast one 10 %)
+    eveTint = false; eveLit = false;
+    if (eve) {
+      const k = (1 - 0.9 * smooth(0.15, 0.85, c.cloud)) * (1 - 0.75 * c.weatherFog);
+      let lit = 0, tint = 0;
+      for (let j = 0; j < 3; j++) {
+        eveNear[j] = lerp(255, lerp(a[2][j], b[2][j], t), k);
+        eveFar[j] = lerp(255, lerp(a[3][j], b[3][j], t), k);
+        eveLight[j] = lerp(a[4][j], b[4][j], t) * k;
+        tint = Math.max(tint, 255 - eveNear[j], 255 - eveFar[j]);
+        lit = Math.max(lit, eveLight[j]);
+      }
+      eveTint = tint > 1.5;
+      eveLit = lit > 1.5;
+    }
   }
 
   // ======================================================================
@@ -1363,21 +1394,25 @@
   }
 
   /** Screen-space lighting: the rain veil / grey-sky wash, the grade (a multiply tint, or
-   *  the light map when lamps or fireflies are lit) over the scene, the low-sun glow, an
-   *  additive pass for emissive things (bloom, fireflies, glints), then rain streaks. */
+   *  the light map when lamps or fireflies are lit) over the scene, the low-sun glow (morning
+   *  'overlay' or evening 'color-dodge'), an additive pass for emissive things (bloom,
+   *  fireflies, glints), then rain streaks. A clear golden hour costs two full-screen
+   *  gradient composites, plus the light map once the lamps are lit. */
   function drawLighting(ctx, view) {
     const hasLights = lightCount > 0 && lightVis > 0.01;
     const ffOn = fireflyActivity > 0.001;
     // lightning washes the scene with cold white light (applied per frame: flashes run on real time)
     const f = flash.level;
     ambientNow[0] = lerp(ambient[0], 250, f); ambientNow[1] = lerp(ambient[1], 252, f); ambientNow[2] = lerp(ambient[2], 255, f);
-    const tinted = ambientNow[0] < 254 || ambientNow[1] < 254 || ambientNow[2] < 254 || antisunAmt > 0.01;
+    const tinted = ambientNow[0] < 254 || ambientNow[1] < 254 || ambientNow[2] < 254 || antisunAmt > 0.01 || eveTint;
     drawVeil(ctx, view);
     if (tinted || hasLights || ffOn) {
       ctx.globalCompositeOperation = 'multiply';
       if (!hasLights && !ffOn) {
         // daytime grading: one full-screen fill, no light map (a gradient when the sun is low)
-        if (antisunAmt > 0.01) fillSunGradient(ctx, antisunGradient(ctx), view.w, view.h);
+        if (eveTint && quality < 2) fillSunGradientFit(ctx, eveTintGradient(ctx, false), view.w, view.h, -1);
+        else if (eveTint) { ctx.fillStyle = eveFlatTint(); ctx.fillRect(0, 0, view.w, view.h); } // minimal quality: one flat fill
+        else if (antisunAmt > 0.01) fillSunGradient(ctx, antisunGradient(ctx), view.w, view.h);
         else { ctx.fillStyle = rgbString(ambientNow); ctx.fillRect(0, 0, view.w, view.h); }
       } else {
         renderLightMap(view, hasLights, ffOn);
@@ -1386,7 +1421,7 @@
       }
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (haze[3] > 0.004 || fogGlow > 0.004) drawHaze(ctx, view);
+    if (haze[3] > 0.004 || fogGlow > 0.004 || eveLit) drawHaze(ctx, view);
     drawEmissive(ctx, view, hasLights, ffOn);
     drawRainStreaks(ctx, view);
     lightCount = 0;
@@ -1421,10 +1456,55 @@
     return antisunGradMain;
   }
 
-  /** Glow of low sunlight, strongest on the side facing the sun. 'overlay' warms the
-   *  mid-tones and keeps contrast (a 'screen' glow washed the greens out to khaki);
-   *  fog adds an even, pale 'screen' brightness on top. */
-  let hazeGrad = null, hazeGradKey = -1, sunGlowGrad = null;
+  /** Evening multiply: ambient × the sun-side tint, running across the view into ambient ×
+   *  the shade tint (see EVENING_KEYS). One cached gradient per target (the screen and the
+   *  light map), rebuilt when a colour moves by two levels. */
+  const eveGrad = [null, null], eveGradKey = [-1, -1];
+  function eveTintGradient(c, lightMap) {
+    const s = lightMap ? 1 : 0;
+    const nr = (ambientNow[0] * eveNear[0]) / 255, ng = (ambientNow[1] * eveNear[1]) / 255, nb = (ambientNow[2] * eveNear[2]) / 255;
+    const fr = (ambientNow[0] * eveFar[0]) / 255, fg = (ambientNow[1] * eveFar[1]) / 255, fb = (ambientNow[2] * eveFar[2]) / 255;
+    const key = (((nr >> 1) * 128 + (ng >> 1)) * 128 + (nb >> 1)) * 2097152 + ((fr >> 1) * 128 + (fg >> 1)) * 128 + (fb >> 1);
+    if (key !== eveGradKey[s] || !eveGrad[s]) {
+      eveGradKey[s] = key;
+      eveGrad[s] = twoStopGradient(c, EVE_TINT_NEAR, EVE_TINT_FAR, rgbString3(nr, ng, nb, true), rgbString3(fr, fg, fb, true));
+    }
+    return eveGrad[s];
+  }
+
+  /** The evening multiply as one flat colour (its value at the centre of the view), for
+   *  quality 2: a solid fill rasterises in about a third of the time of a gradient. */
+  function eveFlatTint() {
+    const k = EVE_TINT_NEAR / (EVE_TINT_NEAR - EVE_TINT_FAR);
+    return rgbString3(ambientNow[0] * lerp(eveNear[0], eveFar[0], k) / 255, ambientNow[1] * lerp(eveNear[1], eveFar[1], k) / 255,
+      ambientNow[2] * lerp(eveNear[2], eveFar[2], k) / 255);
+  }
+
+  /** Evening sunlight: 'color-dodge' from the sun's side, fading to black (no change). */
+  let eveLightGrad = null, eveLightKey = -1;
+  function eveLightGradient(c) {
+    const r = eveLight[0], g = eveLight[1], b = eveLight[2];
+    const key = ((r >> 1) * 128 + (g >> 1)) * 128 + (b >> 1);
+    if (key !== eveLightKey || !eveLightGrad) {
+      eveLightKey = key;
+      eveLightGrad = twoStopGradient(c, EVE_LIGHT_NEAR, EVE_LIGHT_FAR, rgbString3(r, g, b, true), 'rgb(0,0,0)');
+    }
+    return eveLightGrad;
+  }
+
+  /** Two stops at 0 and 1 (the cheap case for the rasteriser), placed along fitted sun space. */
+  function twoStopGradient(c, xNear, xFar, near, far) {
+    const grad = c.createLinearGradient(xNear, 0, xFar, 0);
+    grad.addColorStop(0, near);
+    grad.addColorStop(1, far);
+    return grad;
+  }
+
+  /** Glow of low sunlight, strongest on the side facing the sun. In the morning an
+   *  'overlay' warms the mid-tones and keeps contrast (a 'screen' glow washed the greens
+   *  out to khaki); in the evening a 'color-dodge' adds honey sunlight (see EVENING_KEYS).
+   *  Fog adds an even, pale 'screen' brightness on top. */
+  let hazeGrad = null, hazeGradKey = -1;
   function drawHaze(ctx, view) {
     if (haze[3] > 0.004) {
       const r = haze[0] | 0, g = haze[1] | 0, b = haze[2] | 0;
@@ -1436,12 +1516,12 @@
       ctx.globalCompositeOperation = 'overlay';
       ctx.globalAlpha = clamp(haze[3], 0, 1);
       fillSunGradient(ctx, hazeGrad, view.w, view.h);
-      if (sunGlow > 0.004 && quality < 2) {
-        if (!sunGlowGrad) sunGlowGrad = unitSunGradient(ctx, SUN_GLOW_RGB, 'rgba(255,150,64,0.4)', 'rgba(255,150,64,0)');
-        ctx.globalCompositeOperation = 'soft-light';
-        ctx.globalAlpha = clamp(sunGlow, 0, 1);
-        fillSunGradient(ctx, sunGlowGrad, view.w, view.h);
-      }
+    }
+    if (eveLit) {
+      // only the part of the screen the light reaches is filled (black beyond it is a no-op)
+      ctx.globalCompositeOperation = 'color-dodge';
+      ctx.globalAlpha = 1;
+      fillSunGradientFit(ctx, eveLightGradient(ctx), view.w, view.h, EVE_LIGHT_FAR);
     }
     if (fogGlow > 0.004) {
       ctx.globalCompositeOperation = 'screen';
@@ -1477,6 +1557,26 @@
     c.restore();
   }
 
+  /** Fill a w×h surface with a gradient in fitted sun space, where x = +1 is the screen edge
+   *  facing the sun and -1 the opposite edge whatever the aspect ratio, so the evening
+   *  light runs across the whole view on a wide screen and a phone alike. Only the band
+   *  from x = xFar to the sun-side edge is filled. */
+  function fillSunGradientFit(c, grad, w, h, xFar) {
+    const sun = Env.sun;
+    const angle = Math.atan2(sun.dirY * SHADOW_Y_FORESHORTEN, sun.dirX);
+    const ca = Math.abs(Math.cos(angle)), sa = Math.abs(Math.sin(angle));
+    const span = Math.max(1, (w * ca + h * sa) / 2);
+    const ry = (w * sa + h * ca) / (2 * span) + 0.02;
+    const x0 = xFar <= -1 ? -1.02 : xFar;
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.rotate(angle);
+    c.scale(span, span);
+    c.fillStyle = grad;
+    c.fillRect(x0, -ry, 1.02 - x0, 2 * ry);
+    c.restore();
+  }
+
   /** rgb() string for three channels; `fresh` skips the one-entry cache (for gradient stops). */
   let rgb3Str = '', rgb3Key = -1;
   function rgbString3(r, g, b, fresh) {
@@ -1506,8 +1606,13 @@
     lc.setTransform(1, 0, 0, 1, 0, 0);
     lc.globalCompositeOperation = 'source-over';
     lc.globalAlpha = 1;
-    lc.fillStyle = rgbString(ambientNow);
-    lc.fillRect(0, 0, w, h);
+    if (eveTint) {
+      // evening: the same warm-to-cool multiply as without lights
+      fillSunGradientFit(lc, eveTintGradient(lc, true), w, h, -1);
+    } else {
+      lc.fillStyle = rgbString(ambientNow);
+      lc.fillRect(0, 0, w, h);
+    }
 
     if (antisunAmt > 0.01) {
       // low sun: the side facing it stays warm and bright, the far side falls into cool violet shade
@@ -1789,8 +1894,9 @@
     },
 
     /** Render quality (called by main's governor through BH.call): 0 full; 1 drops the
-     *  vignette, the grey-sky colour wash and cloud shadows; 2 also drops pollen motes
-     *  and draws half the rain streaks and no evening sun glow (soft-light pass). */
+     *  vignette, the grey-sky colour wash and cloud shadows; 2 also drops pollen motes,
+     *  draws half the rain streaks and grades the evening with one flat warm multiply
+     *  instead of the warm-to-cool gradient (the sunlight pass stays). */
     setQuality(level) {
       const q = clamp(Math.round(Number(level) || 0), 0, 2);
       if (q === quality) return;
