@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hive Meadow · a living beehive</title>
+  <meta name="description" content="A living 2D beehive ecosystem: bees forage a sunlit garden, carry nectar home and fill the comb with honey.">
+  <meta name="theme-color" content="#8fd0f0">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="scene" role="img" aria-label="Animated meadow with a village, flowers and a beehive where bees carry nectar home"></canvas>
+
+  <header class="hud hud-top">
+    <div class="card brand">
+      <div class="logo" aria-hidden="true">🐝</div>
+      <div>
+        <h1>Hive Meadow</h1>
+        <p id="subtitle" class="subtitle">A new colony moves in.</p>
+      </div>
+    </div>
+    <div class="card clock" aria-live="off">
+      <div class="clock-main">
+        <span id="clockTime" class="clock-time">08:36</span>
+        <span id="clockPhase" class="clock-phase">Daytime</span>
+      </div>
+      <div class="clock-side">
+        <span id="weatherIcon" class="wicon" aria-hidden="true">☀️</span>
+        <span id="weatherLabel" class="wlabel">Clear skies</span>
+        <span id="tempVal" class="temp">18°C</span>
+      </div>
+    </div>
+  </header>
+
+  <aside class="card hud hud-stats" aria-label="Colony statistics">
+    <section class="honey-block">
+      <div class="label">Honey stored</div>
+      <div class="honey-row">
+        <strong id="honeyVal" class="honey-val">0</strong><span class="unit">g</span>
+        <span id="rateVal" class="rate">0 g/min</span>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="honeyBar"></i></div>
+      <div class="comb-line"><span>Comb filled</span><strong id="combPct">0%</strong></div>
+    </section>
+
+    <section class="tiles">
+      <div class="tile"><span>Bees out</span><strong id="beesOut">0</strong></div>
+      <div class="tile"><span>In the hive</span><strong id="beesIn">0</strong></div>
+      <div class="tile"><span>Carrying nectar</span><strong id="beesLoaded">0</strong></div>
+      <div class="tile"><span>Flowers open</span><strong id="bloomVal">0</strong></div>
+      <div class="tile"><span>Nectar loads</span><strong id="nectarVal">0.0</strong></div>
+      <div class="tile"><span>Home visits</span><strong id="tripsVal">0</strong></div>
+    </section>
+
+    <section class="spark-block">
+      <div class="label">Honey over time</div>
+      <canvas id="spark" aria-hidden="true"></canvas>
+    </section>
+
+    <section class="events-block">
+      <div class="label">Colony log</div>
+      <ul id="eventsList" class="events"></ul>
+    </section>
+  </aside>
+
+  <aside id="inspect" class="card hud inspect hidden" aria-label="Bee details">
+    <div class="inspect-head">
+      <div>
+        <div class="label">Worker bee</div>
+        <h2 id="inspectName">Buzzy</h2>
+      </div>
+      <button id="inspectClose" class="icon-btn" aria-label="Close bee details">✕</button>
+    </div>
+    <p class="inspect-state"><span class="dot"></span><span id="inspectState">resting</span></p>
+    <div class="load">
+      <div class="comb-line"><span>Nectar load</span><strong id="inspectLoad">0%</strong></div>
+      <div class="bar small"><i id="inspectLoadBar"></i></div>
+    </div>
+    <dl class="inspect-facts">
+      <div><dt>Home visits</dt><dd id="inspectTrips">0</dd></div>
+      <div><dt>Nectar delivered</dt><dd id="inspectNectar">0.0</dd></div>
+      <div class="wide"><dt>Favourite flower</dt><dd id="inspectFav">none yet</dd></div>
+    </dl>
+  </aside>
+
+  <footer class="hud controls" aria-label="Simulation controls">
+    <button id="btnPlay" class="btn primary" aria-label="Pause">❚❚ Pause</button>
+    <div class="seg" role="group" aria-label="Simulation speed">
+      <button class="seg-btn" data-speed="1" aria-pressed="true">1×</button>
+      <button class="seg-btn" data-speed="2" aria-pressed="false">2×</button>
+      <button class="seg-btn" data-speed="4" aria-pressed="false">4×</button>
+    </div>
+    <label class="slider">
+      <span>Time</span>
+      <input id="timeSlider" type="range" min="0" max="24" step="0.02" value="8.6" aria-label="Time of day">
+      <output id="timeLabel">08:36</output>
+    </label>
+    <div class="seg" role="group" aria-label="Weather">
+      <button class="seg-btn" data-weather="auto" aria-pressed="true">Auto</button>
+      <button class="seg-btn" data-weather="clear" aria-pressed="false">Clear</button>
+      <button class="seg-btn" data-weather="cloudy" aria-pressed="false">Cloudy</button>
+      <button class="seg-btn" data-weather="rain" aria-pressed="false">Rain</button>
+    </div>
+    <button id="btnLabels" class="btn" aria-pressed="false" title="Show bee names and states (L)">Labels</button>
+    <button id="btnHide" class="btn" title="Hide the panels for a clean view (H)">Hide UI</button>
+    <button id="btnReset" class="btn danger" title="Start a new colony">Reset</button>
+  </footer>
+
+  <p class="keys hud" aria-hidden="true">Space pause · 1–3 speed · L labels · H hide UI · click a bee to inspect it</p>
+
+  <script src="js/util.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/env.js"></script>
+  <script src="js/hive.js"></script>
+  <script src="js/flowers.js"></script>
+  <script src="js/bees.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
