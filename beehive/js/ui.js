@@ -43,8 +43,24 @@
     els.slider.addEventListener('input', () => { S.hour = Number(els.slider.value); acc = 1; });
     els.labels.addEventListener('click', () => UI.toggleLabels());
     els.hide.addEventListener('click', () => document.body.classList.toggle('ui-hidden'));
+    // Two-step reset built into the page: the first click arms it, the second confirms.
+    let resetArmedUntil = 0;
     els.reset.addEventListener('click', () => {
-      if (window.confirm('Reset the colony? Honey and comb progress will be cleared.')) onReset && onReset();
+      const now = Date.now();
+      if (now < resetArmedUntil) {
+        resetArmedUntil = 0;
+        els.reset.textContent = 'Reset';
+        onReset && onReset();
+        return;
+      }
+      resetArmedUntil = now + 3000;
+      els.reset.textContent = 'Click again to reset';
+      setTimeout(() => {
+        if (Date.now() >= resetArmedUntil) {
+          resetArmedUntil = 0;
+          els.reset.textContent = 'Reset';
+        }
+      }, 3100);
     });
     els.iClose.addEventListener('click', () => UI.select(null));
 
