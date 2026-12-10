@@ -1,0 +1,2011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Meadow Hive · a living beehive simulation</title>
+<style>
+  :root{
+    --ink:#fbf4df; --muted:#c7bfa3; --faint:#918b74;
+    --honey:#ffc24a; --honey-deep:#e38a12;
+    --glass:rgba(14,22,17,.58); --glass-line:rgba(255,236,190,.14);
+    --card:rgba(255,255,255,.045);
+    --shadow:0 22px 60px -18px rgba(0,0,0,.6);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#17301f;color:var(--ink);
+    font-family:"Segoe UI Variable","Inter","Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;user-select:none}
+  #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #scene.plant{cursor:cell}
+  #scene.pick{cursor:pointer}
+  #vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 42%, transparent 52%, rgba(6,14,10,.42) 100%)}
+  .glass{background:var(--glass);backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);
+    border:1px solid var(--glass-line);box-shadow:var(--shadow);border-radius:20px}
+
+  /* ---------- sidebar ---------- */
+  #hud{position:fixed;top:16px;right:16px;bottom:100px;width:322px;padding:14px;overflow:auto;
+    display:flex;flex-direction:column;gap:12px;z-index:4;
+    scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent;
+    transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .4s ease}
+  body.hud-hidden #hud{transform:translateX(calc(100% + 30px));opacity:0;pointer-events:none}
+  #hudOpen{position:fixed;top:16px;right:16px;z-index:3;display:none}
+  body.hud-hidden #hudOpen{display:inline-flex}
+  .brand{display:flex;align-items:center;gap:12px;padding:2px 2px 4px}
+  .logo{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:24px;
+    background:linear-gradient(145deg,#ffd76a,#e38a12);box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),0 8px 18px -6px rgba(255,170,40,.6)}
+  .brand h1{margin:0;font:700 19px/1.1 Georgia,"Iowan Old Style","Palatino Linotype",serif;letter-spacing:.2px}
+  .brand .sub{margin:3px 0 0;font-size:11.5px;color:var(--muted)}
+  .icon-btn{margin-left:auto;width:30px;height:30px;border-radius:10px;border:1px solid var(--glass-line);
+    background:var(--card);color:var(--ink);cursor:pointer;font-size:13px;display:grid;place-items:center}
+  .icon-btn:hover{background:rgba(255,255,255,.12)}
+  .card{background:var(--card);border:1px solid var(--glass-line);border-radius:16px;padding:12px}
+  .card-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:9px}
+  h2{margin:0;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .muted{color:var(--muted)} .small{font-size:11.5px}
+  .clock{display:flex;align-items:center;gap:12px}
+  .sky-ico{font-size:30px;filter:drop-shadow(0 4px 10px rgba(255,200,80,.35))}
+  .clock-main{flex:1;min-width:0}
+  .clock-time{font:700 26px/1 Georgia,"Iowan Old Style",serif;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+  .clock-sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .pill{font-size:12px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--glass-line);white-space:nowrap}
+  .comb-cv{display:block;width:100%;height:214px;border-radius:12px}
+  .bar{height:7px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:10px}
+  .bar i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#ffe07a,#f39a12);transition:width .6s ease}
+  .row{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .stat{background:var(--card);border:1px solid var(--glass-line);border-radius:14px;padding:9px 11px}
+  .stat b{display:block;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff5d6;line-height:1.15}
+  .stat span{font-size:11px;color:var(--muted)}
+  .spark-cv{display:block;width:100%;height:58px}
+  .inspect{font-size:12.5px;line-height:1.5;min-height:58px}
+  .inspect b{color:#fff3cf}
+  .meter{height:6px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;margin:6px 0 2px}
+  .meter i{display:block;height:100%;background:linear-gradient(90deg,#9be36d,#ffd34d);border-radius:inherit}
+  .log-card{min-height:0}
+  #log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;max-height:230px;overflow:auto}
+  #log li{display:grid;grid-template-columns:38px 1fr;gap:8px;font-size:12px;line-height:1.4;animation:fadeIn .6s ease}
+  #log time{color:var(--faint);font-variant-numeric:tabular-nums;font-size:11px;padding-top:1px}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+
+  /* ---------- dock ---------- */
+  #dock{position:fixed;left:16px;right:354px;bottom:16px;z-index:5;display:flex;flex-wrap:wrap;gap:10px 18px;
+    align-items:center;justify-content:center;padding:12px 16px;transition:right .5s cubic-bezier(.2,.8,.2,1)}
+  body.hud-hidden #dock{right:16px}
+  .grp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}
+  .field{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+  .field output{min-width:46px;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right;font-size:12px}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:116px;height:4px;border-radius:9px;
+    background:rgba(255,255,255,.2);outline:none;margin:0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--honey);box-shadow:0 0 0 4px rgba(255,194,74,.18);cursor:pointer;border:0}
+  input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--honey);border:0}
+  .round{width:46px;height:46px;border-radius:50%;border:0;cursor:pointer;font-size:16px;color:#2a1a05;
+    background:linear-gradient(145deg,#ffe07a,#f39a12);box-shadow:0 8px 18px -6px rgba(255,170,40,.65),inset 0 -2px 0 rgba(0,0,0,.15)}
+  .round:active{transform:scale(.96)}
+  .seg{display:inline-flex;background:rgba(255,255,255,.06);border-radius:999px;padding:3px;border:1px solid var(--glass-line)}
+  .seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;padding:6px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
+  .seg button:hover{color:var(--ink)}
+  .seg button.on{background:var(--honey);color:#2a1a05;font-weight:650}
+  .chip{border:1px solid var(--glass-line);background:rgba(255,255,255,.06);color:var(--ink);font:inherit;font-size:12px;
+    padding:7px 12px;border-radius:999px;cursor:pointer}
+  .chip:hover{background:rgba(255,255,255,.14)}
+  .chip.on{background:rgba(255,194,74,.2);border-color:rgba(255,194,74,.5)}
+  kbd{font:600 10.5px ui-monospace,Menlo,monospace;background:rgba(255,255,255,.1);border-radius:5px;padding:1px 5px;color:var(--ink)}
+
+  /* ---------- tooltip ---------- */
+  #tip{position:fixed;left:0;top:0;z-index:9;pointer-events:none;opacity:0;transform:translate(-50%,calc(-100% - 14px));
+    transition:opacity .15s ease;font-size:12px;padding:7px 10px;border-radius:12px;white-space:nowrap;background:rgba(14,22,17,.88);
+    border:1px solid var(--glass-line);box-shadow:var(--shadow)}
+  #tip.show{opacity:1}
+
+  /* ---------- intro ---------- */
+  body:not(.ready) #hud, body:not(.ready) #dock{opacity:0;transform:translateY(10px)}
+  #hud,#dock{transition:opacity .9s ease .2s, transform .9s ease .2s}
+  body.ready #dock{transform:none}
+
+  /* ---------- small screens ---------- */
+  @media (max-width:880px){
+    #hud{top:auto;left:10px;right:10px;bottom:220px;width:auto;max-height:calc(100vh - 240px)}
+    #dock{left:10px;right:10px;bottom:10px;padding:10px;gap:8px}
+    body.hud-hidden #dock{right:10px}
+    input[type=range]{width:90px}
+    body:not(.hud-hidden) #hud{transform:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Animated meadow with a beehive"></canvas>
+<div id="vignette" aria-hidden="true"></div>
+
+<aside id="hud" class="glass" aria-label="Colony dashboard">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">🐝</div>
+    <div>
+      <h1>Meadow Hive</h1>
+      <p class="sub">A living apiary · simulated</p>
+    </div>
+    <button id="hudClose" class="icon-btn" title="Hide panel (H)" aria-label="Hide panel">✕</button>
+  </div>
+
+  <section class="card clock">
+    <div id="clockIco" class="sky-ico">☀️</div>
+    <div class="clock-main">
+      <div id="clockTime" class="clock-time">08:30</div>
+      <div id="clockSub" class="clock-sub">Day 1 · Morning</div>
+    </div>
+    <div id="weatherBadge" class="pill">⛅ Cloudy</div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Observation frame</h2><span id="combPct" class="muted small">0% full</span></div>
+    <canvas id="combCv" class="comb-cv" aria-label="Close-up of the honeycomb"></canvas>
+    <div class="bar"><i id="combBar"></i></div>
+    <div class="row small muted"><span id="jarsTxt">0 jars harvested</span><span id="capTxt">0 cells capped</span></div>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><b id="stWorkers">0</b><span>Workers</span></div>
+    <div class="stat"><b id="stForage">0</b><span>Out foraging</span></div>
+    <div class="stat"><b id="stInside">0</b><span>In the hive</span></div>
+    <div class="stat"><b id="stNectar">0%</b><span>Garden nectar</span></div>
+    <div class="stat"><b id="stBloom">0</b><span>Flowers in bloom</span></div>
+    <div class="stat"><b id="stTrips">0</b><span>Nectar trips</span></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Honey income</h2><span id="rateTxt" class="muted small">0 g / min</span></div>
+    <canvas id="sparkCv" class="spark-cv" aria-label="Honey income over the last two minutes"></canvas>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Inspector</h2></div>
+    <div id="inspect" class="inspect muted">Click a bee or a flower to inspect it.</div>
+  </section>
+
+  <section class="card log-card">
+    <div class="card-h"><h2>Colony log</h2></div>
+    <ol id="log"></ol>
+  </section>
+</aside>
+
+<button id="hudOpen" class="chip" title="Show panel (H)">Show panel</button>
+
+<nav id="dock" class="glass" aria-label="Simulation controls">
+  <div class="grp">
+    <button id="btnPlay" class="round" title="Pause / play (Space)" aria-label="Pause">❚❚</button>
+    <div class="field"><label for="speed">Speed</label><input id="speed" type="range" min="0.25" max="4" step="0.25" value="1"><output id="speedOut">1×</output></div>
+    <div class="field"><label for="time">Time</label><input id="time" type="range" min="0" max="24" step="0.05" value="8.5"><output id="timeOut">08:30</output></div>
+  </div>
+  <div class="grp">
+    <div class="field"><label for="bees">Bees</label><input id="bees" type="range" min="6" max="60" step="1" value="24"><output id="beesOut">24</output></div>
+  </div>
+  <div class="grp">
+    <div class="seg" id="weatherSeg" role="group" aria-label="Weather">
+      <button data-w="auto" class="on">Auto</button>
+      <button data-w="sun">☀ Sun</button>
+      <button data-w="cloud">⛅ Cloud</button>
+      <button data-w="rain">🌧 Rain</button>
+      <button data-w="storm">⛈ Storm</button>
+    </div>
+  </div>
+  <div class="grp">
+    <div class="seg" id="toolSeg" role="group" aria-label="Tool">
+      <button data-t="inspect" class="on" title="Inspect (I)">🔍 Inspect</button>
+      <button data-t="plant" title="Plant a flower by clicking the meadow (P)">🌸 Plant</button>
+    </div>
+    <button id="btnTrails" class="chip on" title="Show flight trails (T)">Trails</button>
+    <button id="btnHarvest" class="chip" title="Extract honey from the comb now">Harvest</button>
+  </div>
+</nav>
+
+<div id="tip" role="status"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   Meadow Hive — a living apiary simulation
+   • World: canvas, drawn in virtual units (1200×720) scaled to the window.
+   • Colony: bees are agents with a state machine (inside → out → forage →
+     back → enter → unload). Flowers have bloom cycles, nectar regrowth and
+     open/close with daylight. Foragers recruit each other with waggle dances.
+   • Hive: a comb model (16×9 cells, brood nest in the centre). Nectar is
+     converted to honey cell by cell, bottom-up; full frames are harvested.
+   • Environment: a 3-minute day/night cycle, Markov weather, wind gusts,
+     storms with lightning, fireflies at night, drifting cherry petals.
+   ===================================================================== */
+
+/* ---------- constants ---------- */
+const VW = 1200, VH = 720, HORIZON = 430;
+const DAY_SECONDS = 180;                 // one full day at 1× speed
+const SQ3 = Math.sqrt(3), TAU = Math.PI * 2;
+const COMB = { cols: 16, rows: 9 };
+const CELL_GRAMS = 2.5, JAR_GRAMS = 340;
+const HIVE = {
+  cx: 470, x0: 392, x1: 548, roofTop: 378, eave: 446, mid: 500, base: 556, ground: 566,
+  slot: { x: 470, y: 548 }, landing: { x: 470, y: 563 },
+};
+const BASE_Y = 440;                      // village base line
+const CHERRY = { x: 570, y: 452, top: { x: 570, y: 322 } };
+const OAK = { x: 96, y: 508 };
+const POND = { x: 200, y: 650, rx: 84, ry: 26 };
+const WELL = { x: 600, y: 464 };
+const VILLAGE_BOX = { x0: 596, x1: 884, y0: 352, y1: 470 };
+const HOUSES = [
+  { x: 612, w: 50, h: 36, wall: [247, 232, 200], roof: [182, 86, 64], chim: false },
+  { x: 668, w: 42, h: 30, wall: [190, 226, 234], roof: [70, 104, 128], chim: false },
+  { x: 716, w: 58, h: 44, wall: [247, 206, 170], roof: [146, 60, 48], chim: true },
+  { x: 780, w: 46, h: 34, wall: [236, 238, 196], roof: [200, 122, 60], chim: false },
+];
+const LAMPS = [{ x: 694, y: 448 }, { x: 806, y: 450 }];
+const WINDMILL = { x: 856, y: 440 };
+const PATH = makePoly([
+  [292, 636], [352, 606], [418, 584], [492, 572], [548, 556],
+  [600, 528], [650, 500], [700, 478], [748, 466], [800, 462],
+]);
+
+const WEATHER = {
+  sun:   { label: 'Sunny',  icon: '☀️',  cover: 2.2,  rain: 0 },
+  cloud: { label: 'Cloudy', icon: '⛅',  cover: 6.5,  rain: 0 },
+  rain:  { label: 'Rain',   icon: '🌧️', cover: 10,   rain: 1 },
+  storm: { label: 'Storm',  icon: '⛈️', cover: 11.5, rain: 1.5 },
+};
+const NEXT_W = {
+  sun:   { sun: .45, cloud: .45, rain: .10 },
+  cloud: { sun: .30, cloud: .35, rain: .30, storm: .05 },
+  rain:  { cloud: .50, rain: .30, storm: .10, sun: .10 },
+  storm: { rain: .60, cloud: .40 },
+};
+
+const SKY = [
+  [0,    [7, 13, 34],   [22, 33, 74]],
+  [4.6,  [12, 20, 52],  [44, 50, 98]],
+  [5.7,  [40, 52, 104], [236, 140, 110]],
+  [6.8,  [84, 132, 196],[255, 196, 140]],
+  [8.6,  [96, 170, 236],[196, 232, 255]],
+  [15.5, [84, 166, 234],[214, 240, 255]],
+  [17.7, [76, 104, 176],[255, 176, 122]],
+  [18.8, [44, 46, 98], [232, 118, 104]],
+  [19.9, [22, 26, 62], [60, 60, 112]],
+  [21.5, [9, 15, 38],  [26, 38, 80]],
+  [24,   [7, 13, 34],  [22, 33, 74]],
+];
+
+/* FLOWER TYPES: head radius (virtual px), stem range, petal count, palette */
+const FT = {
+  daisy:      { w: 3, stem: [30, 44], head: 7.2, n: 12, colors: ['#fffdf2', '#f6f3e2'], core: '#ffc52e', shape: 'radial', leaf: true },
+  poppy:      { w: 2, stem: [28, 40], head: 8.2, n: 5,  colors: ['#ff4d3d', '#ff6b3d', '#e8332c'], core: '#2a1716', shape: 'radial', leaf: true },
+  cornflower: { w: 2, stem: [30, 42], head: 6.2, n: 9,  colors: ['#4f8cff', '#6aa4ff', '#3f74e0'], core: '#fff3c4', shape: 'radial' },
+  tulip:      { w: 2, stem: [34, 48], head: 6.6, colors: ['#ff4f8b', '#ffd23f', '#b957e0', '#ff8a3d'], shape: 'cup', leaf: true },
+  lavender:   { w: 2, stem: [42, 60], head: 5,   colors: ['#9b6cf2', '#b08cff', '#8a5ae0'], shape: 'spike', leaf: true },
+  clover:     { w: 2, stem: [9, 15],  head: 4.6, colors: ['#ff9fc7', '#fff1f7', '#ffb8d6'], shape: 'ball' },
+  sunflower:  { w: 1, stem: [64, 82], head: 11, n: 16, colors: ['#ffc61a', '#ffd53d'], core: '#5a3418', shape: 'radial', big: true, back: true, leaf: true },
+};
+const FT_NAMES = { daisy: 'Daisy', poppy: 'Poppy', cornflower: 'Cornflower', tulip: 'Tulip', lavender: 'Lavender', clover: 'White clover', sunflower: 'Sunflower' };
+const FT_KEYS = Object.keys(FT);
+
+/* ---------- helpers ---------- */
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[(Math.random() * arr.length) | 0];
+const hexC = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const rgba = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const rgbS = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
+function segDist(px, py, ax, ay, bx, by) {
+  const vx = bx - ax, vy = by - ay;
+  const t = clamp(((px - ax) * vx + (py - ay) * vy) / ((vx * vx + vy * vy) || 1), 0, 1);
+  return Math.hypot(px - ax - vx * t, py - ay - vy * t);
+}
+function makePoly(pts) {
+  const lens = [0];
+  for (let i = 1; i < pts.length; i++) lens.push(lens[i - 1] + dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+  return { pts, lens, total: lens[lens.length - 1] };
+}
+function polyDist(P, x, y) {
+  let m = 1e9;
+  for (let i = 1; i < P.pts.length; i++) {
+    const a = P.pts[i - 1], b = P.pts[i];
+    m = Math.min(m, segDist(x, y, a[0], a[1], b[0], b[1]));
+  }
+  return m;
+}
+function polyAt(P, u) {
+  const d = clamp(u, 0, 1) * P.total;
+  let i = 1;
+  while (i < P.lens.length - 1 && P.lens[i] < d) i++;
+  const seg = (P.lens[i] - P.lens[i - 1]) || 1;
+  const t = clamp((d - P.lens[i - 1]) / seg, 0, 1);
+  const a = P.pts[i - 1], b = P.pts[i];
+  return [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+}
+function hexPath(c, cx, cy, r) {
+  c.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const a = (-90 + 60 * k) * Math.PI / 180;
+    const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+    if (k) c.lineTo(x, y); else c.moveTo(x, y);
+  }
+  c.closePath();
+}
+function makeGlow(rgb) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, rgba(rgb, 1));
+  gr.addColorStop(0.35, rgba(rgb, 0.42));
+  gr.addColorStop(1, rgba(rgb, 0));
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  return cv;
+}
+const GLOW = {
+  warm: makeGlow([255, 190, 96]),
+  gold: makeGlow([255, 226, 120]),
+  green: makeGlow([196, 255, 150]),
+  sun: makeGlow([255, 236, 170]),
+};
+
+/* ---------- state ---------- */
+const S = {
+  t: 0, hour: 8.5, day: 1, speed: 1, paused: false,
+  weather: 'cloud', override: null, wTimer: 40,
+  cover: 6.5, rain: 0, wind: 0.2,
+  canForage: true, flash: 0, nextBolt: 6, bolt: null,
+  beeTarget: 24, trails: true, tool: 'inspect',
+  selected: null, hover: null, cursor: null,
+  jars: 0, trips: 0, lastSec: 0, bins: new Float32Array(180),
+  log: [], logDirty: true, lastFind: -99, milestone: 0,
+};
+let flowers = [], bees = [], depth = [], beeSeq = 0;
+let grassBg = [[], [], [], []], grassFg = [[], [], [], []];
+let bushes = [], rocks = [], mushrooms = [], pines = [], stones = [];
+let fireflies = [], butterflies = [], clouds = [], stars = [], rainDrops = [];
+let petals = [], smoke = [], ripples = [], walkers = [];
+const comb = { cells: [], order: [], ptr: 0, fullT: 0 };
+
+/* ---------- event log ---------- */
+function clockStr(h) {
+  const hh = Math.floor(h) % 24, mm = Math.floor((h - Math.floor(h)) * 60);
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+function event(icon, text) {
+  S.log.unshift({ icon, text, t: clockStr(S.hour) });
+  if (S.log.length > 40) S.log.length = 40;
+  S.logDirty = true;
+}
+
+/* ---------- time, light, weather ---------- */
+const daylight = h => smooth(5.0, 7.2, h) * (1 - smooth(17.4, 19.4, h));
+const warmth = h => Math.max(Math.exp(-((h - 6.3) ** 2) / 1.4), Math.exp(-((h - 18.1) ** 2) / 1.6));
+function skyAt(h) {
+  for (let i = 0; i < SKY.length - 1; i++) {
+    const a = SKY[i], b = SKY[i + 1];
+    if (h >= a[0] && h <= b[0]) {
+      const t = (h - a[0]) / (b[0] - a[0]);
+      return { top: mix(a[1], b[1], t), bot: mix(a[2], b[2], t) };
+    }
+  }
+  return { top: SKY[0][1], bot: SKY[0][2] };
+}
+function overcast() { return clamp((S.cover - 2) / 10, 0, 1); }
+function ambient(dl) {
+  const w = clamp(warmth(S.hour), 0, 1);
+  const night = 1 - dl;
+  let a = clamp(night * 0.5 + w * 0.13, 0, 0.6);
+  let c = mix([34, 50, 104], [255, 150, 96], clamp(w * 1.3, 0, 1));
+  const gray = overcast() * 0.5 + S.rain * 0.12;
+  if (gray > 0.01) {
+    c = mix(c, [72, 82, 98], clamp(gray, 0, 0.7));
+    a = clamp(a + gray * 0.22, 0, 0.62);
+  }
+  return { c, a };
+}
+const isWet = () => S.weather === 'rain' || S.weather === 'storm';
+function nextWeather(w) {
+  const r = Math.random(); let acc = 0;
+  for (const k in NEXT_W[w]) { acc += NEXT_W[w][k]; if (r < acc) return k; }
+  return w;
+}
+function phaseName(h) {
+  if (h < 5) return 'Night'; if (h < 7) return 'Dawn'; if (h < 11) return 'Morning';
+  if (h < 15) return 'Midday'; if (h < 17.5) return 'Afternoon'; if (h < 19.5) return 'Dusk';
+  if (h < 21) return 'Evening'; return 'Night';
+}
+function setWeather(w, announce = true) {
+  const prev = S.weather;
+  if (w === prev) return;
+  S.weather = w;
+  const wetNow = isWet(), wetPrev = prev === 'rain' || prev === 'storm';
+  if (wetNow && !wetPrev) { event('🌧️', `${WEATHER[w].label} rolls in. Foragers are recalled to the hive`); recallAll(); }
+  else if (!wetNow && wetPrev) {
+    if (daylight(S.hour) > 0.3) event('🌤️', 'The rain clears. Flowers drink up and the colony gets back to work');
+    else event('🌤️', 'The rain clears. The colony waits for dawn');
+  }
+  else if (announce) event(WEATHER[w].icon, `${WEATHER[w].label} weather moves in`);
+}
+function recallAll() {
+  for (const b of bees) if (b.state === 'out' || b.state === 'forage') b.goHome();
+}
+
+/* ---------- flowers ---------- */
+function weightedType(y) {
+  const pool = FT_KEYS.filter(k => !(FT[k].back && y > 505));
+  let total = 0;
+  for (const k of pool) total += FT[k].w;
+  let r = Math.random() * total;
+  for (const k of pool) { r -= FT[k].w; if (r <= 0) return k; }
+  return pool[0];
+}
+function makeFlower(type, x, y) {
+  const T = FT[type];
+  const depthK = clamp((y - 440) / 250, 0, 1);
+  const scale = lerp(0.8, 1.45, depthK) * (T.big ? 1.15 : 1);
+  return {
+    type, T, name: FT_NAMES[type], x, y, scale,
+    h: rnd(T.stem[0], T.stem[1]),
+    color: pick(T.colors), stemColor: pick(['#3f8f3a', '#4c9a43', '#367d35']),
+    rot: Math.random() * TAU, phase: Math.random() * TAU, swayK: rnd(0.7, 1.3),
+    age: 0, life: rnd(160, 270), bloom: 0, open: 0,
+    nectar: rnd(0.35, 0.9), vigor: rnd(0.75, 1.25),
+    visitors: 0, visits: 0, recruit: 0, sway: 0,
+    hx: x, hy: y - T.stem[0] * scale,
+  };
+}
+function respawn(f) { Object.assign(f, makeFlower(weightedType(f.y), f.x, f.y)); }
+function updateFlowers(dt, dl) {
+  const wet = isWet();
+  const openT = smooth(0.2, 0.5, dl) * (wet ? 0.6 : 1);
+  for (const f of flowers) {
+    f.age += dt;
+    const L = f.age / f.life;
+    if (L >= 1) { respawn(f); continue; }
+    f.bloom = clamp(L < 0.12 ? L / 0.12 : L < 0.78 ? 1 : 1 - (L - 0.78) / 0.22, 0, 1);
+    const target = openT * (f.bloom > 0.03 ? 1 : 0);
+    f.open += (target - f.open) * Math.min(1, dt * 2.2);
+    f.nectar = Math.min(1, f.nectar + dt * 0.02 * f.vigor * f.open * (wet ? 1.7 : 1));
+    f.recruit *= Math.exp(-dt / 22);
+    const depthK = clamp((f.y - 440) / 250, 0, 1);
+    f.sway = S.wind * (4 + 5 * depthK) * f.swayK + Math.sin(S.t * 1.1 + f.phase) * 1.4;
+    f.hx = f.x + f.sway;
+    f.hy = f.y - f.h * (0.4 + 0.6 * f.bloom) * f.scale;
+  }
+}
+function drawFlower(c, f) {
+  if (f.bloom < 0.03) return;
+  const T = f.T;
+  const sc = f.scale * (0.4 + 0.6 * f.bloom);
+  const o = 0.45 + 0.55 * f.open;
+  const hx = f.hx, hy = f.hy, sx = f.x, sy = f.y;
+  c.strokeStyle = f.stemColor;
+  c.lineWidth = Math.max(1, 1.7 * f.scale);
+  c.beginPath();
+  c.moveTo(sx, sy);
+  c.quadraticCurveTo(sx + (hx - sx) * 0.15, (sy + hy) / 2, hx, hy);
+  c.stroke();
+  if (T.leaf) {
+    c.fillStyle = f.stemColor;
+    c.beginPath();
+    c.ellipse(sx + (hx - sx) * 0.25 - 4 * sc, sy + (hy - sy) * 0.45, 4.2 * sc, 1.8 * sc, -0.5, 0, TAU);
+    c.fill();
+  }
+  c.globalAlpha = 0.6 + 0.4 * f.bloom;
+  if (T.shape === 'radial') {
+    const L = T.head * sc, rx = L * 0.55 * o, ry = L * 0.24;
+    c.fillStyle = f.color;
+    c.beginPath();
+    for (let k = 0; k < T.n; k++) {
+      const a = f.rot + k * TAU / T.n;
+      const px = hx + Math.cos(a) * rx, py = hy + Math.sin(a) * rx * 0.9;
+      c.moveTo(px + rx * Math.cos(a), py + rx * Math.sin(a));
+      c.ellipse(px, py, rx, ry, a, 0, TAU);
+    }
+    c.fill();
+    c.fillStyle = T.core;
+    c.beginPath(); c.arc(hx, hy, L * 0.36, 0, TAU); c.fill();
+  } else if (T.shape === 'cup') {
+    const w = T.head * sc * 0.95, h = T.head * sc * 1.55 * (0.5 + 0.5 * f.open);
+    c.fillStyle = f.color;
+    c.beginPath();
+    c.moveTo(hx - w, hy - h);
+    c.quadraticCurveTo(hx - w * 1.1, hy + h * 0.35, hx, hy + h * 0.35);
+    c.quadraticCurveTo(hx + w * 1.1, hy + h * 0.35, hx + w, hy - h);
+    c.quadraticCurveTo(hx, hy - h * 0.4, hx - w, hy - h);
+    c.fill();
+  } else if (T.shape === 'spike') {
+    c.fillStyle = f.color;
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = (2.9 - i * 0.22) * sc, yy = hy - i * 3.4 * sc, xx = hx + Math.sin(i * 1.7) * 0.7 * sc;
+      c.moveTo(xx + r, yy); c.arc(xx, yy, r, 0, TAU);
+    }
+    c.fill();
+  } else if (T.shape === 'ball') {
+    c.fillStyle = f.color;
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = i * TAU / 6, r = 3.3 * sc, xx = hx + Math.cos(a) * r * 1.1, yy = hy + Math.sin(a) * r;
+      c.moveTo(xx + 2.4 * sc, yy); c.arc(xx, yy, 2.4 * sc, 0, TAU);
+    }
+    c.fill();
+  }
+  c.globalAlpha = 1;
+  if (S.hover && S.hover.ref === f) {
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.4;
+    c.setLineDash([3, 3]);
+    c.beginPath(); c.arc(hx, hy, T.head * sc * 1.25 + 5, 0, TAU); c.stroke();
+    c.setLineDash([]);
+  }
+}
+
+/* ---------- comb ---------- */
+function initComb() {
+  comb.cells = [];
+  for (let r = 0; r < COMB.rows; r++) for (let c = 0; c < COMB.cols; c++) {
+    comb.cells.push({ r, c, brood: r >= 3 && r <= 5 && c >= 5 && c <= 10, target: 0, fill: 0, cap: 0, pulse: 0 });
+  }
+  comb.order = comb.cells.map((_, i) => i).filter(i => !comb.cells[i].brood)
+    .sort((a, b) => {
+      const A = comb.cells[a], B = comb.cells[b];
+      return (B.r - A.r) || (Math.abs(A.c - 7.5) - Math.abs(B.c - 7.5));
+    });
+  comb.ptr = 0; comb.fullT = 0;
+}
+function updateComb(dt) {
+  const k = Math.min(1, dt * 5), kc = Math.min(1, dt * 2);
+  for (const c of comb.cells) {
+    c.fill += (c.target - c.fill) * k;
+    const ct = (c.target >= 0.999 && c.fill > 0.9) ? 1 : 0;
+    c.cap += (ct - c.cap) * kc;
+    c.pulse = Math.max(0, c.pulse - dt * 1.6);
+  }
+  const frac = comb.ptr / comb.order.length;
+  for (const m of [0.25, 0.5, 0.75, 1]) {
+    if (frac >= m - 1e-9 && S.milestone < m - 1e-9) {
+      S.milestone = m;
+      if (m < 1) event('🍯', `The comb is ${Math.round(m * 100)}% capped`);
+    }
+  }
+  if (comb.ptr >= comb.order.length) {
+    comb.fullT += dt;
+    if (comb.fullT > 2.6) harvest(true);
+  } else comb.fullT = 0;
+}
+function depositHoney(units) {
+  let rem = units, added = 0, guard = 0;
+  while (rem > 1e-5 && comb.ptr < comb.order.length && guard++ < 60) {
+    const cell = comb.cells[comb.order[comb.ptr]];
+    const room = 1 - cell.target;
+    if (room <= 1e-6) { comb.ptr++; continue; }
+    const add = Math.min(room, rem);
+    cell.target += add; rem -= add; added += add; cell.pulse = 1;
+    if (cell.target >= 0.999) { cell.target = 1; comb.ptr++; }
+  }
+  S.bins[Math.floor(S.t) % 180] += added;
+  return added;
+}
+function harvest(auto) {
+  let honey = 0;
+  for (const i of comb.order) honey += comb.cells[i].target;
+  const jar = honey / comb.order.length;
+  if (!auto && jar < 0.02) { event('🫙', 'Nothing to harvest yet. The comb is still ripening'); return; }
+  S.jars += jar;
+  for (const i of comb.order) comb.cells[i].target = 0;
+  comb.ptr = 0; comb.fullT = 0; S.milestone = 0;
+  event(auto ? '🍯' : '🫙', auto
+    ? `Comb frame full. A jar was harvested (${S.jars.toFixed(2)} jars in total)`
+    : `Harvested ${jar.toFixed(2)} jars of honey`);
+}
+function drawComb(c, x, y, w, h, mini) {
+  const { cols, rows } = COMB;
+  const r = Math.min(w / ((cols + 0.5) * SQ3), h / ((rows - 1) * 1.5 + 2));
+  const tw = (cols + 0.5) * SQ3 * r, th = ((rows - 1) * 1.5 + 2) * r;
+  const ox = x + (w - tw) / 2, oy = y + (h - th) / 2;
+  const cells = comb.cells;
+  for (let rI = 0; rI < rows; rI++) {
+    const odd = rI & 1;
+    for (let cI = 0; cI < cols; cI++) {
+      const cell = cells[rI * cols + cI];
+      const cx = ox + (cI + 0.5 + (odd ? 0.5 : 0)) * SQ3 * r;
+      const cy = oy + r + rI * 1.5 * r;
+      hexPath(c, cx, cy, r * 0.97);
+      c.fillStyle = cell.brood ? '#b98a4e' : '#dcae5e';
+      c.fill();
+      if (cell.fill > 0.004) {
+        c.save();
+        hexPath(c, cx, cy, r * 0.9);
+        c.clip();
+        const top = cy + r - cell.fill * 2 * r;
+        const g = c.createLinearGradient(0, top, 0, cy + r);
+        g.addColorStop(0, '#ffe68a'); g.addColorStop(0.45, '#f6b02e'); g.addColorStop(1, '#c96f0a');
+        c.fillStyle = g;
+        c.fillRect(cx - r, top, 2 * r, cy + r - top + 2);
+        if (!mini) { c.fillStyle = 'rgba(255,252,220,0.7)'; c.fillRect(cx - r, top, 2 * r, Math.max(0.8, r * 0.14)); }
+        c.restore();
+      }
+      if (cell.cap > 0.02) {
+        hexPath(c, cx, cy, r * 0.86);
+        c.fillStyle = `rgba(250,244,226,${(cell.cap * 0.96).toFixed(3)})`;
+        c.fill();
+        if (!mini) {
+          c.fillStyle = `rgba(190,160,100,${(cell.cap * 0.35).toFixed(3)})`;
+          c.beginPath(); c.arc(cx, cy, r * 0.2, 0, TAU); c.fill();
+        }
+      }
+      if (cell.brood && !mini) {
+        c.fillStyle = 'rgba(255,246,228,0.92)';
+        c.beginPath(); c.ellipse(cx, cy, r * 0.26, r * 0.36, 0, 0, TAU); c.fill();
+      }
+      if (cell.pulse > 0.01 && !mini) {
+        c.strokeStyle = `rgba(255,240,170,${(cell.pulse * 0.9).toFixed(3)})`;
+        c.lineWidth = 1.2;
+        c.beginPath(); c.arc(cx, cy, r * (1.1 + (1 - cell.pulse) * 0.9), 0, TAU); c.stroke();
+      }
+      hexPath(c, cx, cy, r * 0.97);
+      c.strokeStyle = mini ? 'rgba(110,64,20,0.35)' : 'rgba(120,70,20,0.5)';
+      c.lineWidth = Math.max(0.5, r * 0.1);
+      c.stroke();
+    }
+  }
+}
+
+/* ---------- world build ---------- */
+function gardenFree(x, y) {
+  if (y < HORIZON + 18 || y > VH - 22) return false;
+  const H = HIVE;
+  if (x > H.x0 - 40 && x < H.x1 + 40 && y > H.roofTop - 10 && y < H.ground + 6) return false;
+  if (x > VILLAGE_BOX.x0 && x < VILLAGE_BOX.x1 && y > VILLAGE_BOX.y0 && y < VILLAGE_BOX.y1) return false;
+  if (dist(x, y, WELL.x, WELL.y) < 18) return false;
+  if (x > OAK.x - 14 && x < OAK.x + 14 && y > OAK.y - 90 && y < OAK.y + 12) return false;
+  if (x > CHERRY.x - 14 && x < CHERRY.x + 14 && y > CHERRY.y - 90 && y < CHERRY.y + 10) return false;
+  if (((x - POND.x) / (POND.rx + 12)) ** 2 + ((y - POND.y) / (POND.ry + 10)) ** 2 < 1) return false;
+  if (polyDist(PATH, x, y) < 16) return false;
+  return true;
+}
+function makeBush(x, y, s) {
+  const blobs = [];
+  for (let i = 0; i < 9; i++) blobs.push({ dx: rnd(-1, 1) * 18 * s, dy: -rnd(0, 1) * 16 * s, r: rnd(8, 13) * s });
+  return { x, y, s, blobs, berry: Math.random() < 0.4, col: pick(['#3c8a46', '#4a9a4c', '#2f7a40']) };
+}
+function makeCanopy(cx, cy, R, n, rMin, rMax) {
+  const blobs = [];
+  for (let i = 0; i < n; i++) {
+    const a = rnd(0, TAU), d = R * Math.sqrt(Math.random());
+    blobs.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.8, r: rnd(rMin, rMax) });
+  }
+  return blobs;
+}
+const OAK_CANOPY = makeCanopy(OAK.x, OAK.y - 150, 62, 16, 20, 32);
+const CHERRY_CANOPY = makeCanopy(CHERRY.x, CHERRY.top.y, 52, 20, 16, 26);
+
+function buildWorld() {
+  flowers = []; depth = [];
+  for (let i = 0; i < 6000 && flowers.length < 120; i++) {
+    const x = rnd(-20, 1220), y = rnd(452, 700);
+    if (!gardenFree(x, y)) continue;
+    const minD = 26 + (y - 440) * 0.08;
+    let ok = true;
+    for (const f of flowers) if (Math.hypot(f.x - x, (f.y - y) * 1.7) < minD) { ok = false; break; }
+    if (ok) {
+      const f = makeFlower(weightedType(y), x, y);
+      f.age = rnd(0, f.life * 0.55);          // a meadow that is already mid-season
+      flowers.push(f);
+    }
+  }
+  grassBg = [[], [], [], []]; grassFg = [[], [], [], []];
+  for (let i = 0; i < 1000; i++) {
+    const y = rnd(440, 700), x = rnd(-10, 1210);
+    if (x > HIVE.x0 - 4 && x < HIVE.x1 + 4 && y < HIVE.ground + 4) continue;
+    if (((x - POND.x) / POND.rx) ** 2 + ((y - POND.y) / POND.ry) ** 2 < 1) continue;
+    const d = (y - 440) / 260;
+    grassBg[(Math.random() * 4) | 0].push({ x, y, h: rnd(8, 16) * (0.6 + d * 0.7) });
+  }
+  for (let i = 0; i < 130; i++) {
+    grassFg[(Math.random() * 4) | 0].push({ x: rnd(-10, 1210), y: rnd(664, 726), h: rnd(20, 34) });
+  }
+  bushes = [
+    makeBush(214, 522, 1.0), makeBush(248, 508, 0.8), makeBush(178, 534, 0.9),
+    makeBush(332, 546, 0.9), makeBush(158, 590, 0.8), makeBush(1000, 690, 1.1),
+  ];
+  rocks = [];
+  for (let i = 0; i < 26 && rocks.length < 9; i++) {
+    const x = rnd(0, 1200), y = rnd(470, 705);
+    if (gardenFree(x, y)) rocks.push({ x, y, r: rnd(3.5, 6.5), tone: pick(['#b9b3a2', '#a39d8d', '#cfc8b5']) });
+  }
+  mushrooms = [
+    { x: 118, y: 520, c: '#e8483a' }, { x: 132, y: 526, c: '#f4e6c6' }, { x: 110, y: 533, c: '#e8483a' },
+  ];
+  pines = [];
+  for (let x = -20; x < VW + 30; x += rnd(14, 26)) {
+    const y = ridgeY(x, 396, 13, 0.013, 0.7) + rnd(2, 7);
+    pines.push({ x, y, s: rnd(0.7, 1.25) });
+  }
+  stones = [];
+  for (let u = 0.01; u < 1; u += 14 / PATH.total) {
+    const [x, y] = polyAt(PATH, u);
+    stones.push({ x: x + rnd(-4, 4), y: y + rnd(-5, 5), r: rnd(3, 4.6), a: rnd(-0.4, 0.4), c: pick(['#f7eedb', '#efe3c6', '#fbf5e6']) });
+  }
+  // depth items (drawn back to front)
+  depth.push({ y: 440, draw: drawVillage });
+  depth.push({ y: CHERRY.y, draw: c => drawCherry(c) });
+  depth.push({ y: OAK.y, draw: c => drawOak(c) });
+  depth.push({ y: HIVE.ground, draw: c => drawHive(c) });
+  depth.push({ y: WELL.y, draw: c => drawWell(c) });
+  for (const b of bushes) depth.push({ y: b.y, draw: c => drawBush(c, b) });
+  for (const r of rocks) depth.push({ y: r.y, draw: c => drawRock(c, r) });
+  for (const m of mushrooms) depth.push({ y: m.y, draw: c => drawMushroom(c, m) });
+  for (const f of flowers) depth.push({ y: f.y, draw: c => drawFlower(c, f) });
+  depth.sort((a, b) => a.y - b.y);
+
+  walkers = [
+    { u: 0.2, dir: 1, v: 16, shirt: '#e25f5f', ph: 0 },
+    { u: 0.72, dir: -1, v: 13, shirt: '#5f8fe0', ph: 2 },
+  ];
+  fireflies = [];
+  for (let i = 0; i < 26; i++) {
+    fireflies.push({ x: rnd(0, 1200), y: rnd(470, 690), ang: rnd(0, TAU), v: rnd(6, 14), fr: rnd(1.2, 2.6), ph: rnd(0, TAU) });
+  }
+  butterflies = [];
+  for (let i = 0; i < 4; i++) {
+    butterflies.push({ x: rnd(100, 1100), y: rnd(300, 560), tx: 0, ty: 0, v: rnd(30, 44), flap: rnd(0, TAU), c: pick(['#ffb347', '#8fd0ff', '#ff8fb1', '#fff1a6']) });
+    const b = butterflies[i]; b.tx = b.x; b.ty = b.y;
+  }
+  clouds = [];
+  for (let i = 0; i < 12; i++) {
+    const puffs = [];
+    const n = 5 + ((Math.random() * 3) | 0);
+    for (let k = 0; k < n; k++) puffs.push({ dx: rnd(-58, 58), dy: rnd(-10, 6), r: rnd(15, 28) });
+    clouds.push({ x: rnd(-200, 1400), y: rnd(50, 230), sc: rnd(0.8, 1.5), v: rnd(4, 10), puffs });
+  }
+  stars = [];
+  for (let i = 0; i < 150; i++) stars.push({ x: rnd(0, VW), y: rnd(0, 330), r: rnd(0.8, 1.9), tw: rnd(1, 3), ph: rnd(0, TAU), b: rnd(0.4, 1) });
+  rainDrops = [];
+  for (let i = 0; i < 240; i++) rainDrops.push({ x: rnd(-100, 1300), y: rnd(-80, VH), v: rnd(620, 860), l: rnd(10, 18) });
+  petals = []; smoke = []; ripples = [];
+}
+function addFlower(type, x, y) {
+  const f = makeFlower(type, x, y);
+  flowers.push(f);
+  depth.push({ y: f.y, draw: c => drawFlower(c, f) });
+  depth.sort((a, b) => a.y - b.y);
+}
+
+/* ---------- static scenery drawing ---------- */
+function ridgeY(x, base, amp, freq, ph) {
+  return base + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 2.7 + ph * 1.9) * amp * 0.3;
+}
+function ridge(c, base, amp, freq, ph, col) {
+  c.fillStyle = col;
+  c.beginPath();
+  c.moveTo(-40, VH);
+  for (let x = -40; x <= VW + 40; x += 10) c.lineTo(x, ridgeY(x, base, amp, freq, ph));
+  c.lineTo(VW + 40, VH);
+  c.closePath();
+  c.fill();
+}
+function drawHills(c) {
+  ridge(c, 352, 26, 0.0055, 1.2, '#a9cac6');
+  ridge(c, 372, 18, 0.009, 2.4, '#8cbaa2');
+  ridge(c, 396, 13, 0.013, 0.7, '#7fbf78');
+  for (const p of pines) drawPine(c, p.x, p.y, p.s);
+}
+function drawPine(c, x, y, s) {
+  c.fillStyle = '#2f6b4f';
+  c.beginPath();
+  c.moveTo(x, y - 26 * s); c.lineTo(x - 7 * s, y - 6 * s); c.lineTo(x + 7 * s, y - 6 * s); c.closePath();
+  c.moveTo(x, y - 38 * s); c.lineTo(x - 5 * s, y - 18 * s); c.lineTo(x + 5 * s, y - 18 * s); c.closePath();
+  c.fill();
+  c.fillStyle = '#24553f';
+  c.fillRect(x - 1.2 * s, y - 6 * s, 2.4 * s, 6 * s);
+}
+function drawGround(c) {
+  const g = c.createLinearGradient(0, HORIZON, 0, VH + 120);
+  g.addColorStop(0, '#94d56c'); g.addColorStop(0.5, '#7bc256'); g.addColorStop(1, '#4f9d42');
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(-400, HORIZON + 6);
+  for (let x = -400; x <= 1600; x += 20) c.lineTo(x, HORIZON + 4 + Math.sin(x * 0.011) * 5 + Math.sin(x * 0.031) * 2);
+  c.lineTo(1600, VH + 220); c.lineTo(-400, VH + 220);
+  c.closePath(); c.fill();
+  // sunlit meadow patches
+  c.fillStyle = 'rgba(255,255,214,0.10)';
+  for (const [x, y, rx, ry] of [[240, 500, 180, 26], [700, 610, 230, 30], [1010, 520, 140, 22], [420, 690, 200, 22]]) {
+    c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill();
+  }
+  // darker shade under the oak and cherry
+  c.fillStyle = 'rgba(30,70,20,0.13)';
+  c.beginPath(); c.ellipse(OAK.x + 30, OAK.y + 4, 92, 14, 0, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(CHERRY.x + 10, CHERRY.y + 4, 74, 11, 0, 0, TAU); c.fill();
+}
+function drawPond(c) {
+  const P = POND;
+  c.fillStyle = 'rgba(40,90,40,0.25)';
+  c.beginPath(); c.ellipse(P.x + 3, P.y + 4, P.rx + 6, P.ry + 4, 0, 0, TAU); c.fill();
+  c.fillStyle = '#d9c99a';
+  c.beginPath(); c.ellipse(P.x, P.y, P.rx + 6, P.ry + 5, 0, 0, TAU); c.fill();
+  const g = c.createLinearGradient(0, P.y - P.ry, 0, P.y + P.ry);
+  g.addColorStop(0, '#9ee2f0'); g.addColorStop(1, '#2d88ad');
+  c.fillStyle = g;
+  c.beginPath(); c.ellipse(P.x, P.y, P.rx, P.ry, 0, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.22)';
+  c.beginPath(); c.ellipse(P.x - 26, P.y - 9, 30, 3.5, 0, 0, TAU); c.fill();
+  // sun glints
+  const gl = 0.5 + 0.5 * Math.sin(S.t * 1.3);
+  c.fillStyle = `rgba(255,255,255,${(0.3 + 0.35 * gl).toFixed(2)})`;
+  c.beginPath(); c.ellipse(P.x + 30 * Math.sin(S.t * 0.4), P.y + 6, 5, 1.2, 0, 0, TAU); c.fill();
+  // lily pads
+  const pads = [[-40, 6, 9], [-10, -6, 7], [22, 4, 10], [48, -4, 6], [4, 12, 6]];
+  for (const [dx, dy, r] of pads) {
+    const x = P.x + dx, y = P.y + dy + Math.sin(S.t * 0.9 + dx) * 0.8;
+    c.fillStyle = '#5aa84a';
+    c.beginPath(); c.ellipse(x, y, r, r * 0.55, 0, 0.25, TAU - 0.25); c.lineTo(x, y); c.fill();
+    c.fillStyle = 'rgba(255,240,250,0.9)';
+    if (dx === 22) { c.beginPath(); c.arc(x + 2, y - 2, 1.8, 0, TAU); c.fill(); }
+  }
+  // rain ripples
+  for (const r of ripples) {
+    c.strokeStyle = `rgba(255,255,255,${(0.6 * (1 - r.t / 1.2)).toFixed(3)})`;
+    c.lineWidth = 1;
+    c.beginPath(); c.ellipse(r.x, r.y, 3 + r.t * 14, (3 + r.t * 14) * 0.3, 0, 0, TAU); c.stroke();
+  }
+}
+function drawPath(c) {
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath();
+  PATH.pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.strokeStyle = '#c9ab72'; c.lineWidth = 20; c.stroke();
+  c.strokeStyle = '#ecd9a9'; c.lineWidth = 15; c.stroke();
+  for (const s of stones) {
+    c.fillStyle = 'rgba(120,90,50,0.25)';
+    c.beginPath(); c.ellipse(s.x + 1, s.y + 1.5, s.r * 1.25, s.r * 0.85, s.a, 0, TAU); c.fill();
+    c.fillStyle = s.c;
+    c.beginPath(); c.ellipse(s.x, s.y, s.r * 1.25, s.r * 0.85, s.a, 0, TAU); c.fill();
+  }
+}
+function drawGrass(c, fg) {
+  const cols = ['#6dbf4e', '#58a842', '#84cc5c', '#4c9a3d'];
+  for (let k = 0; k < 4; k++) {
+    const arr = fg ? grassFg[k] : grassBg[k];
+    c.strokeStyle = cols[k];
+    c.lineWidth = fg ? 2.2 : 1.4;
+    c.beginPath();
+    for (const g of arr) {
+      const sw = (S.wind * 0.5 + Math.sin(S.t * 1.7 + g.x * 0.031) * 0.35) * g.h * 0.4;
+      c.moveTo(g.x, g.y);
+      c.quadraticCurveTo(g.x + sw * 0.4, g.y - g.h * 0.55, g.x + sw, g.y - g.h);
+    }
+    c.stroke();
+  }
+}
+function drawBush(c, b) {
+  const sw = S.wind * 1.5;
+  c.fillStyle = b.col;
+  c.beginPath();
+  for (const k of b.blobs) { c.moveTo(b.x + k.dx + k.r + sw, b.y + k.dy); c.arc(b.x + k.dx + sw, b.y + k.dy, k.r, 0, TAU); }
+  c.fill();
+  c.fillStyle = 'rgba(190,255,150,0.16)';
+  c.beginPath();
+  for (const k of b.blobs) if (k.dy < -6) { c.moveTo(b.x + k.dx + sw + k.r * 0.4, b.y + k.dy - k.r * 0.2); c.arc(b.x + k.dx + sw - k.r * 0.2, b.y + k.dy - k.r * 0.25, k.r * 0.5, 0, TAU); }
+  c.fill();
+  if (b.berry) {
+    c.fillStyle = '#e83f5a';
+    for (let i = 0; i < 6; i++) {
+      const k = b.blobs[i % b.blobs.length];
+      c.beginPath(); c.arc(b.x + k.dx + sw + 3, b.y + k.dy + 4, 1.6 * b.s, 0, TAU); c.fill();
+    }
+  }
+}
+function drawRock(c, r) {
+  c.fillStyle = 'rgba(40,60,20,0.25)';
+  c.beginPath(); c.ellipse(r.x + 2, r.y + 2, r.r * 1.3, r.r * 0.6, 0, 0, TAU); c.fill();
+  c.fillStyle = r.tone;
+  c.beginPath(); c.ellipse(r.x, r.y, r.r * 1.3, r.r * 0.8, 0, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.3)';
+  c.beginPath(); c.ellipse(r.x - r.r * 0.3, r.y - r.r * 0.3, r.r * 0.5, r.r * 0.2, 0, 0, TAU); c.fill();
+}
+function drawMushroom(c, m) {
+  c.fillStyle = '#f7efe0';
+  c.fillRect(m.x - 1.2, m.y - 3, 2.4, 4);
+  c.fillStyle = m.c;
+  c.beginPath(); c.arc(m.x, m.y - 3, 3.6, Math.PI, 0); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.8)';
+  c.beginPath(); c.arc(m.x - 1, m.y - 4.2, 0.7, 0, TAU); c.fill();
+}
+function roundTree(c, x, y, r, dark, light) {
+  c.fillStyle = '#7a4e2c';
+  c.fillRect(x - 2, y - 2, 4, 14);
+  c.fillStyle = dark;
+  c.beginPath(); c.arc(x, y - 6, r, 0, TAU); c.arc(x - r * 0.6, y - 2, r * 0.7, 0, TAU); c.arc(x + r * 0.6, y - 2, r * 0.75, 0, TAU); c.fill();
+  c.fillStyle = light;
+  c.beginPath(); c.arc(x - r * 0.3, y - 9, r * 0.55, 0, TAU); c.fill();
+}
+function drawVillage(c) {
+  roundTree(c, 578, 420, 13, '#3f8f48', '#66b25c');
+  roundTree(c, 896, 414, 12, '#3f8f48', '#66b25c');
+  drawWindmill(c, WINDMILL.x, WINDMILL.y);
+  for (const h of HOUSES) {
+    const base = BASE_Y;
+    // walls
+    c.fillStyle = rgbS(h.wall);
+    c.fillRect(h.x, base - h.h, h.w, h.h);
+    c.fillStyle = 'rgba(60,40,20,0.12)';
+    c.fillRect(h.x + h.w * 0.82, base - h.h, h.w * 0.18, h.h);
+    // roof
+    c.fillStyle = rgbS(h.roof);
+    c.beginPath();
+    c.moveTo(h.x - 6, base - h.h + 1);
+    c.lineTo(h.x + h.w / 2, base - h.h - h.w * 0.5);
+    c.lineTo(h.x + h.w + 6, base - h.h + 1);
+    c.closePath(); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.12)';
+    c.beginPath(); c.moveTo(h.x + h.w / 2, base - h.h - h.w * 0.5); c.lineTo(h.x + h.w + 6, base - h.h + 1); c.lineTo(h.x + h.w / 2, base - h.h + 1); c.closePath(); c.fill();
+    if (h.chim) {
+      c.fillStyle = '#8f5b48';
+      c.fillRect(h.x + h.w * 0.7, base - h.h - h.w * 0.45, 6, 12);
+    }
+    // door & windows
+    c.fillStyle = '#6b3d22';
+    c.fillRect(h.x + h.w * 0.42, base - 14, 8, 14);
+    for (const wx of [0.22, 0.7]) {
+      c.fillStyle = '#ffe9a6';
+      c.fillRect(h.x + h.w * wx, base - h.h * 0.78, 8, 9);
+      c.fillStyle = 'rgba(70,50,30,0.5)';
+      c.fillRect(h.x + h.w * wx + 3.5, base - h.h * 0.78, 1, 9);
+    }
+  }
+  // picket fence
+  c.fillStyle = '#f4efe2';
+  for (let x = 636; x < 920; x += 9) c.fillRect(x, 446, 3, 9);
+  c.fillRect(636, 448, 284, 1.6);
+  // lamp posts
+  for (const L of LAMPS) {
+    c.fillStyle = '#3d3a36';
+    c.fillRect(L.x - 1, L.y - 26, 2.2, 27);
+    c.fillStyle = '#ffe9a0';
+    c.beginPath(); c.arc(L.x, L.y - 28, 3, 0, TAU); c.fill();
+  }
+}
+function drawWell(c) {
+  const { x, y } = WELL;
+  c.fillStyle = '#8c8577';
+  c.beginPath(); c.ellipse(x, y, 11, 5, 0, 0, TAU); c.fill();
+  c.fillStyle = '#5e7f9a';
+  c.beginPath(); c.ellipse(x, y - 1.5, 8, 3, 0, 0, TAU); c.fill();
+  c.fillStyle = '#9e6b3e';
+  c.fillRect(x - 12, y - 24, 2.4, 22); c.fillRect(x + 9.6, y - 24, 2.4, 22);
+  c.fillStyle = '#c05f3b';
+  c.beginPath(); c.moveTo(x - 16, y - 22); c.lineTo(x, y - 33); c.lineTo(x + 16, y - 22); c.closePath(); c.fill();
+}
+function drawWindmill(c, x, y) {
+  c.fillStyle = '#f5ecd8';
+  c.beginPath(); c.moveTo(x - 10, y); c.lineTo(x - 5, y - 70); c.lineTo(x + 5, y - 70); c.lineTo(x + 10, y); c.closePath(); c.fill();
+  c.fillStyle = '#c4553c';
+  c.beginPath(); c.moveTo(x - 8, y - 68); c.lineTo(x, y - 82); c.lineTo(x + 8, y - 68); c.closePath(); c.fill();
+  c.fillStyle = '#7a4e2c';
+  c.fillRect(x - 4, y - 42, 8, 11);
+  const ang = S.t * (0.7 + Math.max(0, S.wind) * 0.8);
+  c.save();
+  c.translate(x, y - 72);
+  c.rotate(ang);
+  for (let i = 0; i < 4; i++) {
+    c.rotate(Math.PI / 2);
+    c.fillStyle = '#fbf6ea';
+    c.fillRect(-3, 0, 6, 34);
+    c.strokeStyle = 'rgba(120,90,60,0.5)'; c.lineWidth = 0.8;
+    c.beginPath(); c.moveTo(-1.5, 6); c.lineTo(-1.5, 30); c.moveTo(1.5, 6); c.lineTo(1.5, 30); c.stroke();
+  }
+  c.restore();
+  c.fillStyle = '#8c5d33';
+  c.beginPath(); c.arc(x, y - 72, 3.2, 0, TAU); c.fill();
+}
+function drawCherry(c) {
+  const sw = S.wind * 2.5;
+  c.strokeStyle = '#6e4427'; c.lineCap = 'round';
+  c.lineWidth = 6; c.beginPath(); c.moveTo(CHERRY.x, CHERRY.y); c.quadraticCurveTo(CHERRY.x + 2, CHERRY.y - 60, CHERRY.x, CHERRY.y - 92); c.stroke();
+  c.lineWidth = 3.2;
+  c.beginPath(); c.moveTo(CHERRY.x, CHERRY.y - 60); c.quadraticCurveTo(CHERRY.x - 22, CHERRY.y - 84, CHERRY.x - 36, CHERRY.y - 104); c.stroke();
+  c.beginPath(); c.moveTo(CHERRY.x, CHERRY.y - 70); c.quadraticCurveTo(CHERRY.x + 24, CHERRY.y - 92, CHERRY.x + 38, CHERRY.y - 110); c.stroke();
+  c.fillStyle = '#e9a1b3';
+  c.beginPath();
+  for (const k of CHERRY_CANOPY) { c.moveTo(k.x + sw + k.r, k.y); c.arc(k.x + sw, k.y, k.r, 0, TAU); }
+  c.fill();
+  c.fillStyle = '#ffc4d2';
+  c.beginPath();
+  for (const k of CHERRY_CANOPY) { c.moveTo(k.x + sw - k.r * 0.2 + k.r * 0.6, k.y - k.r * 0.2); c.arc(k.x + sw - k.r * 0.2, k.y - k.r * 0.2, k.r * 0.6, 0, TAU); }
+  c.fill();
+  c.fillStyle = '#fff3f6';
+  c.beginPath();
+  for (let i = 0; i < CHERRY_CANOPY.length; i += 2) { const k = CHERRY_CANOPY[i]; c.moveTo(k.x + sw - k.r * 0.3 + 2, k.y - k.r * 0.4); c.arc(k.x + sw - k.r * 0.3, k.y - k.r * 0.4, 1.8, 0, TAU); }
+  c.fill();
+}
+function drawOak(c) {
+  const sw = S.wind * 3;
+  c.fillStyle = '#7a4e2c';
+  c.beginPath();
+  c.moveTo(OAK.x - 9, OAK.y); c.quadraticCurveTo(OAK.x - 6, OAK.y - 60, OAK.x - 10, OAK.y - 110);
+  c.lineTo(OAK.x + 10, OAK.y - 110); c.quadraticCurveTo(OAK.x + 6, OAK.y - 60, OAK.x + 9, OAK.y);
+  c.fill();
+  c.strokeStyle = '#7a4e2c'; c.lineWidth = 5; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(OAK.x, OAK.y - 100); c.quadraticCurveTo(OAK.x - 30, OAK.y - 130, OAK.x - 50, OAK.y - 150); c.stroke();
+  c.beginPath(); c.moveTo(OAK.x, OAK.y - 100); c.quadraticCurveTo(OAK.x + 30, OAK.y - 125, OAK.x + 48, OAK.y - 150); c.stroke();
+  c.fillStyle = '#2b6f35';
+  c.beginPath(); for (const k of OAK_CANOPY) { c.moveTo(k.x + sw + k.r, k.y); c.arc(k.x + sw, k.y, k.r, 0, TAU); } c.fill();
+  c.fillStyle = '#3d8f42';
+  c.beginPath(); for (const k of OAK_CANOPY) { c.moveTo(k.x + sw - 4 + k.r * 0.8, k.y - 5); c.arc(k.x + sw - 4, k.y - 5, k.r * 0.8, 0, TAU); } c.fill();
+  c.fillStyle = '#6dbb55';
+  c.beginPath(); for (const k of OAK_CANOPY) if (k.x < OAK.x + 10) { c.moveTo(k.x + sw - 8 + k.r * 0.3, k.y - 10); c.arc(k.x + sw - 8, k.y - 10, k.r * 0.3, 0, TAU); } c.fill();
+}
+
+/* ---------- hive ---------- */
+function drawHive(c) {
+  const { x0, x1, cx, eave, mid, base, ground } = HIVE;
+  const w = x1 - x0;
+  // shadow
+  c.fillStyle = 'rgba(20,50,15,0.28)';
+  c.beginPath(); c.ellipse(cx + 10, ground + 1, 124, 9, 0, 0, TAU); c.fill();
+  // stand
+  c.fillStyle = '#4b2e18';
+  c.fillRect(x0 - 8, base, w + 16, 10);
+  // supers (boxes)
+  const boxes = [[eave, mid - eave], [mid, base - mid]];
+  for (const [y, h] of boxes) {
+    const g = c.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, '#dd9b52'); g.addColorStop(0.5, '#efb772'); g.addColorStop(1, '#d38c49');
+    c.fillStyle = g;
+    c.fillRect(x0, y, w, h);
+    c.fillStyle = 'rgba(90,50,20,0.16)';
+    for (let py = y + 9; py < y + h - 2; py += 9) c.fillRect(x0, py, w, 1);
+    c.strokeStyle = '#7d4b22'; c.lineWidth = 1.2;
+    c.strokeRect(x0 + 0.5, y + 0.5, w - 1, h - 1);
+  }
+  // label
+  c.fillStyle = 'rgba(255,246,224,0.85)';
+  c.font = '600 10px Georgia, serif';
+  c.fillText('Nº 7', x0 + 12, mid + 18);
+  // observation window with comb
+  c.fillStyle = '#4b2c16';
+  c.fillRect(422, 450, 96, 42);
+  drawComb(c, 424, 452, 92, 38, true);
+  const glint = c.createLinearGradient(424, 452, 470, 490);
+  glint.addColorStop(0, 'rgba(255,255,255,0.22)'); glint.addColorStop(0.5, 'rgba(255,255,255,0)');
+  c.fillStyle = glint; c.fillRect(424, 452, 92, 38);
+  // entrance
+  c.fillStyle = '#2a170a';
+  c.beginPath();
+  c.moveTo(cx - 14, HIVE.slot.y); c.lineTo(cx - 14, 530); c.arc(cx, 530, 14, Math.PI, 0); c.lineTo(cx + 14, HIVE.slot.y); c.closePath(); c.fill();
+  // roof
+  c.fillStyle = 'rgba(40,20,10,0.35)';
+  c.fillRect(x0 - 16, eave - 1, w + 32, 7);
+  const rg = c.createLinearGradient(x0 - 14, 0, x1 + 14, 0);
+  rg.addColorStop(0, '#7c4a2f'); rg.addColorStop(0.5, '#9b6242'); rg.addColorStop(1, '#6b3f28');
+  c.fillStyle = rg;
+  c.beginPath();
+  c.moveTo(x0 - 14, eave + 6); c.lineTo(cx, HIVE.roofTop); c.lineTo(x1 + 14, eave + 6); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(255,220,170,0.35)'; c.lineWidth = 1.2;
+  c.beginPath(); c.moveTo(cx, HIVE.roofTop + 1); c.lineTo(cx - 2, eave + 2); c.stroke();
+  // landing board
+  c.fillStyle = '#d99a58';
+  c.fillRect(cx - 34, base - 1, 68, 6);
+  c.fillStyle = 'rgba(70,40,15,0.35)';
+  c.fillRect(cx - 34, base + 4, 68, 1.5);
+}
+
+/* ---------- bees ---------- */
+function chooseFlower(bee, exclude) {
+  let best = null, bestScore = -Infinity;
+  const L = HIVE.landing;
+  for (const f of flowers) {
+    if (f === exclude || f.open < 0.45 || f.bloom < 0.35 || f.nectar < 0.12) continue;
+    const dH = Math.hypot(f.hx - L.x, (f.hy - L.y) * 1.4);
+    const score = f.nectar * 1.3 + f.recruit * 1.2 + (bee.memory === f ? 0.3 : 0)
+      - dH / 900 - f.visitors * 0.18 + Math.random() * 0.25;
+    if (score > bestScore) { bestScore = score; best = f; }
+  }
+  return best;
+}
+class Bee {
+  constructor(id) {
+    this.id = id;
+    this.x = HIVE.slot.x; this.y = HIVE.slot.y;
+    this.vx = 0; this.vy = 0;
+    this.state = 'inside'; this.timer = rnd(0.5, 4);
+    this.load = 0; this.target = null; this.lastFlower = null; this.memory = null; this.hops = 0;
+    this.trips = 0; this.speed = rnd(96, 128); this.flap = rnd(0, TAU); this.phase = rnd(0, TAU);
+    this.size = rnd(1.2, 1.4); this.face = 1; this.orbit = rnd(0, TAU);
+    this.emerge = 0; this.retire = false; this.dead = false;
+    this.trail = []; this.trailT = 0;
+  }
+  seek(tx, ty, dt) {
+    const dx = tx - this.x, dy = ty - this.y;
+    const d = Math.hypot(dx, dy) || 0.001;
+    const sp = Math.min(this.speed, d * 2 + 8);
+    const w = Math.sin(this.phase * 2.3) * 0.5 + Math.sin(this.phase * 5.7) * 0.25;
+    const px = -dy / d, py = dx / d, wob = d > 24 ? 46 : 8;
+    const tvx = dx / d * sp + px * w * wob, tvy = dy / d * sp + py * w * wob;
+    const k = Math.min(1, dt * 3.4);
+    this.vx += (tvx - this.vx) * k;
+    this.vy += (tvy - this.vy) * k;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    if (Math.abs(this.vx) > 3) this.face = this.vx > 0 ? 1 : -1;
+    return d;
+  }
+  launch() {
+    const f = chooseFlower(this, null);
+    if (!f) return false;
+    this.target = f; this.state = 'out'; this.hops = 0; this.load = 0;
+    this.x = HIVE.slot.x; this.y = HIVE.slot.y - 2; this.vx = 0; this.vy = -30;
+    this.emerge = 0.35; this.trail.length = 0;
+    return true;
+  }
+  goHome() { this.state = 'back'; this.target = null; }
+  afterFlower() {
+    const f = this.target;
+    if (f) { this.lastFlower = f; this.memory = f; }
+    if (this.retire || this.load >= 0.6 || this.hops >= 3 || !S.canForage || isWet()) { this.goHome(); return; }
+    const next = chooseFlower(this, f);
+    if (next) { this.target = next; this.state = 'out'; this.hops++; }
+    else this.goHome();
+  }
+  unload() {
+    if (this.load > 0.02 && depositHoney(this.load * 0.5) > 0) { this.trips++; S.trips++; }
+    this.load = 0; this.target = null; this.hops = 0;
+    if (this.retire) { this.dead = true; return; }
+    this.state = 'inside'; this.timer = rnd(1.5, 4);
+  }
+  update(dt) {
+    this.phase += dt;
+    if (this.emerge > 0) this.emerge = Math.max(0, this.emerge - dt);
+    const L = HIVE.landing;
+    switch (this.state) {
+      case 'inside': {
+        this.timer -= dt;
+        if (this.retire) { this.dead = true; return; }
+        if (this.timer <= 0) {
+          if (S.canForage) { if (!this.launch()) this.timer = rnd(1, 2); }
+          else this.timer = rnd(1.5, 3);
+        }
+        return;
+      }
+      case 'out': {
+        this.flap += dt * 44;
+        const f = this.target;
+        if (!f || f.open < 0.15) { this.afterFlower(); return; }
+        const tx = f.hx, ty = f.hy - 4;
+        this.seek(tx, ty, dt);
+        if (dist(this.x, this.y, tx, ty) < 9) { this.state = 'forage'; this.orbit = rnd(0, TAU); f.visits++; }
+        return;
+      }
+      case 'forage': {
+        this.flap += dt * 44;
+        const f = this.target;
+        if (!f || f.bloom < 0.3 || f.open < 0.2) { this.afterFlower(); return; }
+        const take = Math.min(f.nectar, dt * 0.16);
+        f.nectar -= take;
+        this.load = Math.min(1, this.load + take);
+        this.orbit += dt * 3.6;
+        this.seek(f.hx + Math.cos(this.orbit) * 7 * f.scale, f.hy - 4 + Math.sin(this.orbit * 1.9) * 3.5 * f.scale, dt);
+        if (this.load >= 0.98 || f.nectar < 0.01) this.afterFlower();
+        return;
+      }
+      case 'back': {
+        this.flap += dt * 44;
+        const d = this.seek(L.x, L.y - 2, dt);
+        if (d < 7) {
+          const lf = this.lastFlower;
+          if (this.load > 0.6 && lf && lf.nectar > 0.25 && Math.random() < 0.55) {
+            this.state = 'dance'; this.timer = 1.6;
+            this.x = L.x; this.y = L.y - 2; this.vx = 0; this.vy = 0;
+            lf.recruit = Math.min(1, lf.recruit + 0.45);
+            if (S.t - S.lastFind > 5) {
+              S.lastFind = S.t;
+              event('💃', `Bee #${this.id} waggles on the landing board. The ${lf.name.toLowerCase()} patch is buzzing`);
+            }
+          } else {
+            this.state = 'enter'; this.timer = 0.3;
+            this.x = L.x; this.y = L.y - 2;
+          }
+        }
+        return;
+      }
+      case 'dance': {
+        this.flap += dt * 30;
+        this.timer -= dt;
+        const th = this.timer * 8;
+        this.x = L.x + Math.sin(th) * 9;
+        this.y = L.y - 2 + Math.sin(th * 2) * 2.5;
+        this.face = Math.cos(th) >= 0 ? 1 : -1;
+        if (this.timer <= 0) { this.state = 'enter'; this.timer = 0.3; }
+        return;
+      }
+      case 'enter': {
+        this.timer -= dt;
+        const p = 1 - Math.max(0, this.timer) / 0.3;
+        this.x = lerp(L.x, HIVE.slot.x, p);
+        this.y = lerp(L.y - 2, HIVE.slot.y, p);
+        if (this.timer <= 0) this.unload();
+        return;
+      }
+    }
+  }
+}
+function reconcileBees() {
+  bees = bees.filter(b => !b.dead);
+  let active = bees.filter(b => !b.retire).length;
+  const target = S.beeTarget;
+  if (active < target) {
+    for (const b of bees) if (b.retire && active < target) { b.retire = false; active++; }
+    while (active < target) { bees.push(new Bee(++beeSeq)); active++; }
+  } else if (active > target) {
+    let extra = active - target;
+    for (let i = bees.length - 1; i >= 0 && extra > 0; i--) {
+      const b = bees[i];
+      if (!b.retire && b.state === 'inside') { b.dead = true; extra--; }
+    }
+    for (const b of bees) { if (extra <= 0) break; if (!b.dead && !b.retire) { b.retire = true; extra--; } }
+    bees = bees.filter(b => !b.dead);
+  }
+}
+function separateBees() {
+  const list = bees.filter(b => b.state === 'out' || b.state === 'forage' || b.state === 'back');
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      const dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
+      if (d2 < 121 && d2 > 0.01) {
+        const d = Math.sqrt(d2), push = (11 - d) * 0.5;
+        const nx = dx / d * push, ny = dy / d * push;
+        a.x += nx; a.y += ny; b.x -= nx; b.y -= ny;
+      }
+    }
+  }
+}
+function drawBee(c, b) {
+  if (b.state === 'inside') return;
+  let sc = b.size, al = 1;
+  if (b.state === 'enter') { const p = 1 - clamp(b.timer / 0.3, 0, 1); sc *= 1 - 0.7 * p; al *= 1 - p * 0.85; }
+  if (b.emerge > 0) sc *= lerp(1, 0.35, b.emerge / 0.35);
+  const bob = Math.sin(b.phase * 14) * 1.1;
+  const tilt = clamp(b.vy * 0.012, -0.4, 0.4);
+  const fl = Math.sin(b.flap);
+  c.save();
+  c.globalAlpha = al;
+  c.translate(b.x, b.y + bob);
+  c.rotate(tilt * b.face);
+  c.scale(b.face * sc, sc);
+  c.fillStyle = 'rgba(236,250,255,0.78)';
+  c.strokeStyle = 'rgba(150,190,215,0.7)';
+  c.lineWidth = 0.6;
+  c.beginPath(); c.ellipse(-1.5, -4.6, 4.6, 2.2 + 2.8 * Math.abs(fl), -0.5, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(225,244,255,0.55)';
+  c.beginPath(); c.ellipse(1.5, -5, 3.8, 1.9 + 2.3 * Math.abs(Math.cos(b.flap * 1.02)), 0.4, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = '#ffc62c';
+  c.beginPath(); c.ellipse(0, 0, 6.6, 4.6, 0, 0, TAU); c.fill();
+  c.save();
+  c.beginPath(); c.ellipse(0, 0, 6.6, 4.6, 0, 0, TAU); c.clip();
+  c.fillStyle = '#2a1d12';
+  c.fillRect(-3.2, -6, 1.9, 12);
+  c.fillRect(0.6, -6, 1.9, 12);
+  c.restore();
+  c.fillStyle = '#3a2a18';
+  c.beginPath(); c.arc(6.4, -0.6, 3.1, 0, TAU); c.fill();
+  c.beginPath(); c.moveTo(-6, 0); c.lineTo(-9.2, -0.8); c.lineTo(-6, 1.2); c.closePath(); c.fill();
+  c.fillStyle = '#fff';
+  c.beginPath(); c.arc(7.4, -1.4, 0.9, 0, TAU); c.fill();
+  if (b.load > 0.03) {
+    c.fillStyle = 'rgba(255,176,40,0.95)';
+    c.beginPath(); c.arc(-1, 3.2, 1.2 + 1.6 * b.load, 0, TAU); c.fill();
+  }
+  c.restore();
+}
+function drawTrails(c) {
+  c.lineJoin = 'round';
+  for (const b of bees) {
+    if (b.trail.length < 2) continue;
+    c.strokeStyle = b.load > 0.05 ? 'rgba(255,205,90,0.32)' : 'rgba(235,245,255,0.16)';
+    c.lineWidth = b.load > 0.05 ? 1.4 : 1;
+    c.beginPath();
+    b.trail.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
+    c.stroke();
+  }
+}
+
+/* ---------- ambient life ---------- */
+function makeBolt() {
+  const x0 = rnd(300, 900);
+  const pts = [[x0, -10]];
+  let x = x0, y = -10;
+  while (y < 330) { y += rnd(22, 40); x += rnd(-22, 22); pts.push([x, y]); }
+  return pts;
+}
+function updateAmbient(dt, dl) {
+  for (const cl of clouds) {
+    cl.x += (cl.v + S.wind * 12) * dt;
+    if (cl.x > 1450) cl.x = -260;
+    if (cl.x < -300) cl.x = 1450;
+  }
+  for (const d of rainDrops) {
+    d.y += d.v * dt;
+    d.x += (S.wind * 40 + 90) * dt;
+    if (d.y > VH + 10 || d.x > 1320) { d.y = rnd(-120, -10); d.x = rnd(-120, 1200); }
+  }
+  if (S.rain > 0.5 && Math.random() < dt * 2.4) {
+    const a = rnd(0, TAU), d = Math.sqrt(Math.random());
+    ripples.push({ x: POND.x + Math.cos(a) * d * POND.rx * 0.85, y: POND.y + Math.sin(a) * d * POND.ry * 0.85, t: 0 });
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) { ripples[i].t += dt; if (ripples[i].t > 1.2) ripples.splice(i, 1); }
+  if (S.wind > 0.05 && Math.random() < dt * 2.2 * (0.4 + S.wind)) {
+    petals.push({
+      x: CHERRY.top.x + rnd(-50, 50), y: CHERRY.top.y + rnd(-10, 40),
+      vx: rnd(10, 30), vy: rnd(12, 22), rot: rnd(0, TAU), vr: rnd(-2.5, 2.5), life: rnd(7, 12),
+    });
+  }
+  for (let i = petals.length - 1; i >= 0; i--) {
+    const p = petals[i];
+    p.life -= dt;
+    p.x += (p.vx + S.wind * 30) * dt;
+    p.y += p.vy * dt;
+    p.rot += p.vr * dt;
+    if (p.life <= 0 || p.y > VH) petals.splice(i, 1);
+  }
+  for (const ch of [HOUSES[2]]) {
+    if (Math.random() < dt * 1.6) {
+      smoke.push({ x: ch.x + ch.w * 0.7 + 3, y: BASE_Y - ch.h - ch.w * 0.45 - 12, r: 2, life: 4.5 });
+    }
+  }
+  for (let i = smoke.length - 1; i >= 0; i--) {
+    const s = smoke[i];
+    s.life -= dt; s.y -= 9 * dt; s.x += (S.wind * 12 + 4) * dt; s.r += 3.5 * dt;
+    if (s.life <= 0) smoke.splice(i, 1);
+  }
+  for (const f of fireflies) {
+    f.ang += rnd(-1.2, 1.2) * dt;
+    f.x += Math.cos(f.ang) * f.v * dt;
+    f.y += Math.sin(f.ang) * f.v * dt * 0.6;
+    if (f.x < -10) f.x = 1210; if (f.x > 1210) f.x = -10;
+    if (f.y < 470) f.y = 690; if (f.y > 700) f.y = 470;
+  }
+  for (const b of butterflies) {
+    b.flap += dt * 16;
+    const d = dist(b.x, b.y, b.tx, b.ty);
+    if (d < 10 || Math.random() < dt * 0.05) { b.tx = rnd(60, 1140); b.ty = rnd(280, 600); }
+    const sp = Math.min(b.v, d * 1.5 + 4);
+    const ang = Math.atan2(b.ty - b.y, b.tx - b.x);
+    b.x += Math.cos(ang) * sp * dt + Math.sin(S.t * 3 + b.flap) * 0.6;
+    b.y += Math.sin(ang) * sp * dt + Math.cos(S.t * 2.6 + b.flap) * 0.5;
+  }
+  const walking = !isWet();
+  for (const w of walkers) {
+    if (walking) w.u += w.dir * w.v * dt / PATH.total;
+    if (w.u > 1) { w.u = 1; w.dir = -1; }
+    if (w.u < 0) { w.u = 0; w.dir = 1; }
+    if (walking) w.ph += dt * 8;
+  }
+}
+
+/* ---------- simulation step ---------- */
+function update(dt) {
+  S.t += dt;
+  S.hour += dt * 24 / DAY_SECONDS;
+  if (S.hour >= 24) { S.hour -= 24; S.day++; event('📅', `Day ${S.day} dawns over the meadow`); }
+  const sec = Math.floor(S.t);
+  if (sec !== S.lastSec) {
+    for (let s = Math.max(S.lastSec + 1, sec - 179); s <= sec; s++) S.bins[s % 180] = 0;
+    S.lastSec = sec;
+  }
+  const gust = S.weather === 'storm' ? 0.35 * Math.sin(S.t * 2.7) + 0.2 * Math.sin(S.t * 5.3) : 0;
+  S.wind = 0.55 * Math.sin(S.t * 0.21) + 0.3 * Math.sin(S.t * 0.53 + 2.1) + 0.15 * Math.sin(S.t * 1.3 + 0.7) + gust;
+
+  if (!S.override) {
+    S.wTimer -= dt;
+    if (S.wTimer <= 0) { setWeather(nextWeather(S.weather), true); S.wTimer = rnd(40, 85); }
+  }
+  const W = WEATHER[S.weather];
+  S.cover += (W.cover - S.cover) * Math.min(1, dt * 0.6);
+  S.rain += (W.rain - S.rain) * Math.min(1, dt * 0.9);
+
+  const dl = daylight(S.hour);
+  const can = dl > 0.3 && !isWet();
+  if (can !== S.canForage) {
+    S.canForage = can;
+    if (!can) {
+      if (isWet()) event('🌧️', 'Foragers stay home while it rains');
+      else event('🌙', 'Dusk falls. The colony settles in for the night');
+      recallAll();
+    } else event('🌅', 'Dawn. The foragers are back on the wing');
+  }
+  if (S.weather === 'storm') {
+    S.nextBolt -= dt;
+    if (S.nextBolt <= 0) { S.flash = 1; S.bolt = makeBolt(); S.nextBolt = rnd(4, 11); }
+  }
+  S.flash = Math.max(0, S.flash - dt * 1.8);
+
+  updateFlowers(dt, dl);
+  updateComb(dt);
+  reconcileBees();
+  for (const f of flowers) f.visitors = 0;
+  for (const b of bees) if (b.target && (b.state === 'out' || b.state === 'forage')) b.target.visitors++;
+  for (const b of bees) {
+    b.update(dt);
+    if (S.trails && b.state !== 'inside' && b.state !== 'enter') {
+      b.trailT += dt;
+      if (b.trailT > 0.05) {
+        b.trailT = 0;
+        b.trail.push([b.x, b.y]);
+        if (b.trail.length > 14) b.trail.shift();
+      }
+    } else if (b.trail.length) b.trail.length = 0;
+  }
+  separateBees();
+  bees = bees.filter(b => !b.dead);
+  updateAmbient(dt, dl);
+  if (S.selected && (!S.selected.ref || S.selected.ref.dead)) S.selected = null;
+}
+
+/* ---------- rendering ---------- */
+const sceneCanvas = document.createElement('canvas');
+const sctx = sceneCanvas.getContext('2d');
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const view = { W: 0, H: 0, dpr: 1, s: 1, ox: 0, oy: 0 };
+
+function fit() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = window.innerWidth, H = window.innerHeight;
+  view.W = W; view.H = H; view.dpr = dpr;
+  view.s = Math.max(W / VW, H / VH);
+  view.ox = (W - VW * view.s) / 2;
+  view.oy = (H - VH * view.s) / 2;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  sceneCanvas.width = canvas.width; sceneCanvas.height = canvas.height;
+  for (const cv of [combCv, sparkCv]) {
+    const r = cv.getBoundingClientRect();
+    cv.width = Math.max(1, Math.round(r.width * dpr));
+    cv.height = Math.max(1, Math.round(r.height * dpr));
+  }
+}
+
+function drawSky(c, W, H) {
+  const { top, bot } = skyAt(S.hour);
+  const hy = Math.max(1, view.oy + HORIZON * view.s);
+  const g = c.createLinearGradient(0, 0, 0, hy);
+  g.addColorStop(0, rgbS(top));
+  g.addColorStop(1, rgbS(bot));
+  c.fillStyle = g;
+  c.fillRect(0, 0, W, H);
+  const gray = overcast() * 0.42 + S.rain * 0.1;
+  if (gray > 0.01) {
+    const gc = mix([150, 160, 176], [40, 46, 60], clamp(1 - daylight(S.hour), 0, 1) * 0.8);
+    c.fillStyle = rgba(gc, clamp(gray, 0, 0.6));
+    c.fillRect(0, 0, W, H);
+  }
+}
+function drawCelestial(c, dl) {
+  const night = 1 - dl;
+  if (night > 0.04) {
+    c.fillStyle = '#fff';
+    for (const s of stars) {
+      const a = clamp(night * 1.4, 0, 1) * (0.45 + 0.55 * Math.sin(S.t * s.tw + s.ph)) * s.b;
+      c.globalAlpha = a;
+      c.fillRect(s.x, s.y, s.r, s.r);
+    }
+    c.globalAlpha = 1;
+  }
+  const h = S.hour;
+  const p = (h - 6) / 12;
+  const sunVis = smooth(-0.02, 0.06, p) * (1 - smooth(0.94, 1.02, p)) * (1 - 0.8 * smooth(3, 10, S.cover));
+  if (sunVis > 0.001) {
+    const sx = lerp(-80, 1280, p), sy = HORIZON + 40 - Math.sin(clamp(p, 0, 1) * Math.PI) * 380;
+    const wm = clamp(warmth(h), 0, 1);
+    const disc = mix([255, 244, 186], [255, 160, 84], wm);
+    c.globalAlpha = sunVis * 0.85;
+    c.drawImage(GLOW.sun, sx - 150, sy - 150, 300, 300);
+    c.globalAlpha = sunVis;
+    c.fillStyle = rgbS(disc);
+    c.beginPath(); c.arc(sx, sy, 26, 0, TAU); c.fill();
+    c.globalAlpha = 1;
+  }
+  const mp = h >= 18 ? (h - 18) / 12 : (h + 6) / 12;
+  const moonVis = smooth(-0.02, 0.06, mp) * (1 - smooth(0.94, 1.02, mp)) * clamp(night * 1.5, 0, 1);
+  if (moonVis > 0.001) {
+    const mx = lerp(-80, 1280, mp), my = HORIZON + 40 - Math.sin(clamp(mp, 0, 1) * Math.PI) * 340;
+    c.globalAlpha = moonVis * 0.6;
+    c.drawImage(GLOW.sun, mx - 110, my - 110, 220, 220);
+    c.globalAlpha = moonVis;
+    c.fillStyle = '#eef3ff';
+    c.beginPath(); c.arc(mx, my, 17, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(160,180,230,0.25)';
+    c.beginPath(); c.arc(mx - 5, my - 4, 4, 0, TAU); c.arc(mx + 6, my + 5, 3, 0, TAU); c.fill();
+    c.globalAlpha = 1;
+  }
+}
+function drawClouds(c, dl) {
+  const night = 1 - dl;
+  const w = clamp(warmth(S.hour), 0, 1);
+  let base = mix([255, 255, 255], [255, 210, 176], w * 0.8);
+  base = mix(base, [56, 66, 102], clamp(night * 0.85, 0, 1));
+  base = mix(base, [92, 100, 116], clamp(S.rain * 0.55, 0, 0.6));
+  for (let i = 0; i < clouds.length; i++) {
+    const k = clamp(S.cover - i * 0.85, 0, 1);
+    if (k <= 0.01) continue;
+    const cl = clouds[i];
+    c.fillStyle = rgba(base, 0.92 * k);
+    c.beginPath();
+    for (const p of cl.puffs) {
+      c.moveTo(cl.x + (p.dx) * cl.sc + p.r * cl.sc, cl.y + p.dy * cl.sc);
+      c.arc(cl.x + p.dx * cl.sc, cl.y + p.dy * cl.sc, p.r * cl.sc, 0, TAU);
+    }
+    c.fill();
+  }
+}
+function drawSceneWorld(c, dl) {
+  drawHills(c);
+  drawGround(c);
+  drawPond(c);
+  drawPath(c);
+  drawGrass(c, false);
+  for (const it of depth) it.draw(c);
+  for (const w of walkers) drawWalker(c, w);
+  for (const s of smoke) {
+    c.fillStyle = `rgba(245,240,235,${(clamp(s.life / 4.5, 0, 1) * 0.5 * (0.4 + dl * 0.6)).toFixed(3)})`;
+    c.beginPath(); c.arc(s.x, s.y, s.r, 0, TAU); c.fill();
+  }
+  drawTrails(c);
+  for (const p of petals) {
+    c.save();
+    c.translate(p.x, p.y); c.rotate(p.rot);
+    c.fillStyle = 'rgba(255,190,208,0.92)';
+    c.beginPath(); c.ellipse(0, 0, 3.4, 1.9, 0, 0, TAU); c.fill();
+    c.restore();
+  }
+  for (const b of butterflies) drawButterfly(c, b);
+  for (const b of bees) drawBee(c, b);
+  drawGrass(c, true);
+}
+function drawWalker(c, w) {
+  const [x, y] = polyAt(PATH, w.u);
+  const bob = Math.abs(Math.sin(w.ph)) * 1.6;
+  const legs = Math.sin(w.ph) * 2.2;
+  const f = w.dir;
+  c.fillStyle = 'rgba(40,60,20,0.2)';
+  c.beginPath(); c.ellipse(x, y + 1, 4, 1.4, 0, 0, TAU); c.fill();
+  c.strokeStyle = '#3b3129'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(x - 1, y - 4); c.lineTo(x - 1 + legs, y); c.moveTo(x + 1, y - 4); c.lineTo(x + 1 - legs, y); c.stroke();
+  c.fillStyle = w.shirt;
+  c.beginPath(); c.roundRect ? c.roundRect(x - 2.8, y - 11 - bob, 5.6, 8, 2) : c.rect(x - 2.8, y - 11 - bob, 5.6, 8); c.fill();
+  c.fillStyle = '#f2c9a0';
+  c.beginPath(); c.arc(x + f * 0.5, y - 14 - bob, 2.6, 0, TAU); c.fill();
+  c.fillStyle = '#4a3a2c';
+  c.beginPath(); c.arc(x + f * 0.5, y - 15.2 - bob, 2.7, Math.PI, 0); c.fill();
+}
+function drawButterfly(c, b) {
+  const fl = Math.abs(Math.sin(b.flap));
+  c.save();
+  c.translate(b.x, b.y);
+  c.fillStyle = b.c;
+  c.beginPath(); c.ellipse(-3, -1, 4 * (0.3 + fl), 3.2, -0.4, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(3, -1, 4 * (0.3 + fl), 3.2, 0.4, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(40,30,20,0.85)';
+  c.fillRect(-0.6, -3, 1.2, 5);
+  c.restore();
+}
+function drawRain(c) {
+  if (S.rain < 0.05) return;
+  const n = Math.floor(240 * clamp(S.rain, 0, 1.5) / 1.5);
+  c.strokeStyle = `rgba(200,220,242,${(0.42 * clamp(S.rain, 0, 1.2)).toFixed(3)})`;
+  c.lineWidth = 1.1;
+  c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const d = rainDrops[i];
+    c.moveTo(d.x, d.y);
+    c.lineTo(d.x - (S.wind * 40 + 90) * 0.02, d.y - d.l);
+  }
+  c.stroke();
+}
+function drawLights(c, dl) {
+  const night = clamp((1 - dl) * 1.4, 0, 1);
+  c.globalCompositeOperation = 'lighter';
+  if (night > 0.02) {
+    for (const h of HOUSES) {
+      for (const wx of [0.22, 0.7]) glow(c, h.x + h.w * wx + 4, BASE_Y - h.h * 0.78 + 4.5, 15, 0.85 * night, GLOW.warm);
+    }
+    for (const L of LAMPS) glow(c, L.x, L.y - 28, 28, 0.9 * night, GLOW.gold);
+    glow(c, HIVE.cx, 472, 34, 0.42 * night, GLOW.warm);
+    for (const f of fireflies) {
+      const a = night * (0.4 + 0.6 * Math.sin(S.t * f.fr + f.ph));
+      if (a > 0.03) glow(c, f.x, f.y, 8, a, GLOW.green);
+    }
+  }
+  c.globalCompositeOperation = 'source-over';
+}
+function glow(c, x, y, r, a, sprite) {
+  if (r <= 0 || a <= 0) return;
+  c.globalAlpha = a;
+  c.drawImage(sprite, x - r, y - r, 2 * r, 2 * r);
+  c.globalAlpha = 1;
+}
+function drawOverlays(c) {
+  const h = S.hover;
+  if (h && h.kind === 'bee' && !h.ref.dead) {
+    const b = h.ref;
+    if (b.state !== 'inside' && b.state !== 'enter') {
+      c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 1.2;
+      c.beginPath(); c.arc(b.x, b.y, 11, 0, TAU); c.stroke();
+    }
+  }
+  if (S.selected) {
+    const s = S.selected;
+    if (s.kind === 'bee' && !s.ref.dead && s.ref.state !== 'inside' && s.ref.state !== 'enter') {
+      const b = s.ref;
+      c.strokeStyle = '#ffe38a'; c.lineWidth = 1.8;
+      c.beginPath(); c.arc(b.x, b.y, 13, 0, TAU); c.stroke();
+      if (b.target && (b.state === 'out' || b.state === 'forage')) {
+        c.setLineDash([4, 5]); c.lineWidth = 1;
+        c.strokeStyle = 'rgba(255,227,138,0.7)';
+        c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(b.target.hx, b.target.hy); c.stroke();
+        c.setLineDash([]);
+      }
+    } else if (s.kind === 'flower') {
+      const f = s.ref;
+      c.strokeStyle = '#ffe38a'; c.lineWidth = 1.8;
+      c.beginPath(); c.arc(f.hx, f.hy, f.T.head * f.scale * 1.5 + 6, 0, TAU); c.stroke();
+    }
+  }
+  if (S.tool === 'plant' && S.cursor && S.cursor.inGarden) {
+    const x = S.cursor.x, y = S.cursor.y;
+    c.globalAlpha = 0.85;
+    c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 1.2;
+    c.setLineDash([3, 3]);
+    c.beginPath(); c.arc(x, y - 14, 9, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 6); c.stroke();
+    c.globalAlpha = 1;
+  }
+}
+function drawLightning(c) {
+  if (!S.bolt || S.flash <= 0.02) return;
+  c.globalAlpha = clamp(S.flash, 0, 1);
+  c.strokeStyle = 'rgba(235,245,255,0.95)'; c.lineWidth = 2.2;
+  c.shadowColor = 'rgba(190,220,255,0.9)'; c.shadowBlur = 12;
+  c.beginPath();
+  S.bolt.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.stroke();
+  c.shadowBlur = 0;
+  c.globalAlpha = 1;
+}
+function render() {
+  const dpr = view.dpr, W = view.W, H = view.H;
+  const dl = daylight(S.hour);
+  const c = ctx;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, W, H);
+  drawSky(c, W, H);
+  const T = [dpr * view.s, 0, 0, dpr * view.s, dpr * view.ox, dpr * view.oy];
+  c.setTransform(...T);
+  drawCelestial(c, dl);
+  drawClouds(c, dl);
+
+  // scene layer, then tinted to the time of day (only where the scene is opaque)
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.clearRect(0, 0, sceneCanvas.width, sceneCanvas.height);
+  sctx.setTransform(...T);
+  drawSceneWorld(sctx, dl);
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  const amb = ambient(dl);
+  if (amb.a > 0.002) {
+    sctx.globalCompositeOperation = 'source-atop';
+    sctx.fillStyle = rgba(amb.c, amb.a);
+    sctx.fillRect(0, 0, sceneCanvas.width, sceneCanvas.height);
+    sctx.globalCompositeOperation = 'source-over';
+  }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(sceneCanvas, 0, 0);
+
+  c.setTransform(...T);
+  drawLights(c, dl);
+  drawRain(c);
+  drawOverlays(c);
+  c.setTransform(...T);
+  drawLightning(c);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (S.flash > 0.02) {
+    c.fillStyle = `rgba(230,240,255,${(S.flash * 0.28).toFixed(3)})`;
+    c.fillRect(0, 0, W, H);
+  }
+}
+
+/* ---------- HUD ---------- */
+const $ = id => document.getElementById(id);
+const el = {
+  clockIco: $('clockIco'), clockTime: $('clockTime'), clockSub: $('clockSub'), weather: $('weatherBadge'),
+  combPct: $('combPct'), combBar: $('combBar'), jars: $('jarsTxt'), caps: $('capTxt'),
+  stWorkers: $('stWorkers'), stForage: $('stForage'), stInside: $('stInside'), stNectar: $('stNectar'),
+  stBloom: $('stBloom'), stTrips: $('stTrips'), rate: $('rateTxt'), inspect: $('inspect'), log: $('log'),
+  time: $('time'), timeOut: $('timeOut'), speed: $('speed'), speedOut: $('speedOut'),
+  bees: $('bees'), beesOut: $('beesOut'), tip: $('tip'), btnPlay: $('btnPlay'), btnTrails: $('btnTrails'),
+};
+const combCv = $('combCv'), sparkCv = $('sparkCv');
+const combCtx = combCv.getContext('2d'), sparkCtx = sparkCv.getContext('2d');
+
+function drawCombCanvas() {
+  const c = combCtx, dpr = view.dpr;
+  const w = combCv.clientWidth, h = combCv.clientHeight;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  const wood = c.createLinearGradient(0, 0, w, h);
+  wood.addColorStop(0, '#5a3820'); wood.addColorStop(1, '#2e1c10');
+  c.fillStyle = wood;
+  c.beginPath(); c.roundRect(0, 0, w, h, 12); c.fill();
+  drawComb(c, 10, 10, w - 20, h - 20, false);
+  c.fillStyle = 'rgba(255,255,255,0.05)';
+  c.beginPath(); c.roundRect(0, 0, w, h * 0.45, 12); c.fill();
+}
+function drawSpark() {
+  const c = sparkCtx, dpr = view.dpr;
+  const w = sparkCv.clientWidth, h = sparkCv.clientHeight;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  const N = 120, vals = [];
+  let max = 0.5;
+  for (let k = N - 1; k >= 0; k--) {
+    const v = S.bins[((Math.floor(S.t) - k) % 180 + 180) % 180];
+    vals.push(v); if (v > max) max = v;
+  }
+  const xy = vals.map((v, i) => [i / (N - 1) * w, h - 6 - (v / max) * (h - 14)]);
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, 'rgba(255,200,80,0.55)'); g.addColorStop(1, 'rgba(255,200,80,0)');
+  c.beginPath(); c.moveTo(0, h);
+  xy.forEach(([x, y]) => c.lineTo(x, y));
+  c.lineTo(w, h); c.closePath();
+  c.fillStyle = g; c.fill();
+  c.beginPath();
+  xy.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.strokeStyle = '#ffd36a'; c.lineWidth = 1.6; c.stroke();
+}
+function beeLabel(b) {
+  switch (b.state) {
+    case 'inside': return 'resting in the hive';
+    case 'out': return 'flying to a flower';
+    case 'forage': return 'collecting nectar';
+    case 'back': return 'returning to the hive';
+    case 'dance': return 'waggle dancing';
+    case 'enter': return 'entering the hive';
+    default: return b.state;
+  }
+}
+function bar(p) { return `<div class="meter"><i style="width:${clamp(p, 0, 1) * 100}%"></i></div>`; }
+function renderInspector() {
+  const s = S.selected;
+  if (!s || (s.ref && s.ref.dead)) { el.inspect.innerHTML = 'Click a bee or a flower to inspect it.'; return; }
+  if (s.kind === 'bee') {
+    const b = s.ref;
+    el.inspect.innerHTML = `<b>Bee #${b.id}</b> · ${beeLabel(b)}
+      ${bar(b.load)}
+      <div>Nectar load ${Math.round(b.load * 100)}% · trips ${b.trips}</div>
+      <div>Heading to: ${b.target ? `${b.target.name}` : '—'}</div>`;
+  } else {
+    const f = s.ref;
+    el.inspect.innerHTML = `<b>${f.name}</b> · ${f.bloom > 0.5 ? 'in bloom' : f.bloom > 0.12 ? 'budding / fading' : 'closed'}
+      ${bar(f.nectar)}
+      <div>Nectar ${Math.round(f.nectar * 100)}% · visits ${f.visits}</div>
+      <div>Bees here now: ${f.visitors} · recruiting ${Math.round(f.recruit * 100)}%</div>`;
+  }
+}
+function renderLog() {
+  el.log.innerHTML = '';
+  for (const e of S.log.slice(0, 8)) {
+    const li = document.createElement('li');
+    const t = document.createElement('time'); t.textContent = e.t;
+    const sp = document.createElement('span'); sp.textContent = `${e.icon} ${e.text}`;
+    li.append(t, sp);
+    el.log.appendChild(li);
+  }
+}
+function hudUpdate() {
+  el.clockTime.textContent = clockStr(S.hour);
+  const dl = daylight(S.hour);
+  el.clockIco.textContent = dl > 0.6 ? '☀️' : dl > 0.2 ? '🌤️' : '🌙';
+  el.clockSub.textContent = `Day ${S.day} · ${phaseName(S.hour)}`;
+  el.weather.textContent = `${WEATHER[S.weather].icon} ${WEATHER[S.weather].label}`;
+
+  let filled = 0, capped = 0;
+  for (const i of comb.order) { const c = comb.cells[i]; filled += c.target; if (c.target >= 0.999) capped++; }
+  const elig = comb.order.length, pct = filled / elig;
+  el.combPct.textContent = `${Math.round(pct * 100)}% full`;
+  el.combBar.style.width = (pct * 100).toFixed(1) + '%';
+  el.jars.textContent = `${S.jars.toFixed(2)} jars · ${(S.jars * JAR_GRAMS / 1000).toFixed(2)} kg`;
+  el.caps.textContent = `${capped}/${elig} cells capped`;
+
+  let foraging = 0, inside = 0;
+  for (const b of bees) {
+    if (b.state === 'out' || b.state === 'forage' || b.state === 'back' || b.state === 'dance') foraging++;
+    else if (b.state === 'inside' || b.state === 'enter') inside++;
+  }
+  let nect = 0, nn = 0, bloom = 0;
+  for (const f of flowers) {
+    if (f.bloom > 0.3) { nect += f.nectar; nn++; }
+    if (f.bloom > 0.5) bloom++;
+  }
+  el.stWorkers.textContent = bees.filter(b => !b.retire).length;
+  el.stForage.textContent = foraging;
+  el.stInside.textContent = inside;
+  el.stNectar.textContent = nn ? `${Math.round(nect / nn * 100)}%` : '—';
+  el.stBloom.textContent = bloom;
+  el.stTrips.textContent = S.trips;
+
+  let sum = 0;
+  for (let k = 0; k < 60; k++) sum += S.bins[((Math.floor(S.t) - k) % 180 + 180) % 180];
+  el.rate.textContent = `${Math.round(sum * CELL_GRAMS)} g / min`;
+
+  drawCombCanvas();
+  drawSpark();
+  renderInspector();
+  if (S.logDirty) { renderLog(); S.logDirty = false; }
+
+  if (document.activeElement !== el.time) { el.time.value = S.hour.toFixed(2); }
+  if (document.activeElement !== el.speed) { el.speed.value = S.speed; }
+  el.timeOut.textContent = clockStr(S.hour);
+  el.btnPlay.innerHTML = S.paused ? '▶' : '❚❚';
+  el.btnPlay.setAttribute('aria-label', S.paused ? 'Play' : 'Pause');
+  el.beesOut.textContent = S.beeTarget;
+  el.speedOut.textContent = `${S.speed}×`;
+}
+
+/* ---------- input ---------- */
+function toWorld(sx, sy) { return { x: (sx - view.ox) / view.s, y: (sy - view.oy) / view.s }; }
+function pickAt(x, y) {
+  let best = null, bd = 14;
+  for (const b of bees) {
+    if (b.dead || b.state === 'inside' || b.state === 'enter') continue;
+    const d = dist(x, y, b.x, b.y);
+    if (d < bd) { bd = d; best = { kind: 'bee', ref: b }; }
+  }
+  if (best) return best;
+  let bf = null, bfd = 1e9;
+  for (const f of flowers) {
+    if (f.bloom < 0.03) continue;
+    const r = f.T.head * f.scale * 1.4 + 6;
+    const d = dist(x, y, f.hx, f.hy);
+    if (d < r && d < bfd) { bfd = d; bf = f; }
+  }
+  return bf ? { kind: 'flower', ref: bf } : null;
+}
+function inGardenBand(x, y) {
+  return y >= HORIZON + 18 && y <= VH - 22 && x >= -10 && x <= VW + 10;
+}
+function showTip(sx, sy, html) {
+  el.tip.innerHTML = html;
+  el.tip.style.left = sx + 'px';
+  el.tip.style.top = sy + 'px';
+  el.tip.classList.add('show');
+}
+function hideTip() { el.tip.classList.remove('show'); }
+
+canvas.addEventListener('pointermove', e => {
+  const p = toWorld(e.clientX, e.clientY);
+  S.cursor = { x: p.x, y: p.y, inGarden: inGardenBand(p.x, p.y) && gardenFree(p.x, p.y) };
+  if (S.tool === 'plant') { S.hover = null; canvas.className = S.cursor.inGarden ? 'plant' : ''; hideTip(); return; }
+  S.hover = pickAt(p.x, p.y);
+  canvas.className = S.hover ? 'pick' : '';
+  if (S.hover) {
+    const r = S.hover.ref;
+    const html = S.hover.kind === 'bee'
+      ? `<b>Bee #${r.id}</b> · ${beeLabel(r)}`
+      : `<b>${r.name}</b> · nectar ${Math.round(r.nectar * 100)}%`;
+    showTip(e.clientX, e.clientY, html);
+  } else hideTip();
+});
+canvas.addEventListener('pointerleave', () => { S.hover = null; S.cursor = null; hideTip(); });
+canvas.addEventListener('pointerdown', e => {
+  const p = toWorld(e.clientX, e.clientY);
+  if (S.tool === 'plant') {
+    if (inGardenBand(p.x, p.y) && gardenFree(p.x, p.y) && flowers.length < 130) {
+      const type = weightedType(p.y);
+      addFlower(type, p.x, p.y);
+      ripples.push({ x: p.x, y: p.y, t: 0 });
+      event('🌸', `You planted a ${FT_NAMES[type].toLowerCase()}. Bees will find it soon`);
+    }
+    return;
+  }
+  const hit = pickAt(p.x, p.y);
+  S.selected = hit;
+});
+
+function setTool(t) {
+  S.tool = t;
+  document.querySelectorAll('#toolSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  if (t !== 'plant') canvas.className = '';
+}
+function setWeatherMode(w) {
+  document.querySelectorAll('#weatherSeg button').forEach(b => b.classList.toggle('on', b.dataset.w === w));
+  if (w === 'auto') { S.override = null; S.wTimer = rnd(20, 40); event('🌤️', 'Weather returns to natural changes'); }
+  else { S.override = w; setWeather(w, true); }
+}
+function togglePause() { S.paused = !S.paused; }
+function toggleHud() { document.body.classList.toggle('hud-hidden'); }
+function toggleTrails() {
+  S.trails = !S.trails;
+  el.btnTrails.classList.toggle('on', S.trails);
+}
+
+el.btnPlay.addEventListener('click', togglePause);
+el.speed.addEventListener('input', () => { S.speed = parseFloat(el.speed.value); });
+el.time.addEventListener('input', () => { S.hour = parseFloat(el.time.value); });
+el.bees.addEventListener('input', () => { S.beeTarget = parseInt(el.bees.value, 10); });
+document.querySelectorAll('#weatherSeg button').forEach(b => b.addEventListener('click', () => setWeatherMode(b.dataset.w)));
+document.querySelectorAll('#toolSeg button').forEach(b => b.addEventListener('click', () => setTool(b.dataset.t)));
+el.btnTrails.addEventListener('click', toggleTrails);
+$('btnHarvest').addEventListener('click', () => harvest(false));
+$('hudClose').addEventListener('click', toggleHud);
+$('hudOpen').addEventListener('click', toggleHud);
+
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (e.target.type === 'range' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;
+  switch (e.key) {
+    case ' ': e.preventDefault(); togglePause(); break;
+    case 'ArrowUp': case '+': case '=': S.speed = Math.min(4, S.speed + 0.25); el.speed.value = S.speed; break;
+    case 'ArrowDown': case '-': case '_': S.speed = Math.max(0.25, S.speed - 0.25); el.speed.value = S.speed; break;
+    case 'h': case 'H': toggleHud(); break;
+    case 't': case 'T': toggleTrails(); break;
+    case 'p': case 'P': setTool('plant'); break;
+    case 'i': case 'I': setTool('inspect'); break;
+    case 'Escape': S.selected = null; break;
+    case '1': setWeatherMode('sun'); break;
+    case '2': setWeatherMode('cloud'); break;
+    case '3': setWeatherMode('rain'); break;
+    case '4': setWeatherMode('storm'); break;
+    case '0': setWeatherMode('auto'); break;
+  }
+});
+let wasNarrow = window.innerWidth < 880;
+window.addEventListener('resize', () => {
+  fit();
+  const narrow = window.innerWidth < 880;
+  if (narrow !== wasNarrow) { document.body.classList.toggle('hud-hidden', narrow); wasNarrow = narrow; }
+});
+
+/* ---------- boot & loop ---------- */
+function boot() {
+  fit();
+  initComb();
+  buildWorld();
+  reconcileBees();
+  event('🐝', 'The colony wakes up. The first foragers are heading out');
+  event('🌤️', 'Clouds drift over the meadow');
+  if (window.innerWidth < 880) document.body.classList.add('hud-hidden');
+  requestAnimationFrame(() => document.body.classList.add('ready'));
+  let last = performance.now(), hudT = 0;
+  function frame(now) {
+    const dtReal = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (!S.paused) {
+      const dt = dtReal * S.speed;
+      const steps = Math.max(1, Math.ceil(dt / 0.04));
+      for (let i = 0; i < steps; i++) update(dt / steps);
+    }
+    render();
+    hudT += dtReal;
+    if (hudT > 0.2) { hudT = 0; hudUpdate(); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  hudUpdate();
+}
+boot();
+
+/* expose a tiny read-only handle for debugging in the console */
+window.meadowHive = { state: S, get bees() { return bees; }, get flowers() { return flowers; }, comb };
+})();
+</script>
+</body>
+</html>
