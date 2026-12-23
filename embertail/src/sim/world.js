@@ -33,7 +33,7 @@ function spawnPlayer(W) {
     coy: 0, buf: 0, wall: 0, wallT: 0, slideT: 0, lock: 0, cut: 0, jumping: 0, drop: 0, wx: 0,
     dashT: 0, dx: 0, dy: 0, dashN: 1, dashCd: 0, pound: 0, poundT: 0, landT: 0, crouch: 0,
     hp: W.maxHp, pow: null, over: 0, inv: 1, cd: 0, jets: 1, glide: 0, swim: 0, strokeT: 0,
-    sb: 0, rvy: 0, ab: 0, lastWall: 0, st: 'play', sT: 0, sx: W.cp.x, sy: W.cp.y, fx: 0, fy: 0, pin: 0, ride: 0, ghost: 0, pipe: 0, skid: 0, wj: 0,
+    sb: 0, rvy: 0, ab: 0, lastWall: 0, wk: 0, st: 'play', sT: 0, sx: W.cp.x, sy: W.cp.y, fx: 0, fy: 0, pin: 0, ride: 0, ghost: 0, pipe: 0, skid: 0, wj: 0,
   };
 }
 // respawn at checkpoint: enemies & platforms reset, coins/relics/bricks persist
@@ -158,7 +158,7 @@ function stepCombo(W) {
     if (P.ground && W.gT > .12) W.comboT -= DT * 2.6;
     if (W.comboT <= 0) {
       const n = W.combo; W.combo = 0; W.streak = 0;
-      if (n >= 3) { const b = Math.floor(n * n / 6) + 1; W.score += 100 * n; getCoins(W, b, P.x + 5, P.y, 1); emit(W, 'comboEnd', P.x + 5, P.y, { n, coins: b }); }
+      if (n >= 3) { const b = Math.min(75, Math.floor(n * n / 6) + 1); W.score += 100 * n; getCoins(W, b, P.x + 5, P.y, 1); emit(W, 'comboEnd', P.x + 5, P.y, { n, coins: b }); }
     }
   } else if (P.ground) W.streak = 0;
   if (W.fever > 0) { W.fever -= DT; if (W.fever <= 0) { W.fever = 0; emit(W, 'fever', P.x, P.y, { on: 0 }); } }
@@ -292,7 +292,7 @@ function stepPlayer(W, inp) {
     } else if (P.wallT > 0 && !P.pound) {
       P.vx = -P.wj * PH.wallVx * boost; P.vy = -PH.wallVy; P.face = -P.wj; P.lock = PH.wallLock; P.buf = 0; P.wallT = 0; P.jumping = 1; P.cut = 0; P.dashT = 0;
       phaseJump(W); emit(W, 'wallJump', P.wj > 0 ? P.x + 10 : P.x, cy, { d: -P.wj });
-      if (W.combo > 0 || P.lastWall !== P.wj) addCombo(W, 'wall', cx, cy, 50, 2); P.lastWall = P.wj;
+      if (P.lastWall !== P.wj && P.wk < 4) { P.wk++; addCombo(W, 'wall', cx, cy, 50, 2); } P.lastWall = P.wj;   // alternate walls; 4 scoring kicks until you land or stomp
     }
   }
   // --- gravity
@@ -346,7 +346,7 @@ function stepPlayer(W, inp) {
   if (landed) {
     if (!P.ground && !wasG) emit(W, 'land', P.x + 5, P.y + 15, { v: vy0, pound: P.pound === 2 });
     if (P.pound === 2) poundLand(W, P); else if (P.pound) P.pound = 0;
-    P.ground = 1; P.vy = 0; P.dashN = 1; P.jets = 1; P.jumping = 0; P.cut = 0; P.lastWall = 0; if (P.dashT > 0 && P.dy > 0) P.dashT = 0;
+    P.ground = 1; P.vy = 0; P.dashN = 1; P.jets = 1; P.jumping = 0; P.cut = 0; P.lastWall = 0; P.wk = 0; if (P.dashT > 0 && P.dy > 0) P.dashT = 0;
     if (!P.ride) {
       const r = Math.floor((P.y + 15.5) / T);
       for (const c of [Math.floor((P.x + 5) / T), Math.floor((P.x + 1) / T), Math.floor((P.x + 9) / T)]) { const t = tAt(W, c, P.slope ? r + 1 : r); if (t === ICE || (P.slope && tAt(W, c, r) !== AIR && D.iceSlopes)) P.ice = 1; if (t === CONVR) P.conv = 1; if (t === CONVL) P.conv = -1; if (t) break; }

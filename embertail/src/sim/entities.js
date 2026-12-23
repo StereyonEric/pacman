@@ -76,7 +76,7 @@ function killFoe(W, e, how, quiet) {
 }
 function bounceOff(W, P, y) {
   P.y = Math.min(P.y, y - 15); const hi = P.pin & IN.J; P.vy = -(hi ? PH.stompHi : PH.stomp); P.jumping = hi ? 1 : 0; P.cut = 0; P.sb = hi ? 0 : .1;
-  P.dashN = 1; P.jets = 1; P.ground = 0; P.pound = 0; P.ride = 0; P.lastWall = 0; P.lock = 0; P.buf = 0;
+  P.dashN = 1; P.jets = 1; P.ground = 0; P.pound = 0; P.ride = 0; P.lastWall = 0; P.wk = 0; P.lock = 0; P.buf = 0;
 }
 function foeContact(W, e, P, df) {
   const m = e.fz > 0 ? -1 : df.m !== undefined ? df.m : 2;
@@ -130,8 +130,9 @@ EN.roller = {
       if (e.st === 1) { e.st = 2; e.dir = faceP(e, P) * -1; e.gt = .25; emit(W, 'kick', e.x + 7, e.y + 6); } else { e.st = 1; e.tm = 0; } return 1;
     }
     if (e.st === 1) { e.st = 2; e.dir = faceP(e, P) * -1; e.gt = .3; emit(W, 'kick', e.x + 7, e.y + 6); addCombo(W, 'kick', e.x, e.y, 50, 2); return 1; }
+    if (e.gt > 0) return 1;                          // just kicked: still overlapping, never score twice
     if (how === 'dash') { e.st = 2; e.dir = P.dx ? sgn(P.dx) : P.face; e.gt = .3; emit(W, 'kick', e.x + 7, e.y + 6); addCombo(W, 'dash', e.x, e.y, 50, 2); return 1; }
-    return e.gt > 0;
+    return 0;
   },
 };
 EN.flit = {
