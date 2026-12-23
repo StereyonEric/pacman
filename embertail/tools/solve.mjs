@@ -73,10 +73,13 @@ export function solveStage(id, o = {}) {
   let targets = goalCells(W), done = w => w.state === 'win' && w.out && w.out.clear && !w.out.secret;
   const arena = W.L.arena; if (arena && !targets.length) { const r = Math.floor(arena.y1 / T) - 4; targets = []; for (let k = 0; k < 6; k++) targets.push([Math.floor(arena.x0 / T) + 5, r - k]); done = w => w.arena === 1; }
   const D = field(W, targets); const r = search(W, D, done, o);
-  Object.assign(res, { ok: r.ok, nodes: r.n, time: r.time && +r.time.toFixed(2), best: r.best, at: r.at, ms: Date.now() - t0 }); if (r.ok) res.tape = tapeOf(r.node);
+  Object.assign(res, { ok: r.ok, nodes: r.n, time: r.time && +r.time.toFixed(2), best: r.best, at: r.at, ms: Date.now() - t0 }); if (r.ok) {
+    res.tape = tapeOf(r.node); const w = S.newWorld(id); for (const b of res.tape) { S.stepWorld(w, b); w.ev = []; if (w.state === 'win') break; }
+    if (!done(w) || w.hits) { res.ok = 0; res.replay = 'tape does not reproduce the solution'; delete res.tape; }   // a proof only counts if a fresh world replays it
+  }
   if (o.relics) {
     // replay main tape, keep snapshots, then branch to each relic (and check we can still finish)
-    const snaps = []; if (r.ok) { let w = S.newWorld(id); w.quiet = 1; res.tape.forEach((b, i) => { if (i % 40 === 0) snaps.push(S.cloneW(w)); S.stepWorld(w, b); }); } else snaps.push(S.newWorld(id));
+    const snaps = []; if (res.tape) { let w = S.newWorld(id); w.quiet = 1; res.tape.forEach((b, i) => { if (i % 40 === 0) snaps.push(S.cloneW(w)); S.stepWorld(w, b); }); } else snaps.push(S.newWorld(id));
     res.relics = [];
     for (const e of W.L.ents.filter(e => e.t === 'relic')) {
       const tg = [[Math.floor((e.x + 8) / T), Math.floor((e.y + 8) / T)]], F2 = field(W, tg), bit = 1 << e.i;

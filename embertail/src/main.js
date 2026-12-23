@@ -76,5 +76,5 @@ function tune(dt, on) {
   if (TU.n >= 260) { if (TU.slow > 65 && V.q > .45) { V.q = Math.max(.45, V.q - .17); Save.d.opts.q = V.q; Save.write(); resizeView(); if (V.q < .6) V.fx = 1; } TU.n = TU.slow = 0; TU.min = 1; }
 }
 let wl = null; function keepAwake() { try { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').then(l => { wl = l; }).catch(() => {}); } catch (e) {} }
-if (typeof window !== 'undefined') window.EMBER = { Game, V, Save, Input, UI, IN, STAGES, STAGE_IDS, EN, get W() { return Game.W; }, stepWorld, newWorld, givePower, _: { Tiles, DRAW, V, THEMES, FX, Hero, Sky, AU, HUD, ARENAS, spawn, areaAt, drawWorld, spr, SKINS, TRAILS, PAR } };
+if (typeof window !== 'undefined') window.EMBER = { Game, V, Save, Input, UI, IN, STAGES, STAGE_IDS, EN, get W() { return Game.W; }, stepWorld, newWorld, givePower, _: { Tiles, DRAW, V, THEMES, FX, Hero, Sky, AU, HUD, ARENAS, spawn, areaAt, drawWorld, spr, SKINS, TRAILS, PAR, resizeView } };
 Game.boot();

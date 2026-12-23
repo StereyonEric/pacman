@@ -148,6 +148,7 @@ const HUD = {
       case 'comboEnd': Z.bank = e.coins; Z.bankT = 0; break;
       case 'coin': Z.coinT = 0; break;
       case 'check': Z.coinT = 0; this.say('Lantern lit', 'flame', 'gold'); break;
+      case 'secret': this.say('Secret found!', 'relic1', 'gold'); break;
       case 'relic': { Z.relT[e.i] = 0; let n = 0; for (let i = 0; i < 3; i++) if ((W.relics | Z.had) & 1 << i) n++; this.say(e.again ? 'Relic revisited' : `Star Relic ${n} of 3`, 'relic', 'gold'); break; }
       case 'power': { Z.powT = 0; if (e.k === 'berry') { Z.heal = 0; break; } const s = Save.d.seen, key = Input.kind === 'touch' ? 'tap Power' : Input.kind === 'pad' ? 'press Y' : 'press C'; if (e.k !== 'over' && !s[e.k]) { s[e.k] = 1; this.say(`${HUDPOW[e.k]}: ${key}`, e.k, 'w'); } else if (HUDPOW[e.k]) this.say(HUDPOW[e.k], e.k, 'w'); break; }
       case 'bossStart': Z.bossI = 0; Z.bossHp = Z.bossLag = 1; break;

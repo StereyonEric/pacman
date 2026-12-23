@@ -12,7 +12,7 @@ const INPNAV = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp:
 // vibration per simulation event (ms, or on/off pattern)
 const INPHAP = {
   jump: 8, wallJump: 10, dash: 12, stomp: 18, kick: 14, brick: 10, spring: 14, launch: 22, jet: 10, orb: 10, poundLand: 24, crush: 22, clank: 10, thud: 8, pipe: 10, bloom: [10, 30, 16],
-  hurt: [30, 30, 40], die: [60, 40, 80], bubble: 20, power: [12, 30, 20], relic: [15, 40, 15, 40, 30], check: [12, 40, 18], goal: [20, 50, 20, 50, 60],
+  hurt: [30, 30, 40], die: [60, 40, 80], bubble: 20, power: [12, 30, 20], relic: [15, 40, 15, 40, 30], secret: [10, 30, 16], check: [12, 40, 18], goal: [20, 50, 20, 50, 60],
   bossStart: [20, 60, 40], bossHit: 35, bossPhase: [25, 30, 45], bossDying: [30, 30, 30, 30, 60], bossDead: [20, 40, 20, 40, 90],
 };
 const INPV = { L: null, R: null, el: {}, ptr: new Map(), pow: '', hint: 0, vis: 0, playing: 0, edit: 0, mask: 0, padOn: 0, probe: 0, prev: 0, rep: 0, repK: '', cx: 0, cy: 0, btn: [], split: 0, u: 1, act: 0, lock: 0 };
