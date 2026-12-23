@@ -41,6 +41,7 @@ Only edit files you own. If a shared file has a bug or lacks a hook, say so in y
 * `node tools/map.mjs 1-1 /tmp/m.png` entire stage in strips with column rulers.
 * `node tools/solve.mjs 1-1 [--walk] [--relics]` A* over the real physics: proves completable, reports where it got stuck.
 * `node tools/bossbot.mjs bossX --k 26` Monte-Carlo bot that must beat a boss. `node tools/fuzz.mjs sink|1-1` random-input torture test.
+* `node tools/lint.mjs 1-1` blueprint mistakes (floating objects, bad pipe names, relic count). `node tools/softlock.mjs 1-1` finds places you cannot finish from. `node tools/par.mjs` solves many stages in parallel, `node tools/e2e.mjs` replays the solutions in the real browser build.
 * `node build.mjs /tmp/mine.html` to build elsewhere. **Never write to `embertail.html`** from an agent; write temp files under a private /tmp folder.
 The machine has 4 cores shared by several workers: never run more than 2 heavy commands at once; keep commands under a minute.
 
@@ -102,6 +103,8 @@ Helpers: `Y` spring{pw,vx0} `O` dash orb `Q` launcher{vx0,vy0,lk} `b` bud (stomp
 `['sign',{s:'text'}]` tutorial hint shown when near.
 Rising hazard: `rise:{from:row,to:row,speed:px/s,trigger:col}` (+`vert:1` → trigger is a row, for climbs). Chasing wall: `wall:{from:col,to:col,speed,trigger:col}`.
 Pipes/doors: `{to:'name'}` goes to the pipe/door with `name`. `{warp:'3-1'}` leaves the stage and unlocks it.
+
+`fill:'#'` on a stage/room makes everything above a short segment solid (caves). `h:18` sets the minimum height. `bloom:8` = Bloom seconds. `wall.kind` 'void'|'avalanche', `rise.kind` 'magma'|'water'|'void'.
 
 ### The campaign
 1 vale *Sunlit Highlands* (bloom buds, slopes, first steps) — 1-1 First Light · 1-2 Under the Hill (cave, warp room) · 1-3 Budburst Canopy · 1-4 Bramblehorn's Thicket ★bossBramble

@@ -346,7 +346,7 @@ function stepPlayer(W, inp) {
   if (landed) {
     if (!P.ground && !wasG) emit(W, 'land', P.x + 5, P.y + 15, { v: vy0, pound: P.pound === 2 });
     if (P.pound === 2) poundLand(W, P); else if (P.pound) P.pound = 0;
-    P.ground = 1; P.vy = 0; P.dashN = 1; P.jets = 1; P.jumping = 0; P.lastWall = 0; if (P.dashT > 0 && P.dy > 0) P.dashT = 0;
+    P.ground = 1; P.vy = 0; P.dashN = 1; P.jets = 1; P.jumping = 0; P.cut = 0; P.lastWall = 0; if (P.dashT > 0 && P.dy > 0) P.dashT = 0;
     if (!P.ride) {
       const r = Math.floor((P.y + 15.5) / T);
       for (const c of [Math.floor((P.x + 5) / T), Math.floor((P.x + 1) / T), Math.floor((P.x + 9) / T)]) { const t = tAt(W, c, P.slope ? r + 1 : r); if (t === ICE || (P.slope && tAt(W, c, r) !== AIR && D.iceSlopes)) P.ice = 1; if (t === CONVR) P.conv = 1; if (t === CONVL) P.conv = -1; if (t) break; }
@@ -388,7 +388,7 @@ function usePower(W, P, tap, up) {
   const cx = P.x + 5, cy = P.y + 7;
   if (P.pow === 'plasma' && tap && P.cd <= 0) { let n = 0; for (const e of W.ents) if (e.t === 'shot') n++; if (n < 4) { P.cd = .2; spawn(W, 'shot', cx + P.face * 6 - 4, cy - 5, { k: 'plasma', vx: P.face * 265 + P.vx * .25, vy: up ? -240 : 40 }); emit(W, 'shoot', cx, cy, { k: 'plasma', d: P.face }); } }
   else if (P.pow === 'frost' && tap && P.cd <= 0) { let n = 0; for (const e of W.ents) if (e.t === 'shot') n++; if (n < 3) { P.cd = .32; spawn(W, 'shot', cx + P.face * 6 - 4, cy - 4, { k: 'frost', vx: P.face * 235 + P.vx * .25, vy: up ? -150 : 10 }); emit(W, 'shoot', cx, cy, { k: 'frost', d: P.face }); } }
-  else if (P.pow === 'cloak' && tap && P.jets > 0 && P.dashT <= 0) { P.jets--; P.vy = -PH.jet; P.jumping = 0; P.pound = 0; P.ground = 0; P.coy = 0; P.ride = 0; P.dashN = Math.max(P.dashN, 1); emit(W, 'jet', cx, P.y + 15); }
+  else if (P.pow === 'cloak' && tap && P.jets > 0 && P.dashT <= 0) { P.jets--; P.vy = -PH.jet; P.jumping = 0; P.cut = 0; P.pound = 0; P.ground = 0; P.coy = 0; P.ride = 0; P.dashN = Math.max(P.dashN, 1); emit(W, 'jet', cx, P.y + 15); }
 }
 function givePower(W, k) {
   const P = W.P, x = P.x + 5, y = P.y + 6;
@@ -413,7 +413,7 @@ function touchTiles(W, P, inp) {
   if (P.st !== 'play') return;
   const ly = P.y + 11, lq = liqAt(W, P.x + 5, ly);
   if (lq === LAVA && P.over <= 0) return pitFall(W, 'lava');
-  if (lq === LAVA && P.over > 0) { P.vy = -330; P.dashN = 1; P.jumping = 0; P.ground = 0; emit(W, 'splash', P.x + 5, P.y + 15, { lava: 1, v: 200 }); }
+  if (lq === LAVA && P.over > 0) { P.vy = -330; P.dashN = 1; P.jumping = 0; P.cut = 0; P.ground = 0; emit(W, 'splash', P.x + 5, P.y + 15, { lava: 1, v: 200 }); }
   if (P.y > W.h * T + 12) return pitFall(W, 'pit');
   if (W.rise && W.rise.on && P.y + 12 > W.rise.y) { if (P.over > 0) { P.vy = -360; P.dashN = 1; } else return pitFall(W, 'lava'); }
   if (W.wall && W.wall.on && P.x < W.wall.x) return die(W, 'void');
