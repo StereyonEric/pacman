@@ -50,7 +50,7 @@ const heroVarC = {};
 // derived palettes: 'hit' white-hot blink while invulnerable, 'over' molten gold shimmer
 function heroVar(K, v) {
   const key = K.id + v; if (heroVarC[key]) return heroVarC[key]; const p = { ...K.pal }; if (HERO_FL[v] && v !== 'dead') { p.scarf = HERO_FL[v].b; p.slo = HERO_FL[v].a; return heroVarC[key] = p; }   // the scarf wears the power's colour
-  const [c, k, l] = v === 'hit' ? ['#ffffff', .72, .45] : v === 'dead' ? ['#6a6478', .55, 0] : [['#ffd84a', '#ffb81e', '#fff0a8', '#ff9a2e'][+v[1] || 0], .46, 0];
+  const [c, k, l] = v === 'hit' ? ['#ffffff', .72, .45] : v === 'dead' ? ['#6a6478', .55, 0] : [['#ffd21f', '#ffae00', '#ffe83c', '#ff8a1e'][+v[1] || 0], .56, 0];
   for (const q in p) p[q] = mix(p[q], q === 'line' ? '#7a3a10' : c, q === 'line' ? l : q === 'eye' ? k * .3 : k); return heroVarC[key] = p;
 }
 // flame colours: a outer · b mid · c core · g glow · d edge

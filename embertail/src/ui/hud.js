@@ -135,12 +135,14 @@ const uiImg = (n, cls = '') => `<img class="art ${cls}" src="${uiArt(n)}" alt=""
 
 // ---------------------------------------------------------------- the HUD
 const HUDZ = { hp: 3, hpT: 0, heal: 0, coins: 0, coinT: 9, rel: 0, relT: [9, 9, 9], n: 0, nT: 9, m: 1, mShow: 0, bank: 0, bankT: 9, intro: 0, iris: 0, bossI: 9, bossHp: 1, bossLag: 1, bossT: 9, tier: 3, tierT: 9, toast: null, toastT: 9, q: [], had: 0, pow: '', powT: 9, fev: 0, ix: 0, iy: 0 };
+const HUDUSE = { plasma: 'KEY to throw fire', frost: 'KEY to freeze foes, then step on them', cloak: 'hold Jump to glide, KEY to soar' };      // KEY = the button in hand
 const HUDPOW = { plasma: 'Plasma Ember', frost: 'Frost Ember', cloak: 'Gale Cloak', over: 'Overdrive', berry: 'Emberberry' };
 const hudBack = t => { const s = 1.9; t = clamp(t, 0, 1) - 1; return t * t * ((s + 1) * t + s) + 1; };
 const HUD = {
   *warm() { for (const [st, z] of [['w', 17], ['ember', 12], ...(Save.d.opts.timer ? [['gold', 17], ['silver', 17], ['bronze', 17], ['dim', 17]] : [])]) for (const c of '0123456789.:') { hudTxt(c, z, st, 1); hudTxt(c, z, st, 2); yield; } },
-  reset(W) { const Z = HUDZ; hudScale(); Z.hp = W.maxHp; Z.hpT = Z.heal = Z.coinT = Z.nT = Z.bankT = Z.bossI = Z.bossT = Z.tierT = Z.toastT = Z.powT = 9; Z.coins = 0; Z.rel = 0; Z.relT = [9, 9, 9]; Z.n = 0; Z.mShow = 0; Z.intro = 0; Z.iris = 0; Z.bossHp = Z.bossLag = 1; Z.tier = 3; Z.toast = null; Z.q.length = 0; Z.had = Save.st(W.id).r; Z.pow = ''; Z.fev = 0; Z.first = !Save.st(W.id).c; },
-  say(s, ic, st) { const Z = HUDZ; if (Z.toast && Z.toastT < 1.3 && Z.q.length < 3) { Z.q.push([s, ic, st]); return; } Z.toast = [s, ic, st]; Z.toastT = 0; },
+  reset(W) { const Z = HUDZ; hudScale(); Z.hp = W.maxHp; Z.hpT = Z.heal = Z.coinT = Z.nT = Z.bankT = Z.bossI = Z.bossT = Z.tierT = Z.toastT = Z.powT = 9; Z.coins = 0; Z.rel = 0; Z.relT = [9, 9, 9]; Z.n = 0; Z.mShow = 0; Z.intro = 0; Z.iris = 0; Z.bossHp = Z.bossLag = 1; Z.tier = 3; Z.toast = null; Z.q.length = 0; Z.had = Save.st(W.id).r; Z.pow = ''; Z.fev = 0; Z.goal = HUD.goal(W.id); },
+  goal(id) { const s = Save.st(id), p = PAR[id], m = Save.medal(id); return s.c && s.t && p ? `Best ${uiTime(s.t)}${m < 3 ? ` • ${uiMedalN[m + 1]} ${uiSec(p[2 - m])}` : ''}` : ''; },
+  say(s, ic, st, sec = 1.9) { const Z = HUDZ, m = [s, ic, st, sec]; if (Z.toast && Z.toastT < Z.toast[3] - .6 && Z.q.length < 3) { Z.q.push(m); return; } Z.toast = m; Z.toastT = 0; },
   event(e, W) {
     const Z = HUDZ;
     switch (e.t) {
@@ -151,7 +153,7 @@ const HUD = {
       case 'check': Z.coinT = 0; this.say('Lantern lit', 'flame', 'gold'); break;
       case 'secret': this.say('Secret found!', 'relic1', 'gold'); break;
       case 'relic': { Z.relT[e.i] = 0; let n = 0; for (let i = 0; i < 3; i++) if ((W.relics | Z.had) & 1 << i) n++; this.say(e.again ? 'Relic revisited' : `Star Relic ${n} of 3`, 'relic', 'gold'); break; }
-      case 'power': { Z.powT = 0; if (e.k === 'berry') { Z.heal = 0; break; } const s = Save.d.seen, key = Input.kind === 'touch' ? 'tap Power' : Input.kind === 'pad' ? 'press Y' : 'press C'; if (e.k !== 'over' && !s[e.k]) { s[e.k] = 1; this.say(`${HUDPOW[e.k]}: ${key}`, e.k, 'w'); } else if (HUDPOW[e.k]) this.say(HUDPOW[e.k], e.k, 'w'); break; }
+      case 'power': { Z.powT = 0; if (e.k === 'berry') { Z.heal = 0; break; } const s = Save.d.seen, key = Input.kind === 'touch' ? 'tap Power' : Input.kind === 'pad' ? 'press Y' : 'press C'; if (e.k !== 'over' && !s[e.k]) { s[e.k] = 1; this.say(`${HUDPOW[e.k]}: ${HUDUSE[e.k].replace('KEY', key)}`, e.k, 'w', 3.6); } else if (HUDPOW[e.k]) this.say(HUDPOW[e.k], e.k, 'w'); break; }
       case 'bossStart': Z.bossI = 0; Z.bossHp = Z.bossLag = 1; break;
       case 'bossHit': Z.bossT = 0; break;
       case 'respawn': Z.iris = 0; Z.nT = Z.bankT = 9; Z.mShow = 0; break;
@@ -164,6 +166,7 @@ const HUD = {
     UI.tick(dt); g.setTransform(R, 0, 0, R, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = true;
     for (const f of ['hpT', 'heal', 'coinT', 'nT', 'bankT', 'bossI', 'bossT', 'tierT', 'toastT', 'powT', 'intro']) Z[f] += d; for (let i = 0; i < 3; i++) Z.relT[i] += d;
     this.irisDraw(g, W, d); g.setTransform(R, 0, 0, R, 0, 0);
+    if (Z.won !== (W.state === 'win')) { Z.won = W.state === 'win'; const q = document.getElementById('pad'); if (q) q.classList.toggle('won', Z.won); }   // the buttons leave the stage to the celebration
     const win = W.state === 'win', fade = win ? clamp(1 - W.stT * 2.5, 0, 1) : clamp(Z.intro * 3 - .2, 0, 1); if (fade <= 0) { this.banner(g, W); return; } g.globalAlpha = fade;
     // --- hearts
     let x = L + 11, y = T0 + 14; const hp = Math.max(0, P.hp), low = hp === 1 && W.maxHp > 1;
@@ -176,6 +179,7 @@ const HUD = {
     const fx = L, fw = Math.max(72, W.maxHp * 24), fy = T0 + 32; const blaze = W.fever > 0, fv = blaze ? W.fever / 8 : W.heat / 100; Z.fev += (Math.min(1, fv) - Z.fev) * Math.min(1, dt * 12);
     const bar = hudS('fb' + fw, fw + 4, 10, q => { q.fillStyle = 'rgba(20,6,26,.78)'; q.beginPath(); q.roundRect(0, 0, fw + 4, 10, 5); q.fill(); q.fillStyle = 'rgba(190,150,215,.22)'; q.beginPath(); q.roundRect(2, 2, fw, 6, 3); q.fill(); });
     g.drawImage(bar.cv, fx - 2, fy - 2, bar.w, bar.h);
+    if (!blaze) { g.globalAlpha = fade * (.4 + Z.fev * .6); hudIcon(g, 'flame', fx + fw + 9, fy + 1.5, 14, Z.fev > .72 ? 1.1 + Math.sin(V.t * 9) * .12 : 1); g.globalAlpha = fade; }
     if (Z.fev > .02) { const fl = hudS((blaze ? 'fh' : 'fc') + fw, fw, 6, q => { q.fillStyle = blaze ? hudLin(q, 0, 0, fw, 0, '#ff4a7a', '#ffb23c', '#fff3a6') : hudLin(q, 0, 0, fw, 0, '#c8324e', '#ff7a3c', '#ffd04a'); q.beginPath(); q.roundRect(0, 0, fw, 6, 3); q.fill(); q.fillStyle = 'rgba(255,255,255,.45)'; q.beginPath(); q.roundRect(2, 1, fw - 4, 1.8, 1); q.fill(); }), p = Math.max(.06, Z.fev); g.drawImage(fl.cv, 0, 0, fl.cv.width * p, fl.cv.height, fx, fy, fw * p, 6); const tip = fx + fw * p; if (blaze || Z.fev > .72) glow(g, tip, fy + 3, blaze ? 13 + Math.sin(V.t * 20) * 2.5 : 8, '#ffb04a', blaze ? .9 : .55); if (blaze) hudIcon(g, 'flame', tip, fy - 1 + Math.sin(V.t * 17), 15, 1 + Math.sin(V.t * 23) * .1); }
     if (blaze) hudNum(g, W.fever.toFixed(1), fx + fw + 10, fy + 3.5, 12, 'ember');
     // --- power chip
@@ -192,13 +196,14 @@ const HUD = {
       const tx = Rr - 108; hudNum(g, uiTime(t * 1000), tx, y + .5, 17, ['dim', 'bronze', 'silver', 'gold'][tier], 1); hudIcon(g, 'medal' + tier, tx - hudWid2('0', 17) * 5 - hudWid2(':', 17) - hudWid2('.', 17) - (t >= 600 ? hudWid2('0', 17) : 0) - 14, y, 20, Z.tierT < .5 ? 1 + .7 * Math.sin(Z.tierT / .5 * Math.PI) : 1);
     }
     // --- centre column: boss bar, toast, combo
-    let cy = T0 + 4; const mid = w / 2;
+    let cy = T0 + 4; const mid = w / 2; { const u = w * V.zoom / V.vw, on = (P.y - V.y) * u < T0 + (W.arena === 1 ? 88 : 46) + (Z.toast ? 34 : 0) && Math.abs((P.x + 5 - V.x) * u - mid) < (W.arena === 1 ? Math.min(330, w * .34) / 2 + 24 : 84); Z.ov = (Z.ov || 0) + ((on ? 1 : 0) - (Z.ov || 0)) * Math.min(1, dt * 9); }   // see-through while Cinder is up there
     if (W.arena === 1) { const b = bossOf(W); if (b) { this.boss(g, W, b, mid, cy, dt); cy += 46; } }
-    if (Z.toast && !paused) { if (Z.toastT > 1.9 || Z.toastT > 1.3 && Z.q.length) { Z.toast = Z.q.shift() || null; Z.toastT = 0; } else { const [s, ic, st] = Z.toast, q = Z.toastT, a = clamp(q / .16, 0, 1) * clamp((1.9 - q) / .25, 0, 1), tw = hudWid(s, 15), bw = tw + 46, S = hudS('pill' + Math.round(bw), bw, 30, u => { u.fillStyle = 'rgba(24,9,34,.82)'; u.beginPath(); u.roundRect(1, 1, bw - 2, 28, 14); u.fill(); u.lineWidth = 1.5; u.strokeStyle = 'rgba(255,190,110,.6)'; u.stroke(); }); g.globalAlpha = fade * a; const yy = cy + 14 - (1 - hudBack(q / .25)) * 14; g.drawImage(S.cv, mid - bw / 2, yy - 15, bw, 30); if (ic) hudIcon(g, ic, mid - bw / 2 + 18, yy, 19); hudText(g, s, mid - bw / 2 + 32, yy + .5, 15, st); g.globalAlpha = fade; cy += 34 * a; } }
+    const card = Z.bossI < 2.4 ? clamp(1 - Z.bossI * 8, 0, 1) : clamp((Z.bossI - 2.4) * 5, 0, 1);   // nothing shares the centre with a boss's title card
+    if (Z.toast && !paused) { const D = Z.toast[3]; if (Z.toastT > D || Z.toastT > D - .6 && Z.q.length) { Z.toast = Z.q.shift() || null; Z.toastT = 0; } else { const [s, ic, st] = Z.toast, q = Z.toastT, a = clamp((q - .07) / .12, 0, 1) * clamp((D - .1 - q) / .2, 0, 1) * card, tw = hudWid(s, 15), bw = tw + 46, S = hudS('pill' + Math.round(bw), bw, 30, u => { u.fillStyle = 'rgba(24,9,34,.82)'; u.beginPath(); u.roundRect(1, 1, bw - 2, 28, 14); u.fill(); u.lineWidth = 1.5; u.strokeStyle = 'rgba(255,190,110,.6)'; u.stroke(); }); g.globalAlpha = fade * a; const yy = cy + 14 - (1 - hudBack(q / .25)) * 14; g.drawImage(S.cv, mid - bw / 2, yy - 15, bw, 30); if (ic) hudIcon(g, ic, mid - bw / 2 + 18, yy, 19); hudText(g, s, mid - bw / 2 + 32, yy + .5, 15, st); g.globalAlpha = fade; cy += 34 * clamp(q / .1, 0, 1) * clamp((D - q) / .1, 0, 1) * card; } }
     // combo multiplier: pops on every hit, bar shows how long you have left
     const n = W.combo, m = comboMult(W) * (blaze ? 2 : 1); if (n >= 2) { Z.n = n; Z.m = m; Z.mShow = 1; } else Z.mShow = Math.max(0, Z.mShow - d * 5);
     if (Z.mShow > 0 && Z.n >= 2) {
-      const s = 1 + .55 * Math.pow(1 - clamp(Z.nT / .2, 0, 1), 2), st = Z.m >= 12 ? 'violet' : Z.m >= 7 ? 'pink' : Z.m >= 4 ? 'ember' : Z.m >= 2 ? 'gold' : 'w', a = fade * Z.mShow; g.globalAlpha = a; const yy = cy + 17;
+      const s = 1 + .55 * Math.pow(1 - clamp(Z.nT / .2, 0, 1), 2), st = Z.m >= 12 ? 'violet' : Z.m >= 7 ? 'pink' : Z.m >= 4 ? 'ember' : Z.m >= 2 ? 'gold' : 'w', a = fade * Z.mShow * card * Math.min(1 - .62 * Z.ov, W.arena === 1 ? Z.bA || 1 : 1); g.globalAlpha = a; const yy = cy + 17;
       hudText(g, '×' + Z.m, mid - 4, yy, 32, st, 1, s); hudText(g, Z.n + ' hits', mid + 3, yy - 3, 14, 'w', 0); const t = clamp(W.comboT / 1.1, 0, 1); g.fillStyle = 'rgba(20,6,26,.7)'; g.beginPath(); g.roundRect(mid + 3, yy + 7, 48, 5, 2.5); g.fill(); g.fillStyle = HUDT[st][0][1] || '#fff'; g.beginPath(); g.roundRect(mid + 4, yy + 8, Math.max(3, 46 * t), 3, 1.5); g.fill(); g.globalAlpha = fade;
     } else if (Z.bankT < 1 && Z.bank) { g.globalAlpha = fade * clamp((1 - Z.bankT) * 3, 0, 1); hudText(g, `Combo  +${Z.bank}`, mid - 9, cy + 15 - Z.bankT * 8, 18, 'gold', .5); hudIcon(g, 'coin', mid - 9 + hudWid(`Combo  +${Z.bank}`, 18) / 2 + 13, cy + 15 - Z.bankT * 8, 18); g.globalAlpha = fade; }
     g.globalAlpha = 1; this.banner(g, W);
@@ -207,7 +212,7 @@ const HUD = {
   },
   boss(g, W, b, mid, y, dt) {
     const Z = HUDZ, E = EN[b.t], max = E.hp || 1, hp = clamp((b.hp === undefined ? max : b.hp) / max, 0, 1), bw = Math.min(330, HUDV.W * .34), en = clamp(Z.bossI / .9, 0, 1); Z.bossHp = hp; Z.bossLag += (hp - Z.bossLag) * Math.min(1, dt * (Z.bossT < .35 ? 0 : 4)); if (Z.bossLag < hp) Z.bossLag = hp;
-    const u = HUDV.W * V.zoom / V.vw, over = (b.y - V.y - 14) * u < y + 32 && Math.abs((b.x + b.w / 2 - V.x) * u - mid) < bw / 2 + b.w * u / 2, al = g.globalAlpha; Z.bA = (Z.bA === undefined ? 1 : Z.bA) + ((over ? .5 : 1) - (Z.bA === undefined ? 1 : Z.bA)) * Math.min(1, dt * 6); g.globalAlpha = al * Z.bA;   // see-through while a tall boss stands behind it
+    const u = HUDV.W * V.zoom / V.vw, over = (b.y - V.y - 14) * u < y + 32 && Math.abs((b.x + b.w / 2 - V.x) * u - mid) < bw / 2 + b.w * u / 2, al = g.globalAlpha; Z.bA = (Z.bA === undefined ? 1 : Z.bA) + ((over ? .5 : 1) - (Z.bA === undefined ? 1 : Z.bA)) * Math.min(1, dt * 6); g.globalAlpha = al * Math.min(Z.bA, 1 - .55 * Z.ov);   // see-through while a tall boss stands behind it
     const sh = Z.bossT < .25 ? Math.sin(Z.bossT * 90) * 3 * (1 - Z.bossT / .25) : 0, x = mid - bw / 2 + sh, by = y + 21; hudText(g, E.name || 'Boss', mid + sh, y + 8, 16, 'red', .5);
     const fr = hudS('bb' + Math.round(bw) + max, bw + 8, 18, q => { q.fillStyle = 'rgba(20,4,20,.85)'; q.beginPath(); q.roundRect(1, 1, bw + 6, 16, 8); q.fill(); q.lineWidth = 1.6; q.strokeStyle = '#ffb35c'; q.stroke(); }); g.drawImage(fr.cv, x - 4, by - 4, fr.w, fr.h);
     const fl = hudS('bf' + Math.round(bw), bw, 10, q => { q.fillStyle = hudLin(q, 0, 0, bw, 0, '#ff2d55', '#ff5a3c', '#ffb23c'); q.beginPath(); q.roundRect(0, 0, bw, 10, 5); q.fill(); q.fillStyle = 'rgba(255,255,255,.35)'; q.beginPath(); q.roundRect(3, 1.6, bw - 6, 2.4, 1.2); q.fill(); });
@@ -222,7 +227,7 @@ const HUD = {
     if (Z.intro < 2.5 && W.t < 3.2) {
       const t = Z.intro - .15, a = clamp(t * 4, 0, 1) * clamp((2.3 - t) * 3.5, 0, 1); if (a <= 0) return; const e = 1 - Math.pow(1 - clamp(t / .5, 0, 1), 3), y = Math.max(86, h * .205), out = clamp((t - 2) * 3, 0, 1); if (W.moved) Z.intro += V.dt * .9;   // sits above the action and hurries off once you move
       band(y, 66 * e, a * .8); line(y - 33 * e, w * .3 * e, a); line(y + 33 * e, w * .3 * e, a); g.globalAlpha = a; const id = W.id, name = D.name || '';
-      hudText(g, `${WORLD_NAMES[D.world] || ''}`, mid - 30 * (1 - e) - out * 40, y - 18, 13, 'gold', .5); hudText(g, name, mid + 30 * (1 - e) + out * 40, y + 8, 28, 'w', .5); void id;
+      hudText(g, Z.goal || WORLD_NAMES[D.world] || '', mid - 30 * (1 - e) - out * 40, y - 18, 13, 'gold', .5); hudText(g, name, mid + 30 * (1 - e) + out * 40, y + 8, 28, 'w', .5); void id;
     }
     if (Z.bossI < 2.6) {
       const t = Z.bossI, b = bossOf(W), E = b && EN[b.t], a = clamp(t * 5, 0, 1) * clamp((2.4 - t) * 3.5, 0, 1); if (!E || a <= 0) { g.globalAlpha = 1; return; } const e = 1 - Math.pow(1 - clamp(t / .4, 0, 1), 3), y = Math.max(104, h * .24); band(y, 70 * e, a * .8); line(y - 35 * e, w * .3 * e, a); line(y + 35 * e, w * .3 * e, a); g.globalAlpha = a;

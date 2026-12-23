@@ -14,12 +14,15 @@ An original 2D action-platformer for landscape mobile Chrome, tuned for the Pixe
 | Use the power you carry | Power | C | Y |
 | Ground-pound (in the air), slide (on a slope) | Down | Down | Down |
 | Pause | Pause button | Esc | Start |
+| Mute | Speaker button | M | |
 
-Button size, opacity, position, swapped sides, sprint lock, haptics, picture quality and assist options are in Settings.
+Button size, opacity, position, Jump and Dash swapped, sprint lock, haptics, picture quality and assist options are in Settings.
 
 ## Saving
 
-Progress is written to `localStorage` the moment it changes. Browsers keep a separate save for each place the file is opened from, so use **Settings → Save code** to back up a journey or move it.
+Progress is written to `localStorage` as you play: at every lantern, relic and finished stage, and with every purchase and setting. Browsers keep a separate save for each place the file is opened from, so use **Settings → Save code** to back up a journey or move it.
+
+A web address is the best place to play from. A page opened straight from the phone's Downloads may be given no storage at all. The game then says so on the title screen, keeps the journey in that tab's address (it survives a reload, not closing the tab) and asks you to copy a save code.
 
 ## Working on it
 

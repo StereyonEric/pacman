@@ -474,7 +474,7 @@ const Sky = {
   back(g, W, th, dt) {
     skyView(W, W ? 0 : SKY.x, W ? V.t : SKY.t); const S = skySet(skyKey(th));
     if (!S.done) skyWork(S, S.first ? 60 : 3); else if (W) { let n = 0, seen = S.key; for (const a of W.L.areas) { const k = a.def.theme || W.L.def.theme; if (!SKYD[k] || seen.includes(k)) continue; seen += k; if (++n > 2) break; const q = skySet(k); if (!q.done) { skyWork(q, 1.5); q.first = 1; break; } } }   // warm up (at most two) other rooms of this stage
-    skyScene(g, S);
+    skyScene(g, S); const q = W && SKYD[S.key] && SKYD[S.key].sun; if (q) light(V.x + q[0] * V.vw / V.zoom, V.y + (q[1] + SKY.sy) / V.zoom, 74, '#000000', .8);   // the sun outshines a stage's gloom
   },
   front(g, W, th, dt) {
     const k = skyKey(th), S = skySet(k), s = V.s; g.setTransform(s, 0, 0, s, 0, 0); g.globalAlpha = 1; SKYF[k](g, V.t); skyNear(g, S);

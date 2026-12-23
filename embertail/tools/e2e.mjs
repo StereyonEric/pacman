@@ -19,5 +19,5 @@ for (const id of ids) {
   r.wall = +((Date.now() - t0) / 1000).toFixed(1);
   const ok = r.win && r.cleared && (!r.hits || EMBER_BOSS(id)); if (!ok) bad++; console.log(id, ok ? 'ok' : 'FAIL', JSON.stringify(r));
 }
-const before = await p.evaluate(() => JSON.stringify(EMBER.Save.d.stages)); await p.reload(); const after = await p.evaluate(() => JSON.stringify(EMBER.Save.d.stages)); console.log('progress after reload:', before === after ? 'intact' : 'LOST'); if (before !== after) bad++;
+const before = await p.evaluate(() => JSON.stringify(Object.entries(EMBER.Save.d.stages).sort())); await p.reload(); const after = await p.evaluate(() => JSON.stringify(Object.entries(EMBER.Save.d.stages).sort())); console.log('progress after reload:', before === after ? 'intact' : 'LOST'); if (before !== after) bad++;
 if (errs.length) { console.log('PAGE ERRORS', [...new Set(errs)].slice(0, 5)); bad++; } await b.close(); process.exit(bad ? 1 : 0);

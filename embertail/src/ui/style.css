@@ -12,6 +12,7 @@ canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
 
 /* ---------------------------------------------------------------- touch controls */
 #pad{position:fixed;inset:0;z-index:10;touch-action:none;contain:strict}
+#pad{transition:opacity .3s}#pad.won:not(.edit){opacity:0}
 #pad.off{display:none}
 .tgrp{opacity:var(--ta)}
 .tb{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.05em;color:#fff6e8;border-radius:50%;background:rgba(30,12,44,.5);box-shadow:inset 0 0 0 2px rgba(255,236,214,.7),inset 0 -.35em .6em rgba(255,150,80,.16),0 0 0 1.5px rgba(16,5,24,.55);will-change:transform;transition:transform .07s ease-out;pointer-events:none}
@@ -60,7 +61,7 @@ canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
 .h1{font-size:2.1em;color:#fff;text-shadow:0 .07em 0 #7a1f3a,0 .14em 0 var(--ink)}
 .dim{color:var(--dim)}.gold{color:var(--gold)}.coral{color:#ff8d86}.nw{white-space:nowrap}
 .row{display:flex;align-items:center;gap:.6em}.col{display:flex;flex-direction:column;gap:.6em}.sp{flex:1}
-.scroll{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.scroll{-webkit-mask-image:linear-gradient(#000 calc(100% - 1.6em),transparent);mask-image:linear-gradient(#000 calc(100% - 1.6em),transparent);padding-bottom:1.4em;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 button{font:inherit;color:inherit;-webkit-appearance:none;appearance:none}
 .btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-height:max(46px,2.95em);padding:.2em 1.15em .28em;border:0;border-radius:1em;font:900 1.12em/1.05 var(--disp);color:var(--txt);cursor:pointer;touch-action:manipulation;white-space:nowrap;
  background:linear-gradient(#4b2c7c,#352060);box-shadow:inset 0 .08em 0 rgba(255,255,255,.22),inset 0 -.24em 0 rgba(12,4,28,.42),0 0 0 .13em var(--ink),0 .22em .5em rgba(8,2,18,.45);transition:transform .08s}
@@ -121,7 +122,7 @@ html.nav .foc{outline:.2em solid var(--cyan);outline-offset:.2em;animation:foc 1
 .stat{display:flex;align-items:center;gap:.55em;font:900 1.12em/1 var(--disp)}
 
 /* settings */
-.set{display:flex;gap:.9em;align-items:stretch;background:rgba(13,5,24,.72)}
+.set{display:flex;gap:.9em;align-items:stretch;background:rgba(13,5,24,.93)}
 .set .side{display:flex;flex-direction:column;gap:.42em;width:10.4em;flex:none}
 .set .side .btn{justify-content:flex-start;font-size:1em;min-height:max(44px,2.9em);padding-left:.8em}
 .set .side .btn.on{color:#3b0d18;background:linear-gradient(#ffe58c,#ffb13f 48%,#ff7a3a)}
@@ -161,7 +162,7 @@ textarea:focus{box-shadow:inset 0 0 0 .14em var(--cyan)}
 .shop{display:flex;gap:1em}
 .shop .left{width:36%;position:relative;display:flex;flex-direction:column;justify-content:space-between}
 .shop .right{flex:1;min-width:0;display:flex;flex-direction:column;gap:.55em;padding:.8em .5em .8em .9em}
-.shop .cards{flex:1;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(7.1em,1fr));grid-auto-rows:min-content;gap:.6em;padding:.25em .5em .4em .25em;align-content:start}
+.shop .cards{flex:1;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(7.1em,1fr));grid-auto-rows:min-content;gap:.6em;padding:.25em .5em 1.4em .25em;align-content:start}
 .it{position:relative;border:0;padding:.35em .3em .45em;border-radius:1em;background:linear-gradient(#3b2266,#28154a);box-shadow:inset 0 0 0 .09em rgba(195,174,222,.3),0 0 0 .1em var(--ink);display:flex;flex-direction:column;align-items:center;gap:.15em;cursor:pointer;touch-action:pan-y;color:var(--txt)}
 .it canvas{width:100%;height:4.4em;display:block;pointer-events:none}
 .it .nm{font:900 .92em/1.05 var(--disp);white-space:nowrap}
@@ -181,6 +182,7 @@ textarea:focus{box-shadow:inset 0 0 0 .14em var(--cyan)}
 .stamp{position:absolute;right:.6em;top:-1em;width:5.3em;height:5.3em;transform:rotate(9deg);pointer-events:none}
 .stamp.go{animation:stamp .42s cubic-bezier(.3,1.5,.5,1) both}
 @keyframes stamp{0%{opacity:0;transform:scale(3.2) rotate(-24deg)}55%{opacity:1;transform:scale(.88) rotate(12deg)}100%{transform:scale(1) rotate(9deg)}}
+.best.fv{background:linear-gradient(#ffc24a,#ff4a2a);color:#fff}
 .hintt{font-size:.84em;color:#ffd9a0}
 .best{display:inline-block;padding:.2em .6em .26em;border-radius:1em;background:linear-gradient(#fff3a6,#ffb13f);color:#4a1020;font:900 .8em/1 var(--disp);animation:in .4s cubic-bezier(.2,1.8,.4,1) both}
 

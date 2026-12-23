@@ -32,7 +32,7 @@ function resizeView() {
 // ---------------------------------------------------------------- sprite cache
 // spr('coin3', 16, 16, g => {...}) → {cv,w,h}: drawn once at device resolution, reused every frame.
 const SPR = new Map();
-function clearCaches() { SPR.clear(); clearChunks(); CHP.length = 0; if (typeof Sky !== 'undefined' && Sky.clear) Sky.clear(); }
+function clearCaches() { SPR.clear(); clearChunks(); CHP.length = 0; if (typeof Sky !== 'undefined' && Sky.clear) Sky.clear(); if (Game.mode === 'play' && Game.W) Game.warm = warmUp(Game.W); }      // in the middle of a stage: rehearse again, or every first explosion would be painted while it happens
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
 function spr(key, w, h, fn, res = 1) {
   let S = SPR.get(key); if (S) { S.u = V.ep; return S; } const k = V.s * res, cv = mkCanvas(w * k, h * k), g = cv.getContext('2d'); g.scale(k, k); fn(g, w, h); S = { cv, w, h, u: V.ep }; SPR.set(key, S); return S;
@@ -95,7 +95,9 @@ function camera(W, dt, a, snap) {
   const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .3 ? h * .2 : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * 3.2);
   let ty = V.cy - h * (W.arena === 1 ? .38 : .60) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
   if (P.crouch && P.sT > .5 && P.ground) ty += 26;
-  tx = x1 - x0 <= w ? (x0 + x1 - w) / 2 : clamp(tx, x0, x1 - w); ty = y1 + pad - y0 <= h ? y1 + pad - h : clamp(ty, y0, y1 + pad - h);
+  tx = x1 - x0 <= w ? (x0 + x1 - w) / 2 : clamp(tx, x0, x1 - w);
+  if (V.touch && W.arena !== 1) ty += h * .12 * clamp((112 - px + tx) / 28, 0, 1);        // against the left end of a level the arrow buttons would cover Cinder: hold him above them
+  ty = y1 + pad - y0 <= h ? y1 + pad - h : clamp(ty, y0, y1 + pad - h);
   // a bounce off a boss or a goal leap may carry you over the top edge: under open sky the view follows, so the hero is never out of sight
   if (W.arena === 1 || y0 <= 0 && tAt(W, clamp(Math.floor(px / T), 0, W.w - 1), 0) === AIR) ty = Math.min(ty, py - 24);
   if (snap) { V.tx = V.x0 = tx; V.ty = V.y0 = ty; }
@@ -113,7 +115,7 @@ let LB = null, LC = null;                          // darkness (1/10 size) and, 
 function drawLights(g, dark, th) {
   const L = V.lights; if (dark > .02) {
     const lw = Math.ceil(V.cv.width / 10), lh = Math.ceil(V.cv.height / 10); if (!LB || LB.width !== lw || LB.height !== lh) LB = mkCanvas(lw, lh);
-    const b = LB.getContext('2d'), k = V.s * V.zoom / 10; b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, lw, lh); b.fillStyle = rgba(th.edge, dark); b.fillRect(0, 0, lw, lh); b.globalCompositeOperation = 'destination-out';
+    const b = LB.getContext('2d'), k = V.s * V.zoom / 10; b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, lw, lh); b.fillStyle = rgba(mix(th.edge, '#04020e', .65), dark); b.fillRect(0, 0, lw, lh); b.globalCompositeOperation = 'destination-out';
     const S = glowSpr('#ffffff').cv; for (let i = 0; i < L.length; i += 5) { const r = L[i + 2] * k * 1.35; b.globalAlpha = Math.min(1, L[i + 4] * 1.3); b.drawImage(S, (L[i] - V.x) * k - r, (L[i + 1] - V.y) * k - r, r * 2, r * 2); } b.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(LB, 0, 0, V.cv.width, V.cv.height); worldXf(g);
   }

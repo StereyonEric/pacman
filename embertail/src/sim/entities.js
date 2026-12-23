@@ -150,7 +150,7 @@ EN.diver = {
   kind: 'foe', w: 14, h: 12, stomp: 1, dash: 1, fire: 1, frz: 1, pts: 200, make(e) { e.y -= 3; e.by = e.y; },
   upd(W, e, P) {
     const dx = P.x + 5 - e.x - 7;
-    if (e.st === 0) { if (Math.abs(dx) < 62 && P.y > e.y + 8 && P.y < e.y + 11 * T) { e.st = 1; e.tm = 0; e.dir = sgn(dx) || 1; emit(W, 'screech', e.x + 7, e.y); } }
+    if (e.st === 0) { if (Math.abs(dx) < 62 && P.y > e.y + 8 && P.y < e.y + 7.5 * T) { e.st = 1; e.tm = 0; e.dir = sgn(dx) || 1; emit(W, 'screech', e.x + 7, e.y); } }
     else if (e.st === 1) { e.tm += DT; if (e.tm > .28) { e.st = 2; e.tm = 0; e.vy = 230; e.ty = P.y + 2; } }
     else if (e.st === 2) { e.x += e.dir * 58 * DT; e.vy = toward(e.vy, e.y > e.ty ? 0 : 230, 620 * DT); if (!freeAt(W, e.x, e.y + e.vy * DT, 14, 12)) e.vy = -40; e.y += e.vy * DT; if (e.y >= e.ty && e.vy < 20 || e.vy < 0) { e.st = 3; e.tm = 0; } }
     else { e.tm += DT; e.x += e.dir * 96 * DT; e.vy = Math.sin(e.tm * 5) * 26 - 10; e.y += e.vy * DT; if (e.tm > 6) e.dead = 1; }
@@ -260,11 +260,11 @@ EN.spring = {
 EN.orb = { kind: 'trig', w: 14, h: 14, m: -2, upd(W, e) { if (e.tm > 0) { e.tm -= DT; if (e.tm <= 0) emit(W, 'orbBack', e.x + 7, e.y + 7); } }, hit(W, e, P) { if (e.tm > 0 || P.ground) return; e.tm = 2.6; P.dashN = 1; P.jets = 1; if (P.dashT <= 0) { P.vy = Math.min(P.vy, -170); P.pound = 0; P.cut = 0; } P.lastWall = 0; addCombo(W, 'orb', e.x + 7, e.y + 7, 50, 3); emit(W, 'orb', e.x + 7, e.y + 7); } };
 EN.launcher = { kind: 'trig', w: 24, h: 24, m: 4, make(e) { if (e.vx0 === undefined) e.vx0 = 260; if (e.vy0 === undefined) e.vy0 = -420; e.lk = e.lk || .45; }, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; e.tm = 1; P.st = 'launch'; P.sT = 0; P.fx = e.x + 7; P.fy = e.y + 4; P.tx = e.vx0; P.ty = e.vy0; P.tl = e.lk; P.dashT = 0; P.pound = 0; P.ride = 0; P.ground = 0; P.face = sgn(e.vx0) || P.face; emit(W, 'load', e.x + 12, e.y + 12); } };
 EN.bud = { kind: 'trig', w: 16, h: 14, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; if (P.vy > 0 && P.py + 15 <= e.y + 8 || P.dashT > 0) { e.tm = .5; W.bloomT = e.dur || W.L.def.bloom || 8; if (P.dashT <= 0) { bounceOff(W, P, e.y); P.vy = -PH.stomp; } emit(W, 'bloom', e.x + 8, e.y, { d: W.bloomT }); } } };
-// a lantern lights when you pass it: on foot, in the air up to 5 tiles above it with nothing solid between, or swimming. The respawn point is always at its foot
+// a lantern lights when you pass it: on foot, in the air up to 7 tiles above it with nothing solid between, or swimming. The respawn point is always at its foot
 EN.check = {
   kind: 'trig', w: 16, h: 32, make(e) { e.wake = 60 * T; },
   upd(W, e, P) {
-    if (e.st || P.st !== 'play' || W.state !== 'play' || Math.abs(P.x - e.x - 3) > 14 || P.y > e.y + 31 || P.y < e.y - 5 * T) return;
+    if (e.st || P.st !== 'play' || W.state !== 'play' || Math.abs(P.x - e.x - 3) > 22 || P.y > e.y + 31 || P.y < e.y - 7 * T) return;
     for (let c = Math.floor((e.x + 8) / T), r = Math.floor((P.y + 7) / T); r * T < e.y; r++) if (sol(W, c, r)) return;
     e.st = 1; W.cpd = { ...W.cpd, [e.id]: 1 }; W.cp = { x: e.x + 3, y: e.y + 17, n: W.cp.n + 1 }; if (P.hp < W.maxHp) P.hp++; getCoins(W, 5, e.x + 8, e.y, 1); emit(W, 'check', e.x + 8, e.y + 4);
   },

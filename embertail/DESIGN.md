@@ -75,7 +75,7 @@ All gfx draw into `g` with the transform already in world units unless noted; `V
 * `Tiles.chunk(g,W,c0,r0,n,a,b,c,d)` paints an n×n tile block (optionally only tiles a..c, b..d) in world units; `Tiles.dynamic` animated tiles+coins; `Tiles.front` liquids, fake walls, rising magma, void wall.
 * `Hero.draw(g,W,x,y,dt)`, `Hero.portrait(g,skinId,x,y,scale,t,pose)` (feet at x,y), `Hero.ghost(g,x,y)`, `Hero.event`, `Hero.reset`; `SKINS`/`TRAILS`.
 * `FX.event/update(dt,W)/draw(g,layer 0 behind hero|1 front|2 above lights: text)/reset()`.
-* `AU.init() resume() suspend() setMute(b) setVol(m,s) music(id) mood({fever,combo,under,paused,low,over}) sfx(name,o) event(e,W)`; music ids: title map vale cave sky forge reef clock frost void boss final win none.
+* `AU.init() resume() suspend() setMute(b) setVol(m,s) music(id) mood({fever,combo,under,paused,low,over}) sfx(name,o) event(e,W)`; music ids: title map vale cave sky forge reef clock frost void boss final win none, and boss1…boss7 (arrangements of `boss`, one per guardian; world 4 plays `boss` itself).
 * `Input.init() poll() take() clear() show(bool) layout() haptic(e)`; `HUD.draw(g,W,dt) event reset`; `UI.init() go(screen,data) frame(g,dt) pause(bool) results(r) toast(msg)`.
 
 ### Performance budget (this is what makes or breaks the feel)

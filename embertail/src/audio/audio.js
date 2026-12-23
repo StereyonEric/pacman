@@ -231,26 +231,34 @@ const AUD = {
   },
 };
 
+// every guardian fights to its own arrangement of the battle theme (Slagmaw keeps the original, the King has 'final'):
+// world → [key shift, tempo, lead, counter, arpeggio, bass, pads, second lead, doubling voice, level, order of the parts + their drums, swing]
+for (const [w, tr, bpm, m, c, a, b, p, l, u, g, o, sw] of [
+  [1, -2, 150, 'reed', 'pizz', 'pluck', 'bass', 'strg', 'oca', 'flute', .57, 'Aa Bb Ca Bd Ab Cd'], [2, 3, 144, 'lead', 'glass', 'box', 'bass', 'glass', 'bell', 'box', .57, 'Cc Ab Ba Cd Ab Bb'],
+  [3, 1, 174, 'flute', 'strg', 'harp', 'bass', 'strg', 'lead', 'oca', .54, 'Ba Ab Bd Cb Aa Bb'], [5, -4, 140, 'oca', 'choir', 'harp', 'sub', 'choir', 'flute', 'bell', .57, 'Cc Ba Ab Cc Bb Aa'],
+  [6, 2, 156, 'tack', 'reed', 'pluck', 'bass', 'glass', 'reed', 'box', .54, 'Aa Cb Bb Ad Cc Bb', .6], [7, -1, 180, 'lead', 'flute', 'box', 'synb', 'glass', 'saw', 'flute', .54, 'Bd Aa Cb Bd Ab Ca'],
+]) AUD['boss' + w] = { ...AUD.boss, tr, bpm, sw, g, root: (AUD.boss.root + tr + 12) % 12, i: { m, c, a, b, p }, o: ['I d:c', ...o.split(' ').map((q, k) => `${q[0]} d:${q[1]}${k % 3 === 2 ? ' l:' + l : ''}${k ? ' u:' + u : ' -c'}${k % 2 ? ' f' : ' X'}`)] };
+
 // ---------------------------------------------------------------- notation → events
 const auPC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const auSig = sh => { const s = { C: 0, D: 0, E: 0, F: 0, G: 0, A: 0, B: 0 }; for (let i = 0; i < Math.abs(sh); i++) s[(sh > 0 ? 'FCGDAEB' : 'BEADGCF')[i]] = Math.sign(sh); return s; };
-const auScale = S => { const s = auSig(S.sh); return Object.keys(auPC).map(k => (auPC[k] + s[k] + 12) % 12).sort((a, b) => a - b); };
+const auScale = S => { const s = auSig(S.sh); return Object.keys(auPC).map(k => (auPC[k] + s[k] + (S.tr || 0) + 24) % 12).sort((a, b) => a - b); };
 // → [[step, midi, len, flags(1 staccato 2 accent 4 slide)], …]; bad: list of bars that don't add up (tests read it)
 function auParse(str, S, bad) {
   const sig = auSig(S.sh), u = S.u || 2, bar = S.bar || 16, out = []; let p = 0, b = 0;
   for (const m of str.matchAll(/\||([.!~]*)([_=^]?)([A-Ga-gz])([',]*)(\d*)(\/?)/g)) {
     if (m[0] === '|') { b++; if (p !== b * bar && bad) bad.push(`bar ${b} ends at ${p}/${b * bar}`); p = b * bar; continue; }
     const len = (+m[5] || 1) * (m[6] ? .5 : 1) * u, L = m[3].toUpperCase();
-    if (L !== 'Z') out.push([p, 60 + auPC[L] + (m[3] === L ? 0 : 12) + (m[2] ? { _: -1, '=': 0, '^': 1 }[m[2]] : sig[L]) + [...m[4]].reduce((a, c) => a + (c === ',' ? -12 : 12), 0), len, (m[1].includes('.') ? 1 : 0) | (m[1].includes('!') ? 2 : 0) | (m[1].includes('~') ? 4 : 0)]);
+    if (L !== 'Z') out.push([p, 60 + (S.tr || 0) + auPC[L] + (m[3] === L ? 0 : 12) + (m[2] ? { _: -1, '=': 0, '^': 1 }[m[2]] : sig[L]) + [...m[4]].reduce((a, c) => a + (c === ',' ? -12 : 12), 0), len, (m[1].includes('.') ? 1 : 0) | (m[1].includes('!') ? 2 : 0) | (m[1].includes('~') ? 4 : 0)]);
     p += len;
   }
   if (bad && p !== (b + 1) * bar) bad.push(`bar ${b + 1} ends at ${p}/${(b + 1) * bar}`);
   return out;
 }
 const AUQ = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], m6: [0, 3, 7, 9], m9: [0, 3, 7, 14], dim: [0, 3, 6, 9], sus4: [0, 5, 7], sus2: [0, 2, 7], 6: [0, 4, 7, 9] };
-function auChord(s) {
-  const m = s.match(/^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/), acc = c => c === '#' ? 1 : c === 'b' ? 11 : 0, r = (auPC[m[1]] + acc(m[2])) % 12, iv = AUQ[m[3]] || AUQ[''];
-  return { r, iv, bs: m[4] ? (auPC[m[4]] + acc(m[5])) % 12 : r, pcs: iv.map(i => (r + i) % 12), s };
+function auChord(s, tr = 0) {
+  const m = s.match(/^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/), acc = c => c === '#' ? 1 : c === 'b' ? 11 : 0, r = (auPC[m[1]] + acc(m[2]) + tr + 12) % 12, iv = AUQ[m[3]] || AUQ[''];
+  return { r, iv, bs: m[4] ? (auPC[m[4]] + acc(m[5]) + tr + 12) % 12 : r, pcs: iv.map(i => (r + i) % 12), s };
 }
 const auRange = (pc, lo) => lo + ((pc - lo) % 12 + 12) % 12;                       // lowest note ≥ lo with this pitch class
 const auTone = (C, n, lo) => { const t = C.tn[lo] || (C.tn[lo] = C.pcs.map(p => auRange(p, lo)).sort((a, b) => a - b)); return t[n % t.length] + 12 * Math.floor(n / t.length); };
@@ -260,7 +268,7 @@ function auCompile(S, k) {
   const tk = S.o[k].split(' '), get = p => { const q = tk.slice(1).find(x => x.startsWith(p)); return q ? q.slice(p.length) : null; }, drop = tk.slice(1).filter(x => x[0] === '-').join('');
   let X = S.S[tk[0]]; if (X.of) X = { ...S.S[X.of], ...X };
   const bar = S.bar || 16, bars = X.ch.split('|'), n = bars.length * bar, ev = Array.from({ length: n }, () => []), ch = [], sc = auScale(S), on = c => !drop.includes(c), put = (s, ...e) => { if (s < n) ev[s].push(...e); };
-  bars.forEach((b, i) => { const q = b.trim().split(/\s+/).map(s => { const c = auChord(s); c.tn = {}; return c; }); for (let j = 0; j < bar; j++) ch[i * bar + j] = q[Math.floor(j * q.length / bar)]; });
+  bars.forEach((b, i) => { const q = b.trim().split(/\s+/).map(s => { const c = auChord(s, S.tr); c.tn = {}; return c; }); for (let j = 0; j < bar; j++) ch[i * bar + j] = q[Math.floor(j * q.length / bar)]; });
   const E = { n, ev, ch, l: get('l:') || S.i.m, u: get('u:'), bars: bars.length };
   const mel = [];                                                                       // sounding melody pitch per step
   // melody (+ unison double, + the chord-aware harmony used by the combo layer)

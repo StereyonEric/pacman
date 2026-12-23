@@ -339,7 +339,7 @@ function stepPlayer(W, inp) {
       }
     } else {
       const lift = P.y + 15 - Math.floor((P.y + 15) / T) * T;    // tiny ledge forgiveness while airborne
-      if (!wasG && P.vy >= -60 && lift <= 4 && lift > 0 && dir === hd && freeAt(W, P.x + hd * 2, P.y - lift - .1, P.w, P.h)) P.y -= lift + .05;
+      if (!wasG && P.vy >= -60 && lift <= 4 && lift > 0 && dir === hd && freeAt(W, P.x + hd * 2, P.y - lift - .1, P.w, P.h)) { P.y -= lift + .05; P.vy = Math.min(P.vy, 0); }
       else if (P.vx * hd > 0) P.vx = 0;
     }
   }
@@ -467,7 +467,7 @@ function stepWorld(W, inp) {
   }
   if (W.bloomT > 0) { W.bloomT -= DT; if (W.bloomT <= 0) { W.bloomT = 0; emit(W, 'bloomEnd', P.x, P.y); } }
   if (W.calm && inp) W.calm = 0;
-  if (W.rise && !W.calm) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && P.st !== 'bubble' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : 1) * DT); } }
+  if (W.rise && !W.calm) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && P.st !== 'bubble' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : far < 5.5 * T ? .4 : 1) * DT); } }
   if (W.wall && !W.calm) { const V = W.wall; if (!V.on) { if (P.x > V.trig) { V.on = 1; V.x = Math.max(V.x, P.x - 13 * T); emit(W, 'wallStart', P.x, P.y); } } else if (P.st === 'play') { const far = P.x - V.x; V.x = Math.min(V.to, V.x + V.spd * (far > 9.5 * T ? 2.4 : far < 7 * T ? .45 : 1) * DT); } }
   P.px = P.x; P.py = P.y; P.rvy = 0;
   stepEnts(W, 1);

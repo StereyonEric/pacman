@@ -116,7 +116,7 @@ const FX_EV = {
   brick(e, W, P, th) { const c = e.crack ? `${th.bodyLo}|${th.edge}|${th.body}` : `${th.bodyHi}|${th.edge}|${mix(th.bodyHi, '#ffffff', .4)}`, d = e.how === 'dash' ? P.face : 0; fxB(10, fxChips(th, c), e.x, e.y, d ? (d > 0 ? -.35 : Math.PI + .35) : -1.57, d ? .9 : 1.6, 60, d ? 260 : 190, { l: .8, s0: 1, s1: .5, g: 640, vr: 13, j: 5, lay: 1 }); fxPuffs(6, e.x, e.y, 0, 3.14, 15, 70, fxDust(th), .9, { j: 5 }); fxShake(.14, e.x, e.y); if (e.how === 'dash') hitstop(.02); },
   combo(e, W, P) {
     const n = e.n, h = fxHeat(n); if (e.kind === 'relic' || e.kind === 'boss' && n < 2) return; for (const q of fxT) if (q.k === 'c') q.t = Math.max(q.t, q.l * .72);
-    if (n >= 2) fxPop('x' + n + (n >= 4 ? '!' : ''), e.x - (sgn(P.vx) || P.face) * (e.kind === 'coins' || e.kind === 'wall' ? 6 : 15), e.y - 8, Math.min(.92 + n * .055, 1.75), h, { k: 'c', l: .7, vx: P.vx * .25, wave: n >= 8 ? .35 : 0 }); else if (e.pts >= 100) fxPop('+' + e.pts, e.x - (sgn(P.vx) || P.face) * 12, e.y - 8, .62, 0, { l: .6, k: 'c' });
+    const s = Math.min(.92 + n * .055, 1.75), str = n + (n >= 4 ? '!' : ''), d = sgn(P.vx) || P.face, x0 = d > 0 ? Math.min(e.x, P.x + 5) : Math.max(e.x, P.x + 5); if (n >= 2) fxPop(str, x0 - d * (fxW(str) * s / 2 + (e.kind === 'wall' ? 4 : 9)), e.y - 8, s, h, { k: 'c', l: .7, vx: P.vx * .25, wave: n >= 8 ? .35 : 0 }); else if (e.pts >= 100) fxPop('+' + e.pts, e.x - (sgn(P.vx) || P.face) * 12, e.y - 8, .62, 0, { l: .6, k: 'c' });
     const w = n === 4 ? 'NICE!' : n === 8 ? 'BLAZING!' : n === 12 ? 'WILDFIRE!' : n >= 16 && n % 8 === 0 ? 'SUPERNOVA!' : ''; if (w) { fxWord(w, n >= 16 ? 2.3 : n >= 12 ? 2 : n >= 8 ? 1.7 : 1.4, h, n >= 12 ? 1.25 : 1); }
   },
   comboEnd(e) { if (e.coins) { fxPop('+' + e.coins, e.x, e.y - 12, Math.min(.8 + e.coins * .012, 1.3), 6, { l: .9 }); fxB(Math.min(4 + e.coins, 14), fxK('star4', '#ffd23f'), e.x, e.y - 4, -1.57, 1.1, 40, 120, { l: .6, s0: .65, g: 160, lay: 1 }); } },
@@ -215,7 +215,7 @@ function fxShapeDraw(g, o, W) {
 }
 
 // banner words sit in a calm band of the screen (upper third, or below the hero when he is up there)
-function fxWord(str, s, h, l, pri = 0) { for (const q of fxT) if (q.k === 'w') { if (q.pri > pri && q.t < q.l * .7) return; q.t = Math.max(q.t, q.l * .85); } fxPop(str, 0, 0, s, h, { l, vy: 0, k: 'w', wave: .5 }); fxT[fxT.length - 1].pri = pri; }
+function fxWord(str, s, h, l, pri = 0) { for (const q of fxT) if (q.k === 'w') { if (q.pri > pri && q.t < q.l * .7) return; q.t = q.l; } fxPop(str, 0, 0, s, h, { l, vy: 0, k: 'w', wave: .5 }); fxT[fxT.length - 1].pri = pri; }
 
 // what warm() prepares: [text, heats], [event, extras, only when the stage has this]
 const FX_SAY = [['x0123456789!', [0, 1, 2, 3]], ['+0123456789', [6]], ['NICE!', [1]], ['BLAZING!', [3]], ['WILDFIRE!', [4]]];
@@ -276,6 +276,6 @@ const FX = {
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingQuality = sq; worldXf(g); if (layer !== 2) return;
     // fever: the screen edges smoulder
     if (W && W.fever > 0) { const S = spr('fxedge', 46, 32, g => { const r = g.createLinearGradient(0, 0, 46, 0); r.addColorStop(0, 'rgba(255,96,20,.85)'); r.addColorStop(.35, 'rgba(255,120,30,.32)'); r.addColorStop(1, 'rgba(255,140,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 46, 32); }, .3), w = V.vw / V.zoom, h = V.vh / V.zoom, a = Math.min(1, W.fever * 1.2) * (.24 + Math.sin(V.t * 8) * .06); g.globalCompositeOperation = themeOf(W).dark > .02 ? 'lighter' : 'source-over'; g.globalAlpha = a; g.drawImage(S.cv, V.x, V.y, 46, h); g.save(); g.translate(V.x + w, V.y); g.scale(-1, 1); g.drawImage(S.cv, 0, 0, 46, h); g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
-    for (const o of fxT) { const k = o.t / o.l, z = o.s * (o.t < .1 ? .4 + o.t * 9 : o.t < .2 ? 1.3 - (o.t - .1) * 3 : 1); g.globalAlpha = k > .75 ? (1 - k) * 4 : 1; const hw = fxW(o.str) * o.s / 2 + 6, P = W && W.P, ban = o.k === 'w'; if (ban && o.x === 0 && P) { o.x = P.x + 5 - V.x; o.y = P.y - V.y > V.vh / V.zoom * .5 ? .25 : .78; } if (ban) { fxText(g, o.str, clamp(V.x + lerp(o.x, V.vw / V.zoom / 2, .5), V.x + hw, V.x + V.vw / V.zoom - hw), V.y + V.vh / V.zoom * o.y - k * 5, z, o.h, o.wave); continue; } const x = clamp(o.x, V.x + hw, V.x + V.vw / V.zoom - hw), y = Math.max(o.y, V.y + 30); fxText(g, o.str, x, y, z, o.h, o.wave); } g.globalAlpha = 1;
+    for (const o of fxT) { const k = o.t / o.l, z = o.s * (o.t < .1 ? .4 + o.t * 9 : o.t < .2 ? 1.3 - (o.t - .1) * 3 : 1); g.globalAlpha = k > .75 ? (1 - k) * 4 : 1; const hw = fxW(o.str) * o.s / 2 + 6, P = W && W.P, ban = o.k === 'w'; if (ban && o.x === 0 && P) { o.x = P.x + 5 - V.x; o.y = P.y - V.y > V.vh / V.zoom * .5 ? .25 : .78; } const gap = ban && V.touch && o.y > .5 ? V.vw / V.zoom * .2 : 0; if (ban) { fxText(g, o.str, clamp(V.x + lerp(o.x, V.vw / V.zoom / 2, .5), V.x + hw + gap, V.x + V.vw / V.zoom - hw - gap), V.y + V.vh / V.zoom * o.y - k * 5, z, o.h, o.wave); continue; } const x = clamp(o.x, V.x + hw, V.x + V.vw / V.zoom - hw), y = Math.max(o.y, V.y + 30); fxText(g, o.str, x, y, z, o.h, o.wave); } g.globalAlpha = 1;
   },
 };

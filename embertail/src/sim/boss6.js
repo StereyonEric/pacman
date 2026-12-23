@@ -88,7 +88,7 @@ EN.bossChron = {
       if (e.tm > .35 && e.sp !== 3) { chrAt(W, e, 3); emit(W, 'thud', e.x + 17, A.y1 - 48, { big: 1 }); }
       if (e.tm > .8) { e.st = 9; e.tm = 0; emit(W, 'stone', e.x + 17, e.y + 20); }
     } else if (e.st === 9) { if (e.tm > 3.5 - ph * .25) { e.st = 10; e.tm = 0; } }
-    else if (e.st === 10) { if (e.tm > .7) { e.hr = CHR_HR[ph]; if (e.newPh) { e.newPh = 0; e.n = 0; if (P.hp < W.maxHp && !P.pow) { const A = arenaOf(W); spawn(W, 'item', A.x0 + CHR_CX - 7, A.y1 - 48 - 14, { k: 'berry', still: 1 }); } } e.st = 0; e.tm = 0; emit(W, 'tick', cx, e.y); } }  // the clock winds back
+    else if (e.st === 10) { if (e.tm > .7) { chrAt(W, e, 0); emit(W, 'unstone', e.x + 17, e.y + 24); e.hr = CHR_HR[ph]; if (e.newPh) { e.newPh = 0; e.n = 0; if (P.hp < W.maxHp && !P.pow) { const A = arenaOf(W); spawn(W, 'item', A.x0 + CHR_CX - 7, A.y1 - 48 - 14, { k: 'berry', still: 1 }); } } e.st = 0; e.tm = 0; emit(W, 'tick', cx, e.y); } }  // the clock winds back
   },
   contact(W, e, how, P) {
     if (e.dying) return 1; const open = e.st === 9, solid = e.st === 3 || e.st === 0, x = P.x + 5;

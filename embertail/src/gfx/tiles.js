@@ -52,9 +52,10 @@ const Tiles = (() => {
     for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) { const c = Math.floor((x - p) / 2), r = Math.floor((y - py) / 2), t = tt(S0, c, r); d[y * dw + x] = mass(t) === 1 || t === HARD || t === ICE || t === PIPE && r > 0 ? 99 : isSlope(t) ? ((y & 1) && (t === SLR ? x & 1 : !(x & 1)) ? 1 : 0) : 0; }
     const dg = 1.41; for (let y = 1; y < dh; y++) for (let x = 1; x < dw - 1; x++) { const i = y * dw + x; if (d[i]) d[i] = Math.min(d[i], d[i - 1] + 1, d[i - dw] + 1, d[i - dw - 1] + dg, d[i - dw + 1] + dg); }
     for (let y = dh - 2; y >= 0; y--) for (let x = dw - 2; x > 0; x--) { const i = y * dw + x; if (d[i]) d[i] = Math.min(d[i], d[i + 1] + 1, d[i + dw] + 1, d[i + dw + 1] + dg, d[i + dw - 1] + dg); }
-    // indoors: columns roofed by rock from the very top get a painted cave wall instead of the open sky; daylight leaks 3 tiles in
+    // indoors: columns roofed by rock from the very top get a painted cave wall instead of the open sky; daylight leaks 4 tiles in
     I.cap = new Int16Array(w); I.day = new Float32Array(w + 1).fill(1); for (let c = 0; c < w; c++) { let r = 0; while (r < h && TF[L.tiles[r * w + c]] & F_SOL) r++; I.cap[c] = r; }
-    for (let c = 0, q = 9; c <= w; c++) { q = c < w && !I.cap[c] ? 0 : q; I.day[c] = Math.min(1, q / 3); q++; } for (let c = w, q = 9; c >= 0; c--) { q = c && !I.cap[c - 1] ? 0 : q; I.day[c] = Math.min(I.day[c], q / 3); q++; }
+    for (let c = 0, e; c < w; c = e) { for (e = c + 1; e < w && !I.cap[e] === !I.cap[c]; e++); if (I.cap[c] && e - c < 6) I.cap.fill(0, c, e); }   // a lone hanging block is not a cave
+    for (let c = 0, q = 9; c <= w; c++) { q = c && !I.cap[c - 1] ? 0 : q; I.day[c] = Math.min(1, q / 4); q++; } for (let c = w, q = 9; c >= 0; c--) { q = c < w && !I.cap[c] ? 0 : q; I.day[c] = Math.min(I.day[c], q / 4); q++; }
     I.d = d; I.dw = dw; I.dh = dh; I.dp = p; I.dpy = py;
     // connected fake-wall areas
     for (let i = 0; i < w * h; i++) if (L.tiles[i] === FAKE && I.fid[i] < 0) { const id = I.fakes.length, A = { c0: 1e9, r0: 1e9, c1: 0, r1: 0, cells: [], a: 1, S: null }; const q = [i]; I.fid[i] = id; while (q.length) { const j = q.pop(), c = j % w, r = j / w | 0; A.cells.push(c, r); A.c0 = Math.min(A.c0, c); A.c1 = Math.max(A.c1, c); A.r0 = Math.min(A.r0, r); A.r1 = Math.max(A.r1, r); for (const [x, y] of [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]) if (x >= 0 && y >= 0 && x < w && y < h && L.tiles[y * w + x] === FAKE && I.fid[y * w + x] < 0) { I.fid[y * w + x] = id; q.push(y * w + x); } } I.fakes.push(A); }
@@ -66,9 +67,13 @@ const Tiles = (() => {
   // liquid rows: runs per row with depth below the body's surface (rebuilt when a boss floods the arena)
   function buildLiq(I, tl) {
     const w = I.w, h = I.h; I.liq = [];
-    const dep = new Uint8Array(w * h); for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const i = r * w + c, t = tl[i]; if (TF[t] & F_LIQ && r && tl[i - w] === t) dep[i] = Math.min(250, dep[i - w] + 1); }
-    for (let r = 0; r < h; r++) { for (let k = 0; k < w; k++) for (const s of [1, -1]) { const c = s > 0 ? k : w - 1 - k, i = r * w + c, j = i - s; if (c - s >= 0 && c - s < w && TF[tl[i]] & F_LIQ && tl[j] === tl[i] && dep[j] > dep[i]) dep[i] = Math.min(250, dep[j]); } }
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const i = r * w + c, t = tl[i]; if (!(TF[t] & F_LIQ)) continue; const up = r ? tl[i - w] : t, sf = up !== t && !(TF[up] & F_SOL) && up !== FAKE; let e = c; while (e + 1 < w) { const j = r * w + e + 1, u = r ? tl[j - w] : tl[j]; if (tl[j] !== t || (u !== t && !(TF[u] & F_SOL) && u !== FAKE) !== sf || dep[j] !== dep[i]) break; e++; } const op = z => z >= 0 && z < w && tl[r * w + z] !== t && !(TF[tl[r * w + z]] & (F_SOL | F_SLOPE)) && tl[r * w + z] !== FAKE; I.liq.push({ t, r, c, e, sf, d: dep[i], ol: op(c - 1), or: op(e + 1) }); c = e; }
+    // shade: every run of a row has one depth at its top (dep) and one at its bottom (bot = the row below), so a body has no hard bands where deep lanes meet shallow pockets
+    const dep = new Uint8Array(w * h), bot = new Uint8Array(w * h); for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const i = r * w + c, t = tl[i]; if (TF[t] & F_LIQ && r && tl[i - w] === t) dep[i] = Math.min(250, dep[i - w] + 1); }
+    let ch = 1; const row = r => { for (let c = 0, e; c < w; c = e) { const i = r * w + c, t = tl[i]; e = c + 1; if (!(TF[t] & F_LIQ)) continue; while (e < w && tl[r * w + e] === t) e++; let d = 0, b = 0, sf = 0;
+      for (let k = i; k < r * w + e; k++) { if (dep[k] > d) d = dep[k]; if (r + 1 < h && tl[k + w] === t && dep[k + w] > b) b = dep[k + w]; if (r && !(TF[tl[k - w]] & (F_LIQ | F_SOL))) sf = 1; }
+      d = Math.max(d, sf ? Math.min(b - 3, 2) : b - 3); b = Math.max(b, Math.min(250, d + 1)); for (let k = i; k < r * w + e; k++) { if (dep[k] !== d) { dep[k] = d; ch = 1; } bot[k] = b; if (r + 1 < h && tl[k + w] === t && dep[k + w] !== b) { dep[k + w] = b; ch = 1; } } } };
+    for (let n = 0; ch && n < 9; n++) { ch = 0; for (let r = 0; r < h; r++) row(r); for (let r = h - 1; r >= 0; r--) row(r); }
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const i = r * w + c, t = tl[i]; if (!(TF[t] & F_LIQ)) continue; const up = r ? tl[i - w] : t, sf = up !== t && !(TF[up] & F_SOL) && up !== FAKE; let e = c; while (e + 1 < w) { const j = r * w + e + 1, u = r ? tl[j - w] : tl[j]; if (tl[j] !== t || (u !== t && !(TF[u] & F_SOL) && u !== FAKE) !== sf || dep[j] !== dep[i]) break; e++; } const op = z => z >= 0 && z < w && tl[r * w + z] !== t && !(TF[tl[r * w + z]] & (F_SOL | F_SLOPE)) && tl[r * w + z] !== FAKE && tl[r * w + z] !== GATE; I.liq.push({ t, r, c, e, sf, d: dep[i], b: bot[i], ol: op(c - 1), or: op(e + 1) }); c = e; }
   }
   // darkness picture for one palette, one pixel per half tile, smoothly upscaled by the painter
   function darkOf(I, key) {
@@ -132,18 +137,30 @@ const Tiles = (() => {
   // copy [sx,sx+w) of a periodic strip so that its surface lies at y
   function slice(g, Sp, sx, w, x, y) { sx = ((sx % P) + P) % P; while (w > 0) { const n = Math.min(w, P - sx), k = Sp.cv.width / Sp.w; g.drawImage(Sp.cv, (sx + M - .3) * k, 0, (n + .6) * k, Sp.cv.height, x - .3, y - 14, n + .6, Sp.h); x += n; w -= n; sx = 0; } }
   const INDOOR = { vale: ['#5a3826', '#2c1a18', '#7a5236', '#1c1012'], frost: ['#34548c', '#16284e', '#5f8cc4', '#0c1836'] };   // near daylight, deep, highlight, shadow
+  // ice cathedral: tall fused pillars in two depths, light seeping between them. One world-wide pattern, so chunks agree at their edges
+  function frozen(g, I, c0, r0, c1, y1, H, S) {
+    const y0 = (r0 - 1) * T, day = x => { const c = Math.floor(x / T); return c > 0 && c < I.w && I.cap[c] ? Math.min(I.day[c - 1], I.day[c], I.day[c + 1]) : 0; };
+    for (let i = Math.floor((c0 - 7) / 11); i <= (c1 + 7) / 11; i++) for (let j = Math.floor((r0 - 7) / 8); j <= (y1 / T + 7) / 8; j++) { const a = hash2(i * 3 + 1, j * 5 + 2), x = (i + a) * 176, y = (j + hash2(i, j + 40)) * 128, r = 58 + a * 46, l = day(x); if (a < .3 || l < 1) continue; g.globalAlpha = .26; g.drawImage(glowSpr('#4f8fe0').cv, x - r, y - r * 1.25, r * 2, r * 2.5); }
+    for (let L = 0; L < 2; L++) { const st = L ? 118 : 74; for (let i = Math.floor((c0 * T - 60) / st); i <= (c1 * T + 60) / st; i++) {
+      const a = hash2(i, 61 + L), b = hash2(i, 73 + L), x = (i + .15 + a * .7) * st, w = (L ? 10 : 6) + b * (L ? 13 : 8), l = day(x - w) * day(x + w); if (a < .18 || l < .6) continue; const e = (y, q) => w * (.82 + .3 * Math.sin(y * .021 + i * 2.1 + q) + .16 * Math.sin(y * .057 + i * 1.3 - q)), P = [], y9 = y1 + 24; for (let y = Math.floor(y0 / 24) * 24; y <= y9; y += 24) P.push([y, x - e(y, 0), x + e(y, 1.7)]);
+      const shape = (f, u, v) => { g.fillStyle = f; g.beginPath(); for (const [y, p, q] of P) g.lineTo(lerp(p, q, u), y); for (let k = P.length - 1; k >= 0; k--) g.lineTo(lerp(P[k][1], P[k][2], v), P[k][0]); g.fill(); };
+      g.globalAlpha = l * (L ? .34 : .2); shape('#3a66ae', 0, 1); g.globalAlpha = l * (L ? .4 : .26); shape(S, .62, 1); g.globalAlpha = l * (L ? .3 : .16); shape(H, .1, .32); g.globalAlpha = l * (L ? .34 : .16); shape('#bfe4ff', .02, .07);
+      if (L) for (let y = Math.floor(y0 / 96) * 96; y <= y9; y += 96) { const h = hash2(i, y / 96 + 9), Y = y + h * 60, m = e(Y, 0); g.globalAlpha = l * .2; g.strokeStyle = '#bfe4ff'; g.lineWidth = 1; g.beginPath(); g.moveTo(x - m * .8, Y); g.lineTo(x - m * .1, Y + 7 + h * 8); g.lineTo(x + m * .5, Y + 2); g.stroke(); }
+    } }
+  }
   function indoor(g, W, I, c0, r0, c1, r1, key) {
     const [A, B, H, S] = INDOOR[key], w = W.w, h = W.h, y1 = (Math.min(r1, h + 3) + 1) * T; let any = 0;
-    const M = q => rgba(mix(A, B, clamp(q * 1.1 - .1, 0, 1)), Math.min(1, q * 1.25)); g.save();
+    const M = q => rgba(mix(A, B, clamp(q * 1.1 - .1, 0, 1)), q * q * (3 - 2 * q)); g.save();
     for (let c = Math.max(0, c0), e, ce = Math.min(w - 1, c1); c <= ce; c = e) {                 // one gradient per run of equal roof height: no seams in the half-lit part
       const cp = I.cap[c]; e = c + 1; while (e <= ce && I.cap[e] === cp) e++; if (!cp || cp >= h) continue; const y0 = Math.max(r0 * T, cp * T - 6); if (y0 >= y1) continue; let lit = 0;
-      const G = g.createLinearGradient(c * T, 0, e * T, 0); for (let k = c; k <= e; k++) { lit += I.day[k]; G.addColorStop((k - c) / (e - c), M(I.day[k])); } if (!lit) continue; any = 1; g.fillStyle = G; g.fillRect(c * T, y0, (e - c) * T + (I.day[e] >= .8 ? .6 : 0), y1 - y0);
+      const G = g.createLinearGradient(c * T, 0, e * T, 0); for (let k = c; k <= e; k++) { lit += I.day[k]; G.addColorStop((k - c) / (e - c), M(I.day[k])); } if (!lit) continue; any = 1; g.fillStyle = G; g.fillRect(c * T, y0, (e - c) * T + (I.day[e] === 1 ? .6 : 0), y1 - y0);
     }
+    if (any && key === 'frost') frozen(g, I, c0, r0, c1, y1, H, S);
     if (any) for (let r = r0 - 2; r <= r1 + 2; r++) for (let c = c0 - 2; c <= c1 + 2; c++) {   // strata, pebbles and hollows, kept faint so the way ahead stays clear
-      if (c < 0 || c >= w || !I.cap[c] || r < I.cap[c]) continue; const al = Math.min(I.day[c], I.day[c + 1]); if (al < .3) continue; const q = hash2(c * 13 + 1, r * 7 + 5), x = c * T + hash2(c, r * 3) * T, y = r * T + hash2(c * 3, r) * T; g.globalAlpha = al * .3;
-      if (q < .16) { g.fillStyle = S; g.beginPath(); g.ellipse(x, y, 7 + q * 60, 3 + q * 22, q * 9, 0, TAU); g.fill(); g.globalAlpha = al * .2; g.strokeStyle = H; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y + 1, 7 + q * 60, 3 + q * 22, q * 9, .3, 2.6); g.stroke(); }
-      else if (q < .3) { g.fillStyle = H; g.beginPath(); g.ellipse(x, y, 2.4 + (q - .16) * 16, 1.8 + (q - .16) * 9, q * 20, 0, TAU); g.fill(); }
-      else if (q < .36) { g.strokeStyle = S; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 12, y); g.quadraticCurveTo(x, y + (q - .33) * 200, x + 13, y + 2); g.stroke(); }
+      if (c < 0 || c >= w || !I.cap[c] || r < I.cap[c]) continue; const al = Math.min(I.day[c], I.day[c + 1]); if (al < .6) continue; const q = hash2(c * 13 + 1, r * 7 + 5), x = c * T + hash2(c, r * 3) * T, y = r * T + hash2(c * 3, r) * T; g.globalAlpha = al * .3;
+      if (q < (key === 'frost' ? .05 : .16)) { g.fillStyle = S; g.beginPath(); g.ellipse(x, y, 7 + q * 60, 3 + q * 22, q * 9, 0, TAU); g.fill(); g.globalAlpha = al * .2; g.strokeStyle = H; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y + 1, 7 + q * 60, 3 + q * 22, q * 9, .3, 2.6); g.stroke(); }
+      else if (q >= .16 && q < .3) { g.fillStyle = H; g.beginPath(); g.ellipse(x, y, 2.4 + (q - .16) * 16, 1.8 + (q - .16) * 9, q * 20, 0, TAU); g.fill(); }
+      else if (q >= .3 && q < .36) { g.strokeStyle = S; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 12, y); g.quadraticCurveTo(x, y + (q - .33) * 200, x + 13, y + 2); g.stroke(); }
     }
     g.restore();
   }
@@ -158,7 +175,12 @@ const Tiles = (() => {
     const uni = f => { const u = new Uint8Array(nw * nh), o = new Uint8Array(nw * nh); for (let i = 0; i < u.length; i++) { const t = tt(W, i % nw + c0, (i / nw | 0) + r0); u[i] = f[i] || (cov[i] && t !== BOX && t !== USED ? 1 : f === ice ? m[i] : 0); o[i] = u[i] ? 0 : cov[i]; } return [u, o]; };
     let Pm = null; const own = f => { if (dry) return null; const p = new Path2D(), z = (c, r) => c < 0 || r < 0 || c >= nw || r >= nh ? 0 : f[r * nw + c] ? 2 : cov[r * nw + c] || (f === ice && m[r * nw + c]) ? 1 : 0; for (let r = 0; r < nh; r++) for (let c = 0; c < nw; c++) if (f[r * nw + c]) { const l = z(c - 1, r), q = z(c + 1, r), u = z(c, r - 1), d = z(c, r + 1); if (l > 1 && q > 1 && u > 1 && d > 1 && z(c - 1, r - 1) && z(c + 1, r - 1) && z(c - 1, r + 1) && z(c + 1, r + 1)) continue; const e = v => v === 1 ? 0 : 4; p.rect((c + c0) * T - e(l), (r + r0) * T - e(u), T + e(l) + e(q), T + e(u) + e(d)); } return p; };
     if (nm) { const [u, o] = uni(m); Pm = trace(m, cov, c0, r0, nw, nh, st); massFill(g, I, Pm, trace(u, o, c0, r0, nw, nh, st), own(m), c0, r0, nw, nh, key, st, mg); }
-    if (ni) { const inv = new Uint8Array(nw * nh); for (let i = 0; i < inv.length; i++) inv[i] = m[i] || cov[i] && !ice[i] ? 1 : 0; const is = { r: 4, ri: 3, wob: .5 }, [u, o] = uni(ice); iceFill(g, I, trace(ice, inv, c0, r0, nw, nh, is), trace(u, o, c0, r0, nw, nh, is), own(ice), c0, r0, nw, nh, key); }
+    if (ni) { const inv = new Uint8Array(nw * nh); for (let i = 0; i < inv.length; i++) inv[i] = m[i] || cov[i] && !ice[i] ? 1 : 0; const is = { r: 4, ri: 3, wob: .5 }, [u, o] = uni(ice); iceFill(g, I, trace(ice, inv, c0, r0, nw, nh, is), trace(u, o, c0, r0, nw, nh, is), own(ice), c0, r0, nw, nh, key);
+      const p = new Path2D(), hi = new Path2D(), tri = (...q) => { p.moveTo(q[0], q[1]); p.lineTo(q[2], q[3]); p.lineTo(q[4], q[5]); p.closePath(); hi.moveTo(q[0], q[1]); hi.lineTo(q[4], q[5]); };   // crystals bite into the ground around it: no ruler-straight slab
+      for (let r = 0; r < nh; r++) for (let c = 0; c < nw; c++) { const i = r * nw + c; if (!ice[i]) continue; const X = (c + c0) * T, Y = (r + r0) * T;
+        for (let k = 0; k < 3; k++) { const a = hash2(X + k * 7, Y + 3), b = hash2(Y + k * 5, X + 11); if (r + 1 < nh && m[i + nw] === 1) tri(X + k * 5.33 - .6, Y + 14.6, X + k * 5.33 + 5.6, Y + 14.6, X + k * 5.33 + 1 + a * 3, Y + 17.5 + b * b * 9);
+          for (const d of [-1, 1]) if (c + d >= 0 && c + d < nw && m[i + d] === 1) { const y = Y + 4.6 + k * 3.9, x = d > 0 ? X + 14.6 : X + 1.4; tri(x, y - .4, x, y + 4.4, x + d * (3.5 + (d > 0 ? a : b) * 6), y + 1 + b * 2.4); } } }
+      g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(24,64,132,.6)'; g.lineWidth = 1.7; g.stroke(p); g.fillStyle = '#5c9fd8'; g.fill(p); g.strokeStyle = 'rgba(214,242,255,.6)'; g.lineWidth = .8; g.stroke(hi); g.restore(); }
     if (!only) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const t = tt(W, c, r); if (t > 1 && t !== PIPE) block(g, W, c, r, t, key); }
     // growths on walls and undersides
     if (nm) for (let r = r0 + 1; r < r1; r++) for (let c = c0 + 1; c < c1; c++) {
@@ -781,8 +803,8 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       if (h !== I.lh) { if (I.lh && top < I.lt) I.lo = Math.min(15.5, (I.lo || 0) + (I.lt - top) * T); I.lh = h; I.lt = top; buildLiq(I, W.tiles); } I.lo = Math.max(0, (I.lo || 0) - clamp(t - (I.lts || t), 0, .1) * 126); I.lts = t;
     }
     for (const l of I.liq) {
-      let a = l.c * T, b = (l.e + 1) * T; const y = l.r * T + (A && l.sf && a >= A.x0 && a < A.x1 ? I.lo : 0), lv = l.t === LAVA; if (lv && back) continue; const last = l.r === W.h - 1, yb = l.r * T + T; if (b < x0 || a > x1 || y > y1 || !last && yb < y0) continue; if (a <= 0) a -= 60; if (b >= W.w * T) b += 60; const ax = Math.max(a, x0 - 4), bx = Math.min(b, x1 + 4), q = lv ? LIQ.magma : wc, id = lv ? 'magma' : wid, B = bodyS(id, q), k = B.cv.height / B.h, d = Math.min(l.d, 7), sx = snap(ax), ex = snap(bx), top = snap(y + (l.sf ? 2 : 0)), bot = snap(last ? yb + 40 : yb);
-      const sy = (d * T + (l.sf ? 2 : 0)) * k; g.drawImage(B.cv, 1, sy, 1, Math.max(1, (d + 1) * T * k - sy - .5), sx, top, ex - sx, Math.max(.1, snap(yb) - top)); if (last && bot > yb) g.drawImage(B.cv, 1, ((d + 1) * T - 1) * k, 1, 1, sx, snap(yb), ex - sx, bot - snap(yb));
+      let a = l.c * T, b = (l.e + 1) * T; const y = l.r * T + (A && l.sf && a >= A.x0 && a < A.x1 ? I.lo : 0), lv = l.t === LAVA; if (lv && back) continue; const last = l.r === W.h - 1, yb = l.r * T + T; if (b < x0 || a > x1 || y > y1 || !last && yb < y0) continue; if (a <= 0) a -= 60; if (b >= W.w * T) b += 60; const ax = Math.max(a, x0 - 4), bx = Math.min(b, x1 + 4), q = lv ? LIQ.magma : wc, id = lv ? 'magma' : wid, B = bodyS(id, q), k = B.cv.height / B.h, d = Math.min(l.d, 8), b2 = Math.min(l.b, 8), sx = snap(ax), ex = snap(bx), top = snap(y + (l.sf ? 2 : 0)), bot = snap(last ? yb + 40 : yb);
+      const sy = Math.min(d * T + (l.sf ? 2 : 0), 8 * T - 1) * k; g.drawImage(B.cv, 1, sy, 1, Math.max(1, b2 * T * k - sy - .5), sx, top, ex - sx, Math.max(.1, snap(yb) - top)); if (last && bot > yb) g.drawImage(B.cv, 1, (b2 * T - 1) * k, 1, 1, sx, snap(yb), ex - sx, bot - snap(yb));
       if (back) continue;
       if (lv) { for (let c = Math.floor(ax / 48) - 1; c * 48 < bx; c++) { const h = hash2(c * 3 + l.r * 7, l.r * 5 + 1), u = c * 48 + (l.d & 1) * 24 + h * 30 + Math.sin(t * .3 + h * 20) * 8; if (u < a + 14 || u > b - 14 || h > .6 && !l.sf) continue; g.globalAlpha = l.sf ? .75 : .4; const C = crustS('magma', q, Math.floor(h * 40) % 3); g.drawImage(C.cv, u - 18, y + (l.sf ? 4.5 : 3) + Math.sin(t + h * 9) * .8, 36, 12); g.globalAlpha = 1; } }
       else if (V.fx > 1 && l.d < 2) { const C = caustS(), kk = C.cv.width / C.w; g.globalCompositeOperation = 'lighter'; g.globalAlpha = (.3 - l.d * .1) * (.8 + .2 * Math.sin(t * 1.3)); for (let x = sx; x < ex - .1;) { const o = ((x + t * 7) % 96 + 96) % 96, w = Math.min(ex - x, 96 - o); g.drawImage(C.cv, o * kk, (l.d & 1) * 16 * kk, w * kk, 16 * kk, x, y + (l.sf ? 3 : 0), w, l.sf ? 13 : 16); x += w; } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
@@ -858,7 +880,12 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     // the seam between two chunk bitmaps falls inside a device pixel: underlay a sliver of the neighbour so the sky never shines through
     backWall(g, W) {
       const n = CN * T, k = V.s * V.zoom, cx0 = Math.floor(V.x / n), cx1 = Math.floor((V.x + V.vw / V.zoom) / n), cy0 = Math.floor(V.y / n), cy1 = Math.floor((V.y + V.vh / V.zoom) / n);
-      for (let y = cy0; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) { const q = CH.get(x + ',' + y); if (!q) continue; const w = q.cv.width, h = q.cv.height; if (x < cx1) g.drawImage(q.cv, w - 3, 0, 1, h, (x + 1) * n - 1 / k, y * n, 2 / k, h / V.s); if (y < cy1) g.drawImage(q.cv, 0, h - 3, w, 1, x * n, (y + 1) * n - 1 / k, w / V.s, 2 / k); }
+      const I = info(W), dim = c => c >= 0 && c < I.w && I.cap[c] && INDOOR[I.keys[I.col[c]]] && (I.day[c] < 1 || I.day[c + 1] < 1), rock = (c, r) => TF[tAt(W, c, r)] & F_SOL;   // half-lit cave wall is see-through: a second layer of it would draw a line, so there only the rock gets a sliver
+      for (let y = cy0; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) {
+        const q = CH.get(x + ',' + y); if (!q) continue; const w = q.cv.width, h = q.cv.height, C = (x + 1) * CN, R = (y + 1) * CN, u = T * V.s; let half = 0;
+        if (x < cx1) { if (!dim(C) && !dim(C - 1)) g.drawImage(q.cv, w - 3, 0, 1, h, (x + 1) * n - 1 / k, y * n, 2 / k, h / V.s); else for (let i = 0; i < CN; i++) if (rock(C - 1, y * CN + i) && rock(C, y * CN + i)) g.drawImage(q.cv, w - 3, i * u, 1, u, (x + 1) * n - 1 / k, y * n + i * T, 2 / k, T); }
+        if (y < cy1) { for (let i = 0; i < CN && !half; i++) half = dim(x * CN + i); if (!half) g.drawImage(q.cv, 0, h - 3, w, 1, x * n, (y + 1) * n - 1 / k, w / V.s, 2 / k); else for (let i = 0; i < CN; i++) if (!dim(x * CN + i) || rock(x * CN + i, R - 1) && rock(x * CN + i, R)) g.drawImage(q.cv, i * u, h - 3, u, 1, x * n + i * T, (y + 1) * n - 1 / k, T, 2 / k); }
+      }
     },
     dynamic(g, W, th) { dynamic(g, W, th); },
     front(g, W, th) { front(g, W, th); },

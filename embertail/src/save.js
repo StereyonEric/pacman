@@ -10,15 +10,18 @@ const newSave = () => ({
   opts: { music: .7, sfx: .9, mute: 0, haptic: 1, shake: 1, quality: 'auto', q: 1, stick: 0, size: 1, alpha: .55, swap: 0, assist: 0, ghost: 1, timer: 1, speed: 1 },
 });
 const Save = {
-  d: newSave(), ok: true, raw: null, lost: 0,       // raw = the text this tab last read or wrote; lost = the stored journey could not be read
+  d: newSave(), ok: true, raw: null, lost: 0, tab: 0,       // raw = the text this tab last read or wrote; lost = the stored journey could not be read; tab = no storage, but this tab's address keeps the journey
   load() {
     let s = null; try { s = this.raw = localStorage.getItem(SKEY); } catch (e) {}
     if (s) try { this.d = this.fix(JSON.parse(s)); } catch (e) { this.lost = 1; try { this.d = this.fix(JSON.parse(localStorage.getItem(SKEY + '.bak'))); } catch (x) {} }
-    this.ok = this.probe(); if (this.ok && s) try { localStorage.setItem(SKEY + (this.lost ? '.bad' : '.bak'), s); } catch (e) {} if (this.ok && this.lost) this.write();
+    this.ok = this.probe(); if (!this.ok) this.unlink(); if (this.ok && s) try { localStorage.setItem(SKEY + (this.lost ? '.bad' : '.bak'), s); } catch (e) {} if (this.ok && this.lost) this.write();
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
     return this.d;
   },
   probe() { try { localStorage.setItem(SKEY + '.t', '1'); return localStorage.getItem(SKEY + '.t') === '1'; } catch (e) { return false; } },
+  // no storage at all (as on some phones when the file is opened from Downloads): the journey rides along in the page's own address, so a reload brings it back
+  link(now) { clearTimeout(this.lt); const n = Date.now(); if (!now && !document.hidden && n - (this.ln || 0) < 400) { this.lt = setTimeout(() => this.link(1), 400); return; } this.ln = n; try { history.replaceState(history.state, '', '#' + this.code()); this.tab = window.parent === window ? 1 : 0; } catch (e) { this.tab = 0; } },
+  unlink() { const m = /^#(EMBER1\.[\w-]+\.\w+)$/.exec(location.hash); if (m) try { this.d = this.parse(m[1]); this.lost = 0; } catch (e) {} this.link(1); },
   // any object → a playable save: wrong types fall back to defaults, fields from a newer version are kept
   fix(o) {
     const n = newSave(), ob = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, num = (v, d = 0, a = 0, b = 1e12) => typeof v === 'object' || !Number.isFinite(+v) ? d : clamp(+v, a, b), int = (v, d, a, b) => Math.floor(num(v, d, a, b)); o = ob(o);
@@ -29,7 +32,7 @@ const Save = {
     const q = r.opts, lim = { music: [0, 1], sfx: [0, 1], q: [.4, 1], size: [.8, 1.35], alpha: [.15, 1], speed: [.7, 1] }; for (const k in lim) q[k] = num(q[k], n.opts[k], ...lim[k]); for (const k of ['mute', 'haptic', 'shake', 'stick', 'swap', 'assist', 'ghost', 'timer', 'sprint']) q[k] = q[k] && q[k] !== '0' ? 1 : 0; if (!['auto', 'ultra', 'high', 'battery'].includes(q.quality)) q.quality = 'auto';
     const P = ob(q.pos); q.pos = Object.keys(P).length ? { lx: num(P.lx, 0, -1, 1), ly: num(P.ly, 0, -1, 1), rx: num(P.rx, 0, -1, 1), ry: num(P.ry, 0, -1, 1) } : null; return r;
   },
-  write() { try { const s = JSON.stringify(this.d); localStorage.setItem(SKEY, s); this.raw = s; this.ok = true; } catch (e) { if (this.ok) UI.toast('Saving stopped working. Copy your save code in Settings', 6); this.ok = false; } },
+  write() { try { const s = JSON.stringify(this.d); localStorage.setItem(SKEY, s); this.raw = s; this.ok = true; } catch (e) { if (this.ok) UI.toast('Saving stopped working. Copy your save code in Settings', 6); this.ok = false; this.link(); } },
   // another tab may have written a newer journey: take it over before changing anything, so an old tab can never bring back old progress
   sync() { try { const s = localStorage.getItem(SKEY); if (!s || s === this.raw) return 0; this.d = this.fix(JSON.parse(s)); this.raw = s; return 1; } catch (e) { return 0; } },
   st(id) { return this.d.stages[id] || (this.d.stages[id] = { c: 0, r: 0, t: 0, s: 0, k: 0, d: 0 }); },
