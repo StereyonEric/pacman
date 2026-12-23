@@ -2,7 +2,7 @@
 // sim/boss4.js : SLAGMAW (world 4) — furnace-crab squatting in a lava trough; both belts feed you to it
 // Two hammer claws (EN.slagClaw) are commanded by the body. A claw hurts ONLY while it is dropping; stuck in the
 // floor it is a step you can stand on. The iron head is stomp-proof (clank) until the furnace overheats and the lid blows open.
-// Body  0 idle · 1 claw volley · 2 spit tell .60s · 3 spitting · 4 overheat tell .60s (whistle, shaking) · 5 slumped, lid OPEN 3.4s
+// Body  0 idle · 1 claw volley · 2 spit tell .60s · 3 spitting · 4 overheat tell .60s (whistle, shaking) · 5 slumped, lid OPEN 4.4s
 //       6 clamps shut after a hit · 7 meltdown (phase 3 intro 3.6s: crane plates come down to the floor, then ride up with the magma)
 // Claw  0 hover · 1 rise & track .45s · 2 locked, trembling .40s (tell = .85s total, shadow on the floor) · 3 drop · 4 stuck .75s · 5 return
 // hp 6 → phases: 1 = single claws, 3 slag balls · 2 = hammer rush of 3-4, 4 balls · 3 = magma floor, fight from the crane plates
@@ -49,7 +49,7 @@ EN.bossSlag = {
     const idle = !L[0] || !L[1] || !L[0].st && !L[1].st;
     if (e.newPh && ph === 3 && e.st !== 6) { e.newPh = 0; e.st = 7; e.tm = 0; e.k = 0; emit(W, 'roar', mid, e.y); emit(W, 'rumble', mid, gy); W.rise = { on: 1, y: gy + 12, to: gy + 12, spd: 0, trig: 0, vert: 0, kind: 'magma' }; }
     if (ph === 3 && R && R.on) { const k = e.st === 7 ? clamp((e.tm - 1.7) / 1.8, 0, 1) : 1; e.my = k; R.y = lerp(gy + 12, gy - SLAG_MAG, k) + Math.sin(W.t * 1.7) * 1.5 * k; R.to = R.y; }
-    if (e.st === 0) { if (e.tm > .9 - ph * .1 && idle) { const q = SLAG_SEQ[ph], c = q[e.k++ % q.length]; e.tm = 0; e.n = 0; e.heat = Math.min(1, (e.heat || 0) + .34); e.st = c === 'S' ? 2 : c === 'O' ? 4 : 1; e.rep = c === 'H' ? 1 + ph : Math.min(ph, 2); if (c === 'S') emit(W, 'snort', mid, e.y + 20); if (c === 'O') emit(W, 'jet', mid, e.y); } }
+    if (e.st === 0) { if (e.tm > 1.05 - ph * .1 && idle) { const q = SLAG_SEQ[ph], c = q[e.k++ % q.length]; e.tm = 0; e.n = 0; e.heat = Math.min(1, (e.heat || 0) + .34); e.st = c === 'S' ? 2 : c === 'O' ? 4 : 1; e.rep = c === 'H' ? 1 + ph : Math.min(ph, 2); if (c === 'S') emit(W, 'snort', mid, e.y + 20); if (c === 'O') emit(W, 'jet', mid, e.y); } }
     else if (e.st === 1) {                            // claws: one after another, always on Cinder's side first
       if (e.n < e.rep && e.tm > e.n * .8) { if (order(e.n & 1 ? 1 - ps : ps) || order(ps) || order(1 - ps)) e.n++; else e.tm -= DT; }
       if (e.n >= e.rep && idle) { e.st = 0; e.tm = .3; }
@@ -58,7 +58,7 @@ EN.bossSlag = {
       const n = 2 + ph; if (e.n < n && e.tm > e.n * .2) { const o = (e.n & 1 ? 1 : -1) * Math.ceil(e.n / 2) * 56, sx = mid + e.dir * 12, sy = e.y + 30, vy = -285 - rnd(W) * 25, g = 400, dy = gy - 8 - sy, tt = (-vy + Math.sqrt(vy * vy + 2 * g * dy)) / g, tx = clamp(P.x + 5 + o, A.x0 + 24, A.x1 - 24); spawn(W, 'slagBall', sx - 5, sy - 5, { boss: 1, vx: (tx - sx) / tt, vy, gy, tx }); emit(W, 'spit', sx, sy); e.n++; }
       if (e.tm > n * .2 + .9) { e.st = 0; e.tm = .1; }
     } else if (e.st === 4) { if (e.tm > .6) { e.st = 5; e.tm = 0; emit(W, 'crackle', mid, e.y); emit(W, 'stone', mid, e.y); } }
-    else if (e.st === 5) { e.heat = 0; if (e.tm > 3.4) { e.st = 0; e.tm = .2; emit(W, 'clank', mid, e.y); } }
+    else if (e.st === 5) { e.heat = 0; if (e.tm > 4.4) { e.st = 0; e.tm = .2; emit(W, 'clank', mid, e.y); } }
     else if (e.st === 6) { if (e.tm > .9) { e.st = 0; e.tm = .2; } }
     else if (e.st === 7) { if (e.tm > 3.7) { e.st = 0; e.tm = .4; } }
   },

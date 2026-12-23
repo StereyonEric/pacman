@@ -206,11 +206,13 @@ const HUD = {
   },
   boss(g, W, b, mid, y, dt) {
     const Z = HUDZ, E = EN[b.t], max = E.hp || 1, hp = clamp((b.hp === undefined ? max : b.hp) / max, 0, 1), bw = Math.min(330, HUDV.W * .34), en = clamp(Z.bossI / .9, 0, 1); Z.bossHp = hp; Z.bossLag += (hp - Z.bossLag) * Math.min(1, dt * (Z.bossT < .35 ? 0 : 4)); if (Z.bossLag < hp) Z.bossLag = hp;
+    const u = HUDV.W * V.zoom / V.vw, over = (b.y - V.y - 14) * u < y + 32 && Math.abs((b.x + b.w / 2 - V.x) * u - mid) < bw / 2 + b.w * u / 2, al = g.globalAlpha; Z.bA = (Z.bA === undefined ? 1 : Z.bA) + ((over ? .5 : 1) - (Z.bA === undefined ? 1 : Z.bA)) * Math.min(1, dt * 6); g.globalAlpha = al * Z.bA;   // see-through while a tall boss stands behind it
     const sh = Z.bossT < .25 ? Math.sin(Z.bossT * 90) * 3 * (1 - Z.bossT / .25) : 0, x = mid - bw / 2 + sh, by = y + 21; hudText(g, E.name || 'Boss', mid + sh, y + 8, 16, 'red', .5);
     const fr = hudS('bb' + Math.round(bw) + max, bw + 8, 18, q => { q.fillStyle = 'rgba(20,4,20,.85)'; q.beginPath(); q.roundRect(1, 1, bw + 6, 16, 8); q.fill(); q.lineWidth = 1.6; q.strokeStyle = '#ffb35c'; q.stroke(); }); g.drawImage(fr.cv, x - 4, by - 4, fr.w, fr.h);
     const fl = hudS('bf' + Math.round(bw), bw, 10, q => { q.fillStyle = hudLin(q, 0, 0, bw, 0, '#ff2d55', '#ff5a3c', '#ffb23c'); q.beginPath(); q.roundRect(0, 0, bw, 10, 5); q.fill(); q.fillStyle = 'rgba(255,255,255,.35)'; q.beginPath(); q.roundRect(3, 1.6, bw - 6, 2.4, 1.2); q.fill(); });
     const lag = clamp(Z.bossLag, 0, 1) * en, p = hp * en; if (lag > p) { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(x, by, Math.max(6, bw * lag), 10, 5); g.fill(); } if (p > 0) g.drawImage(fl.cv, 0, 0, fl.cv.width * p, fl.cv.height, x, by, bw * p, 10);
     if (max <= 14) { g.fillStyle = 'rgba(20,4,20,.75)'; for (let i = 1; i < max; i++) g.fillRect(x + bw * i / max - .9, by, 1.8, 10); }
+    g.globalAlpha = al;
   },
   // stage intro and boss title cards
   banner(g, W) {
