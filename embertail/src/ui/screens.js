@@ -18,7 +18,7 @@ function uiIcon(n) { return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="tr
 const uiPath = {}; function uiIconG(g, n, x, y, z, col) { const P = uiPath[n] || (uiPath[n] = (UII[n] || []).map(p => [p[0] === '!', new Path2D(p[0] === '!' ? p.slice(1) : p)])); g.save(); g.translate(x - z / 2, y - z / 2); g.scale(z / 24, z / 24); g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = col; for (const [f, p] of P) { if (f) g.fill(p); g.stroke(p); } g.restore(); }
 const uiEsc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uiEase = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-const uiSec = s => s >= 60 ? Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0') : Math.round(s) + 's';
+const uiSec = s => (s = Math.round(s)) >= 60 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : s + 's';
 const uiName = id => (STAGES[id] && STAGES[id].name) || 'Uncharted';
 const uiMedalN = ['No medal', 'Bronze', 'Silver', 'Gold'];
 const uiPips = (r, was = r) => `<span class="pips">${[0, 1, 2].map(i => uiImg(r >> i & 1 ? 'relic' : was >> i & 1 ? 'relic1' : 'relic0')).join('')}</span>`;
@@ -240,17 +240,21 @@ const UI = {
     hudLoadFont(); const r = document.getElementById('ui'); UIZ.root = r;
     r.innerHTML = '<div id="scr"></div><div id="ovl"></div><div id="fade"></div><div id="toast" role="status"></div><div id="rot"></div>'; UIZ.scr = r.querySelector('#scr'); UIZ.ovl = r.querySelector('#ovl'); UIZ.fade = r.querySelector('#fade'); UIZ.toast = r.querySelector('#toast');
     const h = document.createElement('div'); h.id = 'hudb'; h.innerHTML = `<button aria-label="Mute" data-a="mute"><span>${uiIcon('sound')}</span></button><button aria-label="Pause" data-a="hudpause"><span>${uiIcon('pause')}</span></button>`; document.body.appendChild(h); UIZ.hudb = h;
-    const click = e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [n, ...a] = b.dataset.a.split(':'); if (b.classList.contains('f')) this.focus(b, 1); this.act(n, a, b, e); }; r.addEventListener('click', click);
+    const click = e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || e.isTrusted && (this.fresh(b) || UIZ.syn && e.pointerId === UIZ.syn)) return; const [n, ...a] = b.dataset.a.split(':'); if (b.classList.contains('f')) this.focus(b, 1); this.act(n, a, b, e); }; r.addEventListener('click', click);
     h.addEventListener('pointerdown', e => { const b = e.target.closest('[data-a]'); if (!b) return; e.preventDefault(); this.act(b.dataset.a, [], b, e); });       // pause must react on touch-down
     r.addEventListener('input', e => { const o = e.target.dataset && e.target.dataset.o; if (o) this.slide(e.target, o); });
     const S = document.getElementById('rot'); S.innerHTML = `<canvas width="360" height="360"></canvas><div class="h h1">Turn me sideways!</div><p>Cinder needs room to run. Rotate your phone to landscape.</p>${uiBtn('full', 'full', 'Play fullscreen', 'pri big')}<p id="rotmsg" class="dim"></p>`;
     try { screen.orientation && screen.orientation.addEventListener && screen.orientation.addEventListener('change', () => setTimeout(() => dispatchEvent(new Event('resize')), 60)); } catch (e) {}
-    for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => setTimeout(() => dispatchEvent(new Event('resize')), 60));
-    try { addEventListener('popstate', () => { UIZ.arm = 0; this.hback(); try { history.pushState({ ember: 1 }, ''); } catch (e) {} }); } catch (e) {}
+    for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, () => { if (!uiFull()) Game.pause(); setTimeout(() => dispatchEvent(new Event('resize')), 60); });       // Android's Back leaves fullscreen first: the view jumps, so wait for the player
+    addEventListener('popstate', e => {
+      const n = e.state && e.state.ember || 0, Z = UIZ; Z.arm = 0; if (Z.out) { Z.out = 0; return; }
+      if (Z.base === 'title' && !Z.stack.length && !Z.wipe) { this.toast('Go back once more to leave'); if (n) { Z.out = 1; history.go(-n); } return; }     // never hold anybody hostage on the title
+      this.hback(); try { history.pushState({ ember: n + 1 }, ''); } catch (x) {}
+    });
     this.resized();
   },
   // --- Android back gesture: keep one history entry in hand and spend it on "pause / go back one screen"
-  guard() { if (UIZ.arm) return; try { history.pushState({ ember: 1 }, ''); UIZ.arm = 1; } catch (e) { UIZ.arm = 1; } },
+  guard() { if (UIZ.arm) return; UIZ.arm = 1; UIZ.out = 0; try { history.pushState({ ember: (history.state && history.state.ember || 0) + 1 }, ''); } catch (e) {} },
   hback() { if (Game.mode === 'play' && !Game.paused) { Game.pause(); return; } this.back(); },
   audio() { if (UIZ.music && Game.mode !== 'play') AU.music(UIZ.music); },
   music(id) { UIZ.music = id; try { AU.music(id); AU.mood({ fever: 0, combo: 0, paused: 0, under: 0, low: 0, over: 0 }); } catch (e) {} },
@@ -258,7 +262,7 @@ const UI = {
   kind(k) { if (k !== 'touch' && this.active() && !UIZ.foc) this.focus(this.first()); },
   // --- screens
   go(name, data) {
-    if (name === 'play' || !uiS[name]) return; const Z = UIZ, S = uiS[name]; if (uiS[Z.base] && uiS[Z.base].leave) uiS[Z.base].leave(); Z.base = name; Z.data = data || {}; Game.mode = name; Z.stack.length = 0; Z.ovl.innerHTML = ''; Z.wipe = null; Z.foc = null; Z.hudb.classList.remove('on'); hudScale();
+    if (name === 'play' || !uiS[name]) return; const Z = UIZ, S = uiS[name]; keepAwake(name === 'ending' ? 1 : 0); if (uiS[Z.base] && uiS[Z.base].leave) uiS[Z.base].leave(); Z.base = name; Z.data = data || {}; Game.mode = name; Z.stack.length = 0; Z.ovl.innerHTML = ''; Z.wipe = null; Z.foc = null; Z.hudb.classList.remove('on'); hudScale();
     Z.scr.innerHTML = S.html(Z.data); Z.scr.style.visibility = ''; Z.scr.classList.remove('gone'); if (S.music) this.music(typeof S.music === 'function' ? S.music(Z.data) : S.music); S.enter && S.enter(Z.data, Z.scr.firstElementChild); this.focus(this.first(), 1); this.flash();
   },
   flash() { const f = UIZ.fade; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); },
@@ -280,7 +284,7 @@ const UI = {
     if (k === 'next' || k === 'prev') { this.focus(L[(L.indexOf(f) + (k === 'next' ? 1 : L.length - 1)) % L.length]); return; }
     if (f.type === 'range' && (k === 'L' || k === 'R')) { f.value = +f.value + (k === 'R' ? 1 : -1) * (+f.step || 1); this.slide(f, f.dataset.o); return; }
     const a = f.getBoundingClientRect(), ax = (a.left + a.right) / 2, ay = (a.top + a.bottom) / 2; let best = null, bs = 1e9;
-    for (const e of L) { if (e === f) continue; const b = e.getBoundingClientRect(), x = (b.left + b.right) / 2, y = (b.top + b.bottom) / 2, dx = x - ax, dy = y - ay, m = k === 'L' ? a.left - b.left : k === 'R' ? b.right - a.right : k === 'U' ? a.top - b.top : b.bottom - a.bottom; if (m < 4) continue; const h = k === 'L' || k === 'R', al = Math.abs(h ? dx : dy), ov = h ? Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)) : Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right)), s = al + ov * 4 + Math.abs(h ? dy : dx) * .35; if (s < bs) { bs = s; best = e; } }
+    for (const e of L) { if (e === f) continue; const b = e.getBoundingClientRect(), x = (b.left + b.right) / 2, y = (b.top + b.bottom) / 2, dx = x - ax, dy = y - ay, m = k === 'L' ? a.left - b.left : k === 'R' ? b.right - a.right : k === 'U' ? a.top - b.top : b.bottom - a.bottom; if (m < 4) continue; const h = k === 'L' || k === 'R', al = Math.abs(h ? dx : dy), ov = h ? Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)) : Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right)), s = al + ov * 4 + (ov ? 1000 : 0) + Math.abs(h ? dy : dx) * .35; if (s < bs - 2) { bs = s; best = e; } }     // ties go to the first one, not to a rounding error
     if (best) this.focus(best);
   },
   // --- actions
@@ -302,11 +306,12 @@ const UI = {
   mute() { const o = uiOpts(); o.mute = o.mute ? 0 : 1; Save.write(); AU.setMute(!!o.mute); this.muteIcon(); this.toast(o.mute ? 'Sound off' : 'Sound on'); },
   muteIcon() { for (const b of document.querySelectorAll('[data-a="mute"]')) { const s = b.querySelector('svg'); if (s) s.outerHTML = uiIcon(uiOpts().mute ? 'mute' : 'sound'); } },
   confirm(title, text, yes, fn, cls = 'dang') { this.open('confirm', { title, text, label: yes, yes: fn, cls }); },
-  toast(msg) { const e = UIZ.toast; if (!e) return; e.textContent = msg; e.classList.toggle('low', UIZ.base === 'title' && Game.mode !== 'play'); e.classList.add('on'); UIZ.toastT = 2.2; },
+  toast(msg, sec = 2.2) { const e = UIZ.toast; if (!e) return; e.textContent = msg; e.classList.toggle('low', UIZ.base === 'title' && Game.mode !== 'play'); e.classList.add('on'); UIZ.toastT = sec; },
   // leave a menu for a stage: iris closes, then the stage opens
   play(id) { if (!STAGES[id]) { this.toast('This path is still being charted'); return; } if (UIZ.wipe) return; if (Game.mode === 'play') { UIZ.stack.length = 0; UIZ.ovl.innerHTML = ''; Game.paused = false; this.begin(id); return; } UIZ.scr.classList.add('gone'); UIZ.scr.style.visibility = 'hidden'; const f = uiS[UIZ.base]; UIZ.wipe = { t: 0, id, p: f && f.at ? f.at() : [V.cw / 2, V.ch / 2] }; },
   begin(id) { UIZ.wipe = null; try { Game.start(id); } catch (e) { console.error(e); this.toast('This path is still being charted'); if (Game.mode !== 'play') { UIZ.scr.style.visibility = ''; UIZ.scr.classList.remove('gone'); } else this.go('map'); } },
-  pause(on) { const Z = UIZ; if (on) { Z.hudb.classList.remove('on'); if (!Z.stack.length) this.open('pause'); } else { while (Z.stack.length) { const O = uiO[Z.stack.pop().name]; O.leave && O.leave(); } Z.ovl.innerHTML = ''; Z.foc = null; if (Game.mode === 'play') Z.hudb.classList.add('on'); } },
+  fresh(b) { return b.dataset.a !== 'resume' && performance.now() - (UIZ.pz || -1e4) < 380; },      // the pause menu opens right under steering thumbs: taps meant for the D-pad must not leave the stage
+  pause(on) { const Z = UIZ; if (on) { Z.pz = performance.now(); Z.hudb.classList.remove('on'); if (!Z.stack.length) this.open('pause'); } else { while (Z.stack.length) { const O = uiO[Z.stack.pop().name]; O.leave && O.leave(); } Z.ovl.innerHTML = ''; Z.foc = null; if (Game.mode === 'play') Z.hudb.classList.add('on'); } },
   results(r) { this.go('results', r); },
   async full(on) {
     const d = document, e = d.documentElement, say = m => { const x = document.getElementById('rotmsg'); if (UIZ.rot && x) x.textContent = m; else this.toast(m); };
@@ -362,9 +367,9 @@ uiS.title = {
   html() {
     const fresh = uiFresh(), id = Save.d.last || '1-1';
     return `<div class="scr title fadein" data-a="tap"><div class="corner">${uiBtn('mute', uiOpts().mute ? 'mute' : 'sound', '', 'round ghost', 'aria-label="Mute"')}${uiCanFull() ? uiBtn('full', 'full', '', 'round ghost', 'aria-label="Fullscreen"') : ''}${uiBtn('open:settings', 'gear', '', 'round ghost', 'aria-label="Settings"')}</div>
-      ${Save.ok ? '' : '<div class="warn">This browser is not letting me save. Your journey lasts until the page closes; keep a save code from Settings to take it with you.</div>'}
+      ${Save.ok ? Save.lost ? `<div class="warn">${uiFresh() ? 'Your saved journey was damaged and could not be read. If you kept a save code, load it in Settings.' : 'Your last save was damaged. This is your journey as it was when the game last opened.'}</div>` : '' : '<div class="warn">This browser is not letting me save. Your journey lasts until the page closes; keep a save code from Settings to take it with you.</div>'}
       <div class="tap">${fresh ? 'Tap to begin' : 'Tap to continue'}</div>
-      <div class="row" style="margin-bottom:.9em">${fresh ? uiBtn('begin', 'play', 'Begin the journey', 'pri big def') : uiBtn('cont', 'play', 'Continue', 'pri big def') + uiBtn('new', '', 'New journey', 'ghost') + uiBtn('go:shop', 'shop', 'Shop', 'ghost') + (Save.d.done ? uiBtn('go:ending', 'heart', 'Credits', 'ghost') : '')}</div><span hidden>${uiEsc(id)}</span></div>`;
+      <div class="row" style="margin-bottom:.9em">${fresh ? uiBtn('begin', 'play', 'Begin the journey', 'pri big def') : uiBtn('cont', 'play', 'Continue', 'pri big def') + uiBtn('new', '', 'New journey', 'ghost') + uiBtn('go:shop', 'shop', 'Shop', 'ghost' + (uiGifts().length ? ' gift' : '')) + (Save.d.done ? uiBtn('go:ending', 'heart', 'Credits', 'ghost') : '')}</div><span hidden>${uiEsc(id)}</span></div>`;
   },
   enter() { this.t = UIZ.data.again ? 3 : 0; this.th = WORLD_THEME[+(Save.d.last || '1-1')[0]] || 'vale'; },
   at() { return [V.cw * .2, V.ch * .8]; },
@@ -391,7 +396,7 @@ uiS.map = {
   music: 'map',
   html() {
     const tabs = WORLD_THEME.slice(1).map((k, w) => { const op = STAGE_IDS.slice(w * 4, w * 4 + 4).some((id, j) => uiOpen(w * 4 + j)); return `<button class="f ${op ? '' : 'no'}" data-tab="${w}" data-a="world:${w}" aria-label="${WORLD_NAMES[w + 1]}" style="--c1:${mix(THEMES[k].acc, '#ffffff', .15)};--c2:${mix(THEMES[k].mid, THEMES[k].acc, .35)}"><i>${w + 1}</i></button>`; }).join('');
-    return `<div class="scr map"><div class="top">${uiBtn('back', 'home', '', 'round ghost', 'aria-label="Title"')}<div class="tabs">${tabs}</div><div class="sp"></div><div class="pill">${uiImg('relic')}<span>${Save.relicCount()}</span>${uiImg('coin')}<span>${Save.d.coins}</span></div>${uiBtn('go:shop', 'shop', '', 'round ghost', 'aria-label="Shop"')}${uiBtn('open:settings', 'gear', '', 'round ghost', 'aria-label="Settings"')}</div><div class="card panel" id="uiCard"></div></div>`;
+    return `<div class="scr map"><div class="top">${uiBtn('back', 'home', '', 'round ghost', 'aria-label="Title"')}<div class="tabs">${tabs}</div><div class="sp"></div><div class="pill">${uiImg('relic')}<span>${Save.relicCount()}</span>${uiImg('coin')}<span>${Save.d.coins}</span></div>${uiBtn('go:shop', 'shop', '', 'round ghost' + (uiGifts().length ? ' gift' : ''), 'aria-label="Shop"')}${uiBtn('open:settings', 'gear', '', 'round ghost', 'aria-label="Settings"')}</div><div class="card panel" id="uiCard"></div></div>`;
   },
   enter(d, root) {
     const M = uiM; uiM.ms = V.ch / 448; this.root = root; if (d.again && M.fox) { M.drag = null; if (!uiOpen(M.sel)) this.place(0); this.card(M.sel); this.bind(root); return; } let i = STAGE_IDS.indexOf(d.to && !d.from ? d.to : d.from || Save.d.last); if (i < 0 || !uiOpen(i)) i = 0; M.route = null; M.burst.length = 0; M.drag = null; M.unlock = null; M.v = 0; M.nodeT.fill(9); this.place(i); M.cam = uiCamFor(i); M.want = null; this.card(i); this.root = root;
@@ -422,7 +427,7 @@ uiS.map = {
   skip() { const M = uiM, u = M.unlock; if (!u) return; M.unlock = null; M.nodeT[u.j] = Math.max(M.nodeT[u.j], 0); },
   card(i) {
     const c = document.getElementById('uiCard'); if (!c) return; const id = STAGE_IDS[i], s = Save.d.stages[id] || {}, p = PAR[id] || [0, 0, 0], m = Save.medal(id), tg = [3, 2, 1].map((q, k) => `<span class="${m >= q ? 'got' : 'no1'}">${uiImg('medal' + q)}${uiSec(p[k])}</span>`).join('');
-    c.innerHTML = `<div class="no">${id}</div><div class="sp" style="min-width:0"><div class="nm">${uiEsc(uiName(id))}</div><div class="dim" style="font-size:.86em">${(i & 3) === 3 ? 'Guardian of the ' : ''}${WORLD_NAMES[(i >> 2) + 1]}</div></div><div class="cell"><span>Star Relics</span>${uiPips(s.r || 0)}</div><div class="cell"><span>${s.t ? 'Best ' + uiTime(s.t) : 'Medal times'}</span><div class="mt">${tg}</div></div>${s.s ? `<div class="cell"><span>Hi-score</span><b class="h nw">${s.s.toLocaleString('en')}</b></div>` : ''}${uiBtn('play:' + id, 'play', 'Play', 'pri def big')}`;
+    c.innerHTML = `<div class="no">${id}</div><div class="sp" style="min-width:0"><div class="nm">${uiEsc(uiName(id))}</div><div class="dim" style="font-size:.86em">${(i & 3) === 3 ? 'Guardian of the ' + WORLD_NAMES[(i >> 2) + 1].replace(/^The /, '') : WORLD_NAMES[(i >> 2) + 1]}</div></div><div class="cell"><span>Star Relics</span>${uiPips(s.r || 0)}</div><div class="cell"><span>${s.t ? 'Best ' + uiTime(s.t) : 'Medal times'}</span><div class="mt">${tg}</div></div>${s.s ? `<div class="cell"><span>Hi-score</span><b class="h nw">${s.s.toLocaleString('en')}</b></div>` : ''}${uiBtn('play:' + id, 'play', 'Play', 'pri def big')}`;
     c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); for (const b of document.querySelectorAll('.map [data-tab]')) b.classList.toggle('on', +b.dataset.tab === i >> 2); if (UIZ.stack.length === 0) UI.focus(c.querySelector('.def'), 1);
   },
   act(n, a) { if (n !== 'world') return; const w = +a[0]; let b = -1; for (let k = 3; k >= 0; k--) if (uiOpen(w * 4 + k)) { b = w * 4 + k; break; } for (let k = 0; k < 4 && b >= 0; k++) if (uiOpen(w * 4 + k) && !(Save.d.stages[STAGE_IDS[w * 4 + k]] || {}).c) { b = w * 4 + k; break; } if (b < 0) { uiSfx('ui_no'); uiM.want = uiCamFor(w * 4 + 1); UI.toast(`${WORLD_NAMES[w + 1]} is still in the dark`); return; } this.pick(b); },
@@ -445,11 +450,12 @@ uiS.map = {
 // ---------------------------------------------------------------- shop
 const uiShop = { tab: 'skins', sel: null, cv: [] };
 const uiLock = it => it.needs === 'done' && !Save.d.done ? 'crown' : (it.relics || 0) > Save.relicCount() ? 'relic' : '';   // what still bars an item
+const uiGifts = () => [...SKINS.filter(q => !Save.d.skins.includes(q.id)), ...TRAILS.filter(q => !Save.d.trails.includes(q.id))].filter(q => !q.price && !uiLock(q));   // earned with relics or the ending, not picked up yet
 uiS.shop = {
   music: 'map',
   html() { return `<div class="scr shop"><div class="left"><div class="row">${uiBtn('back', 'back', '', 'round ghost', 'aria-label="Back"')}<div class="h h1">Shop</div></div><div id="uiBuy" class="col" style="align-items:center;gap:.35em;margin-bottom:.3em"></div></div><div class="right panel"><div class="row" style="padding-right:.6em"><div class="seg"><button class="f" data-tab="skins" data-a="shop:skins">Outfits</button><button class="f" data-tab="trails" data-a="shop:trails">Trails</button></div><div class="sp"></div>${uiWallet()}</div><div class="cards scroll" id="uiCards"></div></div></div>`; },
   enter(d, root) { uiShop.sel = uiShop.tab === 'skins' ? Save.d.skin : Save.d.trail; this.root = root; this.fill(); },
-  back() { UI.go(uiFresh() ? 'title' : 'map'); },
+  back() { UI.go(uiFresh() ? 'title' : 'map', uiM.fox ? { to: STAGE_IDS[uiM.sel] } : {}); },
   list() { return uiShop.tab === 'skins' ? SKINS : TRAILS; }, own(id) { return (uiShop.tab === 'skins' ? Save.d.skins : Save.d.trails).includes(id); }, cur() { return uiShop.tab === 'skins' ? Save.d.skin : Save.d.trail; },
   fill() {
     const L = this.list(); for (const b of document.querySelectorAll('.shop [data-tab]')) b.classList.toggle('on', b.dataset.tab === uiShop.tab);
@@ -488,7 +494,7 @@ uiO.settings = {
     const B = {
       controls: () => seg('stick', 'Left thumb', 'The stick appears wherever your thumb lands', [[0, 'D-pad'], [1, 'Stick']]) + sl('size', .8, 1.35, 'Button size') + sl('alpha', .15, 1, 'Button opacity') + tog('swap', 'Swap Jump and Dash', 'Puts Dash in the corner') + tog('sprint', 'Sprint lock', 'One tap on Dash keeps Cinder sprinting while you hold a direction') + tog('haptic', 'Vibration') + `<div class="opt">${lb('Button positions', 'See the real buttons and drag them where you like')}${uiBtn('open:layout', 'hand', 'Arrange')}</div><div class="opt">${lb('Keyboard and gamepad', 'Arrows or WASD to move. Z or Space jumps, X or Shift dashes, C uses your power, Esc pauses, M mutes. On a gamepad: A jumps, X or B dashes, Y is power.')}</div>`,
       sound: () => sl('music', 0, 1, 'Music') + sl('sfx', 0, 1, 'Sound effects') + tog('mute', 'Mute everything'),
-      picture: () => seg('quality', 'Picture quality', 'Auto lowers the resolution only if your phone cannot keep up', [['auto', 'Auto'], ['ultra', 'Ultra'], ['high', 'High'], ['battery', 'Battery']]) + tog('shake', 'Screen shake') + tog('timer', 'Show the clock', 'Its colour is the medal still within reach') + tog('ghost', 'Race your best run', 'A pale Cinder replays your fastest time') + (uiCanFull() ? `<div class="opt">${lb('Fullscreen')}${uiBtn('full', 'full', uiFull() ? 'Leave' : 'Enter')}</div>` : ''),
+      picture: () => seg('quality', 'Picture quality', 'Auto lowers the resolution only if your phone cannot keep up', [['auto', 'Auto'], ['ultra', 'Ultra'], ['high', 'High'], ['battery', 'Battery']]) + tog('shake', 'Screen shake', 'Off also softens the flashes') + tog('timer', 'Show the clock', 'Its colour is the medal still within reach') + tog('ghost', 'Race your best run', 'A pale Cinder replays your fastest time') + (uiCanFull() ? `<div class="opt">${lb('Fullscreen')}${uiBtn('full', 'full', uiFull() ? 'Leave' : 'Enter')}</div>` : ''),
       assist: () => `<div style="padding:.2em 0 .7em;color:#eadcf6;font-size:.94em">Embertail should be fun for every pair of thumbs. Assist mode gives Cinder five hearts, longer safety after a hit and softer falls, and lets you slow the world down. You still earn every relic, medal and ending.</div>` + tog('assist', 'Assist mode', 'Hearts change when you next enter a stage') + sl('speed', .7, 1, 'Game speed', 'Used while assist mode is on'),
       save: () => `<div style="font-size:.94em;color:#eadcf6;padding:.1em 0 .6em">Your journey saves itself on this device after every lantern, relic and stage. A save code moves it to another phone or browser.</div><textarea id="uiCode" class="f" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste a save code here to load it" aria-label="Save code"></textarea><div class="msg ${uiSet.ok ? 'ok' : 'err'}" id="uiMsg" role="status" style="margin:.4em 0">${uiSet.msg}</div><div class="row" style="flex-wrap:wrap">${uiBtn('copy', 'save', 'Copy my code', 'pri')}${uiBtn('import', 'next', 'Load this code')}<div class="sp"></div>${uiBtn('wipe', 'x', 'Erase journey', 'dang')}</div><div class="tally">${uiTally()}</div>`,
     };
@@ -511,18 +517,18 @@ uiO.settings = {
 uiS.results = {
   music: 'win',
   html(r) {
-    const w = +r.id[0], k = 3 - r.medal, gap = r.medal < 3 ? r.ms / 1000 - r.par[2 - r.medal] : 0, rl = [0, 1, 2].filter(i => r.newRelics >> i & 1).length, best = r.best && r.old.t ? '<span class="best">New best!</span>' : !r.old.t ? '<span class="best">First clear!</span>' : ''; void k;
-    const row = (l, v, x = '') => `<div class="rw hid"><span>${l}</span>${v}<div class="sp"></div>${x}</div>`, un = r.unlocked.map(id => `${id} ${uiEsc(uiName(id))}`).join(' and ');
+    const w = +r.id[0], k = 3 - r.medal, gift = uiGifts().pop(), gap = r.medal < 3 ? r.ms / 1000 - r.par[2 - r.medal] : 0, rl = [0, 1, 2].filter(i => r.newRelics >> i & 1).length, best = r.first ? '<span class="best">First clear!</span>' : r.best ? '<span class="best">New best!</span>' : ''; void k;
+    const row = (l, v, x = '') => `<div class="rw hid"><span>${l}</span>${v}<div class="sp"></div>${x}</div>`, un = r.unlocked.map(id => `${id === r.secret ? 'Secret path' : 'Path'} open: ${id} ${uiEsc(uiName(id))}`).join(' · ') || (gift ? 'A gift is waiting in the Shop: ' + uiEsc(gift.name) : '');
     return `<div class="scr res" data-a="skip"><div class="panel in" style="position:relative"><div class="dim h" style="font-size:.95em">${r.id} · ${WORLD_NAMES[w]}</div><div class="h" style="font-size:1.75em;color:#fff;margin:.1em 6.4em .35em 0">${uiEsc(r.name)}</div><img class="stamp" src="${uiArt('medal' + r.medal, 224)}" alt="${uiMedalN[r.medal]}" style="visibility:hidden">
-      ${row('Time', `<span id="rT" class="${r.medal ? 'gold' : ''}">0:00.00</span>${best}`, `<span class="hintt">${r.medal === 3 ? 'Nobody runs faster' : `${gap < 60 ? gap.toFixed(gap < 10 ? 1 : 0) + ' s' : uiSec(gap)} from ${uiMedalN[r.medal + 1]}`}</span>`)}${row('Star Relics', uiPips(r.relics), rl ? `<span class="best">+${rl} new</span>` : r.relics === 7 ? '<span class="dim" style="font-size:.8em">All found!</span>' : `<span class="dim" style="font-size:.8em">${3 - (r.relics & 1) - (r.relics >> 1 & 1) - (r.relics >> 2 & 1)} still hidden</span>`)}
+      ${row('Time', `<span id="rT" class="${r.medal ? 'gold' : ''}">0:00.00</span>${best}`, `<span class="hintt">${!r.timed ? 'Medals are timed on the main path' : r.medal === 3 ? r.best ? 'Nobody runs faster' : 'Your best is ' + uiTime(r.old.t) : `${gap < 10 ? gap.toFixed(1) + 's' : uiSec(gap)} from ${uiMedalN[r.medal + 1]}`}</span>`)}${row('Star Relics', uiPips(r.relics), rl ? `<span class="best">+${rl} new</span>` : r.relics === 7 ? '<span class="dim" style="font-size:.8em">All found!</span>' : `<span class="dim" style="font-size:.8em">${3 - (r.relics & 1) - (r.relics >> 1 & 1) - (r.relics >> 2 & 1)} still hidden</span>`)}
       ${row('Best combo', `<span id="rC">0</span>`, r.deaths ? `<span class="dim" style="font-size:.8em">${r.deaths} retr${r.deaths > 1 ? 'ies' : 'y'}</span>` : '<span class="best">No falls!</span>')}${row('Score', `<span id="rS">0</span>`, r.score > r.old.s && r.old.s ? '<span class="best">Hi-score!</span>' : '')}${row('Coins', `${uiImg('coin')}<span id="rM">0</span>`, r.bonus ? `<span class="gold" style="font-size:.85em">+${r.bonus} bonus</span>` : '')}
-      <div class="row rw hid" style="border:0;margin-top:.55em;gap:.6em">${uiBtn('next', 'next', r.id === '8-4' ? 'The dawn' : 'Next', 'pri big def')}${uiBtn('play:' + r.id, 'replay', 'Replay')}${uiBtn('tomap', 'map', 'Map')}<div class="sp"></div></div>${un ? `<div class="rw hid" style="border:0;min-height:0;font-size:.92em;color:#7df0ff;padding-top:.5em">${r.secret ? 'Secret path' : 'Path'} open: ${un}</div>` : ''}</div></div>`;
+      <div class="row rw hid" style="border:0;margin-top:.55em;gap:.6em">${uiBtn('next', 'next', r.id === '8-4' ? 'The dawn' : 'Next', 'pri big def')}${uiBtn('play:' + r.id, 'replay', 'Replay')}${uiBtn('tomap', 'map', 'Map')}<div class="sp"></div>${gift ? uiBtn('go:shop', 'shop', '', 'round ghost gift', 'aria-label="Shop"') : ''}</div>${un ? `<div class="rw hid" style="border:0;min-height:0;font-size:.92em;color:#7df0ff;padding-top:.5em">${un}</div>` : ''}</div></div>`;
   },
-  enter(r, root) { this.r = r; this.t = 0; this.n = 0; this.rn = 0; this.rows = [...root.querySelectorAll('.rw')]; this.st = root.querySelector('.stamp'); this.fin = 0; this.el = ['rT', 'rC', 'rS', 'rM'].map(i => document.getElementById(i)); },
+  enter(r, root) { uiM.fox = null; this.r = r; this.t = 0; this.n = 0; this.rn = 0; this.rows = [...root.querySelectorAll('.rw')]; this.st = root.querySelector('.stamp'); this.fin = 0; this.el = ['rT', 'rC', 'rS', 'rM'].map(i => document.getElementById(i)); },
   back() { this.act('tomap'); }, at() { return [V.cw * .17, V.ch * .7]; },
   act(n) {
     const r = this.r; if (n === 'skip') { if (!this.fin) this.t = 9; return; } if (n === 'tomap') { uiSfx('ui_ok'); const to = r.unlocked[r.unlocked.length - 1]; UI.go('map', to ? { from: r.id, to, comet: !!r.secret } : { to: r.id }); return; }
-    if (n === 'next') { if (!this.fin && this.t < .35) return; uiSfx('ui_ok'); if (r.id === '8-4') { UI.go('ending'); return; } if (r.first || !r.next) { this.act('tomap'); return; } if (STAGES[r.next]) UI.play(r.next); else this.act('tomap'); }
+    if (n === 'next') { if (!this.fin) { this.t = 9; return; } uiSfx('ui_ok'); if (r.id === '8-4') { UI.go('ending'); return; } if (r.first || !r.next) { this.act('tomap'); return; } if (STAGES[r.next]) UI.play(r.next); else this.act('tomap'); }
   },
   frame(g, dt, T) {
     const r = this.r, t = this.t += dt, k = INPV.k, W = V.cw, H = V.ch, th = WORLD_THEME[+r.id[0]] || 'vale'; try { Sky.menu(g, th, T, T * 26); } catch (e) {} uiCss(g); uiShade(g, .35, 't'); uiHill(g, th, 3); uiShade(g, .5);

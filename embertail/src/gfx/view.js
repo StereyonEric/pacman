@@ -7,13 +7,19 @@ const V = {
   dpr: 1, q: 1,                                   // device pixel ratio in use, quality scale 0.5..1
   s: 1,                                           // device px per world unit (at zoom 1)
   vw: 480, vh: 216,                               // visible world units
-  x: 0, y: 0, zoom: 1, cy: 0, lx: 0,              // camera (top-left, world units)
+  x: 0, y: 0, zoom: 1, cy: 0, lx: 0, py: 0, dn: 1, cn: 0, // camera (top-left, world units)
   t: 0, dt: 0, sa: { l: 0, r: 0, t: 0, b: 0 },    // time, frame dt, safe-area insets (css px)
   hs: 0, trauma: 0, sx: 0, sy: 0, rot: 0, flash: 0, flashC: '#fff', // hit-stop, shake, flash
-  touch: 0, lights: [], fx: 2,                    // fx detail: 2 full, 1 reduced, 0 minimal
+  touch: 0, lights: [], ep: 0, lost: 0, fx: 2,                    // fx detail: 2 full, 1 reduced, 0 minimal
 };
 const VIEW_H = 216;
-function initView(cv) { V.cv = cv; V.g = cv.getContext('2d', { alpha: false }); resizeView(); }
+function initView(cv) { V.cv = cv; V.g = cv.getContext('2d', { alpha: false }); cv.addEventListener('contextrestored', () => { V.lost = 1; }); resizeView(); viewProbe(); }
+// Android may throw the GPU process away while the browser is in the background: every off-screen canvas comes back blank.
+// A probe canvas tells us, and viewLost() forgets all cached art so that it is painted again.
+let VPB = null;
+function viewProbe() { VPB = mkCanvas(160, 160); const g = VPB.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 160, 160); VPB.addEventListener('contextrestored', () => { V.lost = 1; }); }
+const viewAlive = () => { try { return VPB.getContext('2d').getImageData(80, 80, 1, 1).data[3] > 0; } catch (e) { return false; } };
+function viewLost() { V.lost = 0; viewProbe(); clearCaches(); CHP.length = 0; LB = LC = null; SKY.sets.clear(); skyNz = null; Tiles.lost(); HUDV.c.clear(); uiM.spr.clear(); hudMg = objSignG = null; V.g.imageSmoothingQuality = 'medium'; }
 function resizeView() {
   const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight), dpr = Math.max(1, Math.min(devicePixelRatio || 1, 3) * V.q);
   const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
@@ -26,13 +32,18 @@ function resizeView() {
 // ---------------------------------------------------------------- sprite cache
 // spr('coin3', 16, 16, g => {...}) → {cv,w,h}: drawn once at device resolution, reused every frame.
 const SPR = new Map();
-function clearCaches() { SPR.clear(); CH.clear(); CHQ.length = 0; if (typeof Sky !== 'undefined' && Sky.clear) Sky.clear(); }
+function clearCaches() { SPR.clear(); clearChunks(); CHP.length = 0; if (typeof Sky !== 'undefined' && Sky.clear) Sky.clear(); }
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
 function spr(key, w, h, fn, res = 1) {
-  let S = SPR.get(key); if (S) return S; const k = V.s * res, cv = mkCanvas(w * k, h * k), g = cv.getContext('2d'); g.scale(k, k); fn(g, w, h); S = { cv, w, h }; SPR.set(key, S); return S;
+  let S = SPR.get(key); if (S) { S.u = V.ep; return S; } const k = V.s * res, cv = mkCanvas(w * k, h * k), g = cv.getContext('2d'); g.scale(k, k); fn(g, w, h); S = { cv, w, h, u: V.ep }; SPR.set(key, S); return S;
 }
+// a new stage begins: forget sprites that the last three stages did not use
+function ageCaches() { V.ep++; for (const [k, S] of SPR) if (S.u < V.ep - 3) SPR.delete(k); }
 const put = (g, S, x, y, sx = 1, sy = sx) => g.drawImage(S.cv, x, y, S.w * sx, S.h * sy);
 const putC = (g, S, x, y, sx = 1, sy = sx) => g.drawImage(S.cv, x - S.w * sx / 2, y - S.h * sy / 2, S.w * sx, S.h * sy);
+// a painter that paints nothing: running drawing code against it builds every cached sprite that code is going to need.
+// What it hands out is real (some art keeps its gradients), only the painting is left out.
+const NOF = () => NOG, NOG = new Proxy({ globalAlpha: 1 }, { get: (o, k) => k in o ? o[k] : /^(create|measure)/.test(k) ? (...a) => V.g[k](...a) : NOF, set: (o, k, v) => { o[k] = v; return true; } });
 // soft radial glow sprite (use with globalCompositeOperation 'lighter')
 const glowSpr = col => spr('glow' + col, 64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, rgba(col, 1)); r.addColorStop(.25, rgba(col, .55)); r.addColorStop(.6, rgba(col, .15)); r.addColorStop(1, rgba(col, 0)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, .35);
 function glow(g, x, y, r, col, a = 1) { const o = g.globalAlpha, c = g.globalCompositeOperation; g.globalAlpha = o * a; g.globalCompositeOperation = 'lighter'; g.drawImage(glowSpr(col).cv, x - r, y - r, r * 2, r * 2); g.globalAlpha = o; g.globalCompositeOperation = c; }
@@ -40,13 +51,13 @@ function glow(g, x, y, r, col, a = 1) { const o = g.globalAlpha, c = g.globalCom
 function light(x, y, r, col, a = 1) { if (x + r < V.x || x - r > V.x + V.vw / V.zoom || y + r < V.y || y - r > V.y + V.vh / V.zoom) return; V.lights.push(x, y, r, col, a); }
 
 // ---------------------------------------------------------------- terrain chunks
-const CN = 10, CH = new Map(), CHQ = [];          // chunk size in tiles
+const CN = 10, CH = new Map(), CHP = [];          // chunk size in tiles, painted chunks, spare canvases (4 MB each at DPR 3: reuse, never churn)
+function clearChunks() { for (const c of CH.values()) CHP.push(c.cv); CH.clear(); }
 function chunk(W, cx, cy) {
   const k = cx + ',' + cy; let c = CH.get(k); if (c) { c.u = V.t; return c; }
-  const cv = mkCanvas(CN * T * V.s, CN * T * V.s), g = cv.getContext('2d'); g.scale(V.s, V.s); g.translate(-cx * CN * T, -cy * CN * T);
-  Tiles.chunk(g, W, cx * CN, cy * CN, CN); c = { cv, u: V.t }; CH.set(k, c);
-  if (CH.size > 44) { let old = null, ok; for (const [kk, q] of CH) if (!old || q.u < old.u) { old = q; ok = kk; } CH.delete(ok); }
-  return c;
+  if (CH.size >= Math.max(32, V.cn)) { let old = null, ok; for (const [kk, q] of CH) if (!old || q.u < old.u) { old = q; ok = kk; } CH.delete(ok); CHP.push(old.cv); }
+  const cv = CHP.pop() || mkCanvas(CN * T * V.s, CN * T * V.s), g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.scale(V.s, V.s); g.translate(-cx * CN * T, -cy * CN * T);
+  Tiles.chunk(g, W, cx * CN, cy * CN, CN); c = { cv, u: V.t }; CH.set(k, c); return c;
 }
 // repaint the area around a changed tile
 function tileChanged(W, c, r) {
@@ -61,7 +72,10 @@ function drawChunks(g, W) {
   const k = V.s * V.zoom, X = c => Math.round((c * n - V.x) * k), Y = r => Math.round((r * n - V.y) * k); g.setTransform(1, 0, 0, 1, 0, 0);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g.drawImage(chunk(W, x, y).cv, 0, 0, n * V.s, n * V.s, X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y));
   worldXf(g);
-  const nx = W.P.face > 0 ? x1 + 1 : x0 - 1; for (let y = y0; y <= y1; y++) if (!CH.has(nx + ',' + y)) { chunk(W, nx, y); break; }   // prebuild one ahead per frame
+  // paint what comes next ahead of time, one chunk a frame: the column we run towards, then the row we climb or fall towards, then their corner
+  V.cn = (x1 - x0 + 2) * (y1 - y0 + 2) + 4; const A = areaAt(W, W.P.x), nx = W.P.face > 0 ? x1 + 1 : x0 - 1, up = V.y < V.py; if (V.y !== V.py) { V.dn = up ? 0 : 1; V.py = V.y; } const ny = V.dn ? y1 + 1 : y0 - 1, R = (x, y) => {
+    if (x * n >= A.x1 || (x + 1) * n <= A.x0 || y * n >= A.y1 + camPad() || (y + 1) * n <= A.y0) return 0; const c = CH.get(x + ',' + y); if (c) { c.u = V.t; return 0; } chunk(W, x, y); return 1; };
+  for (let y = y0; y <= y1; y++) if (R(nx, y)) return; for (let x = x0; x <= x1; x++) if (R(x, ny)) return; R(nx, ny);
 }
 
 // ---------------------------------------------------------------- camera
@@ -79,8 +93,11 @@ function camera(W, dt, a, snap) {
   const fall = !P.ground && !P.swim && P.vy > 200 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
   const flw = W.L.flow[clamp(Math.floor(py / T), 0, W.h - 1) * W.w + clamp(Math.floor(px / T), 0, W.w - 1)];
   const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .3 ? h * .2 : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * 3.2);
-  let ty = V.cy - h * .60 + V.ly; if (P.crouch && P.sT > .5 && P.ground) ty += 26;
+  let ty = V.cy - h * (W.arena === 1 ? .38 : .60) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
+  if (P.crouch && P.sT > .5 && P.ground) ty += 26;
   tx = x1 - x0 <= w ? (x0 + x1 - w) / 2 : clamp(tx, x0, x1 - w); ty = y1 + pad - y0 <= h ? y1 + pad - h : clamp(ty, y0, y1 + pad - h);
+  // a bounce off a boss or a goal leap may carry you over the top edge: under open sky the view follows, so the hero is never out of sight
+  if (W.arena === 1 || y0 <= 0 && tAt(W, clamp(Math.floor(px / T), 0, W.w - 1), 0) === AIR) ty = Math.min(ty, py - 24);
   if (snap) { V.tx = V.x0 = tx; V.ty = V.y0 = ty; }
   const kx = 1 - Math.exp(-dt * 11), ky = 1 - Math.exp(-dt * (P.vy > 250 ? 13 : 6.5));
   V.x0 += (tx - V.x0) * kx; V.y0 += (ty - V.y0) * ky;
@@ -92,7 +109,7 @@ const shake = a => { V.trauma = Math.min(1, Math.max(V.trauma, a)); };
 const hitstop = t => { V.hs = Math.max(V.hs, t); };
 
 // ---------------------------------------------------------------- frame
-let LB = null;
+let LB = null, LC = null;                          // darkness (1/10 size) and, in dark lands, the sum of all coloured glows (1/6 size)
 function drawLights(g, dark, th) {
   const L = V.lights; if (dark > .02) {
     const lw = Math.ceil(V.cv.width / 10), lh = Math.ceil(V.cv.height / 10); if (!LB || LB.width !== lw || LB.height !== lh) LB = mkCanvas(lw, lh);
@@ -100,7 +117,10 @@ function drawLights(g, dark, th) {
     const S = glowSpr('#ffffff').cv; for (let i = 0; i < L.length; i += 5) { const r = L[i + 2] * k * 1.35; b.globalAlpha = Math.min(1, L[i + 4] * 1.3); b.drawImage(S, (L[i] - V.x) * k - r, (L[i + 1] - V.y) * k - r, r * 2, r * 2); } b.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(LB, 0, 0, V.cv.width, V.cv.height); worldXf(g);
   }
-  g.globalCompositeOperation = 'lighter'; for (let i = 0; i < L.length; i += 5) { g.globalAlpha = L[i + 4] * (dark > .02 ? .34 : .12); const r = L[i + 2]; g.drawImage(glowSpr(L[i + 3]).cv, L[i] - r, L[i + 1] - r, r * 2, r * 2); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  // glows are blurry: with a dozen or more overlapping ones, add them up in a small buffer and blend that once instead of repainting the screen three times over
+  const z = V.s * V.zoom / 6, al = dark > .02 ? .34 : .12, buf = dark > .02; let b = g; if (buf) { const w = Math.ceil(V.cv.width / 6), h = Math.ceil(V.cv.height / 6); if (!LC || LC.width !== w || LC.height !== h) LC = mkCanvas(w, h); b = LC.getContext('2d'); b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, w, h); b.setTransform(z, 0, 0, z, -V.x * z, -V.y * z); }
+  b.globalCompositeOperation = 'lighter'; for (let i = 0; i < L.length; i += 5) { if (L[i + 3] === '#000000') continue; b.globalAlpha = L[i + 4] * al; const r = L[i + 2]; b.drawImage(glowSpr(L[i + 3]).cv, L[i] - r, L[i + 1] - r, r * 2, r * 2); } b.globalAlpha = 1; b.globalCompositeOperation = 'source-over';
+  if (buf) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter'; g.drawImage(LC, 0, 0, LC.width * 6, LC.height * 6); g.globalCompositeOperation = 'source-over'; worldXf(g); }
 }
 function worldXf(g) { const k = V.s * V.zoom; g.setTransform(k, 0, 0, k, -V.x * k, -V.y * k); }
 const ORDER = { deco: 0, plat: 1, haz: 2, trig: 3, relic: 3, foe: 4, boss: 5, shot: 6 };
@@ -113,7 +133,7 @@ function drawWorld(W, a, dt) {
   const vis = [], x0 = V.x - 80, x1 = V.x + V.vw / V.zoom + 80, y0 = V.y - 90, y1 = V.y + V.vh / V.zoom + 90;
   for (const e of W.ents) if (e.x + e.w > x0 && e.x < x1 && e.y + e.h > y0 && e.y < y1 || EN[e.t].kind === 'boss' || e.t === 'gear' || e.t === 'pendulum' || e.t === 'laser' || e.t === 'goal' || e.t === 'saw') vis.push(e);
   vis.sort((p, q) => ORDER[EN[p.t].kind] - ORDER[EN[q.t].kind]);
-  const de = e => { const d = DRAW[e.t]; if (!d) return; const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
+  const de = e => { const d = DRAW[e.t]; if (!d) return; const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' || e.t === 'item' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
   let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) de(vis[i]);
   for (const e of vis) if (e.t === 'snap') de(e);  // plants sit behind their pipes
   drawChunks(g, W); Tiles.dynamic(g, W, th);
@@ -126,5 +146,5 @@ function drawWorld(W, a, dt) {
   Sky.front(g, W, th, dt);                         // weather / foreground motes / vignette (screen or world space)
   worldXf(g); FX.draw(g, 2);
   g.setTransform(1, 0, 0, 1, 0, 0);
-  if (V.flash > .01) { g.globalAlpha = Math.min(.8, V.flash); g.fillStyle = V.flashC; g.fillRect(0, 0, V.cv.width, V.cv.height); g.globalAlpha = 1; V.flash = Math.max(0, V.flash - dt * 4); }
+  if (V.flash > .01) { g.globalAlpha = Math.min(.8, V.flash); g.fillStyle = V.flashC; g.fillRect(0, 0, V.cv.width, V.cv.height); g.globalAlpha = 1; V.flash = Math.max(0, V.flash - V.dt * 4); }
 }

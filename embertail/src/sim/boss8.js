@@ -1,7 +1,7 @@
 // ============================================================================
 // sim/boss8.js : THE HOLLOW KING (world 8, final boss). 12 hp, FOUR phases of 3 hits.
 // Private phase counter (thirds of bossDmg are overridden in kingDmg). Between phases he
-// is untouchable for 1.9 s, every hazard is wiped, and phases 3 & 4 leave you a berry.
+// is untouchable for 1.9 s, every hazard is wiped, and phases 3 & 4 leave you a berry (phase 2 too, if you are hurt).
 //  1 THE DUEL      S sword: raise .75/.65 s → blade in front + two floor shockwaves, twice, then the blade is
 //                  STUCK (open 2.6 s) · O six orbs circle .9 s then fly one by one (dash pops them)
 //                  R sinks to a shadow pool, follows 1 s, locks, bubbles .55 s, erupts upward
@@ -46,7 +46,7 @@ function kingDmg(W, e, n, x, y) {
   if (!bossDmg(W, e, n, x, y)) { e.ph = p0; return 0; }
   e.ph = clamp(1 + Math.floor((12 - e.hp) / 3 + .001), 1, 4); e.vx = e.vy = 0;
   if (e.dying) { e.ph = 4; kingBlocks(W, 0); return 1; }
-  if (e.ph !== p0) { emit(W, 'bossPhase', e.x + e.w / 2, e.y, { ph: e.ph }); kingWipe(W); e.st = 31; e.tm = 0; e.n = 0; e.fx = e.x + e.w / 2; e.fy = e.y + e.h / 2; } else { e.st = 0; e.tm = -.35; if (e.ph === 1) kingWipe(W); }
+  if (e.ph !== p0) { emit(W, 'bossPhase', e.x + e.w / 2, e.y, { ph: e.ph }); kingWipe(W); e.st = 31; e.tm = 0; e.n = 0; e.fx = e.x + e.w / 2; e.fy = e.y + e.h / 2; } else if (n >= 1) { e.st = 0; e.tm = -.35; if (e.ph === 1) kingWipe(W); }   // half-hits from shots never close his guard
   return 1;
 }
 function kingGo(e, cx, cy, sp, ac) { e.vx = toward(e.vx, clamp((cx - e.x - e.w / 2) * 3, -sp, sp), ac * DT); e.vy = toward(e.vy, clamp((cy - e.y - e.h / 2) * 3, -sp, sp), ac * DT); e.x += e.vx * DT; e.y += e.vy * DT; }
@@ -103,7 +103,7 @@ EN.bossKing = {
     else if (st === 31) {                          // between phases
       if (ph === 4) { if (e.tm > .9 && e.w === 40) { e.x += 9; e.y += 17; e.w = 22; e.h = 24; e.vx = 0; e.vy = -120; kingBlocks(W, 0); emit(W, 'shatter', cx, cy, { w: 40, h: 50, stone: 1 }); } if (e.tm > .9) { e.vy += 260 * DT; e.y = Math.min(e.y + e.vy * DT, F - 24); } else kingGo(e, C, F - 90, 120, 300); }
       else { kingGo(e, C, F - 104, 130, 300); if (ph === 3 && e.tm > 1 && !e.bk) { e.bk = 1; e.fp = 0; kingBlocks(W, 1); emit(W, 'crush', C, F); emit(W, 'phase', C, F, { p: W.phase }); } }
-      if (e.tm > 1.1 && ph > 2 && e.gift !== ph) { e.gift = ph; spawn(W, 'item', C - 7, F - 14, { k: 'berry', still: 1 }); }
+      if (e.tm > 1.1 && (ph > 2 || P.hp < W.maxHp) && e.gift !== ph) { e.gift = ph; spawn(W, 'item', C - 7, F - 14, { k: 'berry', still: 1 }); }
       if (e.tm > 1.9) { next(0, 0); emit(W, 'roar', cx, cy); }
     } else if (st === 0) {
       if (ph === 1) kingGo(e, px + (px < C ? 96 : -96), F - 42 + Math.sin(W.t * 2.4) * 5, 150, 420); else if (ph === 2) kingGo(e, C + Math.sin(W.t * .8) * 60, F - 104 + Math.sin(W.t * 2) * 4, 130, 360); else if (ph === 3) kingGo(e, C + Math.sin(W.t * .7) * 40, F - 106, 120, 360); else kingGo(e, clamp(cx, A.x0 + 60, A.x1 - 60), clamp(cy, A.y0 + 80, F - 70), 90, 400);

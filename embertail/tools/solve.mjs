@@ -87,7 +87,7 @@ export function solveStage(id, o = {}) {
       const cand = snaps.filter(s => s.P.st === 'play').map((s, i) => ({ s, i, d: fieldAt(F2, s, s.P.x + 5, s.P.y + 8) })).sort((a, b) => a.d - b.d); let got = null;
       const tries = [cand[0], cand[Math.min(3, cand.length - 1)], cand.find(x => x.i <= cand[0].i - 3), cand.find(x => x.i <= cand[0].i - 8), cand.find(x => x.i === 0)].filter(Boolean);
       let miss = null;
-      for (const c of tries) { const s = S.cloneW(c.s); if (e.gate) S.givePower(s, e.gate); if (s.relics & bit) { got = { ok: 1, W: s }; break; } const q = search(s, F2, w => (w.relics & bit) && w.P.st === 'play', { ...o, nodes: Math.min(o.nodes || 1e9, 50000), secs: Math.max(8, (o.secs || 25) * .4), acts: 'full' }); if (q.ok) { got = q; break; } if (!miss || q.best < miss.best) miss = q; }
+      for (const c of tries) { const s = S.cloneW(c.s); if (e.gate) S.givePower(s, e.gate); if (s.relics & bit) { got = { ok: 1, W: s }; break; } const q = search(s, F2, w => (w.relics & bit) && w.P.st === 'play' && !(w.wall && w.wall.on && w.P.x < w.wall.x + 3 * T), { ...o, nodes: Math.min(o.nodes || 1e9, 50000), secs: Math.max(8, (o.secs || 25) * .4), acts: 'full' }); if (q.ok) { got = q; break; } if (!miss || q.best < miss.best) miss = q; }
       const rr = { i: e.i, col: tg[0][0], row: tg[0][1], ok: got ? 1 : 0, gate: e.gate };
       if (got) { const b = search(got.W, D, done, { ...o, nodes: 60000, secs: Math.max(25, o.secs || 25), acts: 'full' }); rr.back = b.ok; if (!b.ok) rr.backAt = b.at; } else { rr.best = miss.best; rr.at = miss.at; }
       res.relics.push(rr);

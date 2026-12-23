@@ -239,7 +239,7 @@ stage('2-2', {
 ######.o.......................#######
 ######.........oooo.........oo.#######
 ######.o.......................#######
-######...T....g.##.k...C.T.....#######`,
+######...T......##.k..#C.T.....#######`,
     // — the bell lift: a slow ride past divers and balconies, with an alcove level with the lift for only a moment
     [`
 ###########################n...#######
@@ -259,7 +259,7 @@ stage('2-2', {
 #################...............######
 #################*T...T.........######
 #########################.......######`, { n: ['plat', { n: 4, dy: 22, mode: 'ride', spd: 76 }] }],
-    // — refrain II: the same tune over thorns
+    // — refrain II: the same tune over thorns (crystals catch whoever leaves the lift early: that floor is out of sight)
     `
 #########################...oo..######
 ######......d...........d.......######
@@ -269,7 +269,7 @@ stage('2-2', {
 ######ccc.cc.ccc.cc######.......######
 ######...#.........######.......######
 ######...#.........######.......######
-######...#^^^^^^^^^######^^^^^^^######`,
+######...#^^^^^^^^^######..YYY..######`,
     // — a bar of silence: no lamps, only your own tail and the glint of coins
     `
 ######.o.#############################

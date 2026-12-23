@@ -302,7 +302,7 @@ const AULV = { m: 1, u: .42, c: .9, a: .62, b: 1, p: 1, d: 1, x: .75, f: .75, v:
 const AUPAN = { m: 0, u: .12, c: -.28, a: .3, b: 0, p: 0, d: 0, x: .22, f: -.35, v: .3 };
 const AUREV = { m: .5, u: .8, c: .7, a: .55, b: .04, p: .8, d: .22, x: .6, f: .4, v: .5 }, AUDLY = { m: 1, u: .9, c: .3, a: .8, b: 0, p: 0, d: 0, x: .4, f: .5, v: .6 };
 function auEngine(c, out) {
-  const E = { c, wv: {}, bf: {}, nv: 0, trash: [], pos: {}, mute: 0, D: null, hb: 0, mo: { fever: 0, combo: 0, under: 0, paused: 0, low: 0, over: 0 }, cmb: 0, last: {}, sn: [] };
+  const E = { c, wv: {}, bf: {}, nv: 0, cs: 0, ct: -9, hn: 0, uw: 850, trash: [], pos: {}, mute: 0, D: null, hb: 0, mo: { fever: 0, combo: 0, under: 0, paused: 0, low: 0, over: 0 }, cmb: 0, last: {}, sn: [] };
   const G = (v, to) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
   const F = (type, f, q, to) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; if (to) b.connect(to); return b; };
   const pan = (x, to, from) => { const p = c.createStereoPanner(); p.pan.value = x; p.connect(to); if (from) from.connect(p); return p; };
@@ -374,7 +374,7 @@ function auEngine(c, out) {
   const tone = tau => { const m = E.mo, f = m.paused ? 520 : m.under ? E.uw : m.fever ? 18000 : 12500; at(E.tone.frequency, f, tau); at(E.mRev.frequency, Math.min(7000, f), tau); at(E.air.gain, m.fever && !m.paused ? 4 : 1, .2); at(E.duck.gain, m.paused ? .4 : 1, tau); at(E.mRevG.gain, E.mv * (m.paused ? .5 : 1), tau); at(E.sTone.frequency, m.under ? 2600 : 13000, .1); };
   E.mv = 1; E.vol = (m, s) => { E.mv = m; at(E.mVol.gain, m, .03); at(E.mRevG.gain, m * (E.mo.paused ? .5 : 1), .03); at(E.sVol.gain, s, .03); at(E.ui.gain, s, .03); at(E.sRev.gain, .42 * s, .03); };
   E.setMute = b => { E.mute = b; at(E.out.gain, b ? 0 : 1, .012); };
-  E.mood = o => { const m = E.mo; let ch = 0; for (const k in o) if (k in m) { const v = k === 'combo' ? o[k] | 0 : o[k] ? 1 : 0; if (v !== m[k]) { m[k] = v; if (k !== 'combo') ch = 1; } } const cb = m.combo >= 4; if (cb) E.cmbT = c.currentTime + 1.6; const on = cb || E.cmb && c.currentTime < E.cmbT ? 1 : 0; if (on !== E.cmb) { E.cmb = on; ch = 1; } if (ch) { tone(m.paused ? .09 : .16); layers(); } };
+  E.mood = o => { const m = E.mo; let ch = 0; for (const k in o) if (k in m) { const v = k === 'combo' ? o[k] | 0 : o[k] ? 1 : 0; if (v !== m[k]) { m[k] = v; if (k === 'low') E.hn = 0; if (k !== 'combo') ch = 1; } } const cb = m.combo >= 4; if (cb) E.cmbT = c.currentTime + 1.6; const on = cb || E.cmb && c.currentTime < E.cmbT ? 1 : 0; if (on !== E.cmb) { E.cmb = on; ch = 1; } if (ch) { tone(m.paused ? .09 : .16); layers(); } };
   // brief dip so a fanfare can sing
   E.dip = (v, d) => { const t = c.currentTime, g = E.mVol.gain; g.cancelScheduledValues(t); g.setTargetAtTime(E.mv * v, t, .03); g.setTargetAtTime(E.mv, t + d, .3); };
 
@@ -385,7 +385,7 @@ function auEngine(c, out) {
     if (S.sw) { const u = n % 4 / 4; t += ((u < .5 ? u * 2 * S.sw : S.sw + (u - .5) * 2 * (1 - S.sw)) - u) * 4 * sd; }
     if (!E.mute) {
       for (let i = 0; i < ev.length; i += 5) {
-        const k = ev[i], p = ev[i + 1], d = ev[i + 2] * sd, v = ev[i + 3], tt = k === 'd' || k === 'b' ? t : t + .003 * Math.abs(auRnd()); if (!E.on(D, k) || E.nv > 90 && k !== 'd' && k !== 'm') continue;
+        const k = ev[i], p = ev[i + 1], d = ev[i + 2] * sd, v = ev[i + 3], tt = k === 'd' || k === 'b' ? t : t + .003 * Math.abs(auRnd()); if (!E.on(D, k) || E.nv > 120 && k !== 'd' && k !== 'm') continue;
         if (k === 'd') { const q = AUK[p]; hit(q[0], tt, q[1] * v * (1 + .08 * auRnd()), q[3] * (1 + .012 * auRnd()), D.dk[p]); if (p === 'k' && S.pump) { const P = D.pmp.gain; P.setTargetAtTime(1 - S.pump * Math.min(1, v), tt, .01); P.setTargetAtTime(1, tt + .06, .075); } }   // kick pumps the pads
         else if (k === 'p') pad(AUI[I.p], tt, p, d, 1, D.pl, D.pr);
         else if (k === 'm') { voice(AUI[e.l], tt, p, d, v, V.m, ev[i + 4] & 4 ? D.prev : 0); D.prev = p; }
@@ -405,7 +405,7 @@ function auEngine(c, out) {
     if (D) { if (D.nt < now) D.nt = now + .03; while (D.nt < until) { D.sp += ((m.fever ? 1.12 : 1) - D.sp) * .2; if (Math.abs(D.sp - (m.fever ? 1.12 : 1)) < .002) D.sp = m.fever ? 1.12 : 1; const sd = 60 / D.S.bpm / 4 / D.sp; step(D, D.nt, sd); D.nt += sd; }
       const w = D.sp > 1.06 ? 1 : 0; if (w !== (D.w || 0)) { D.w = w; for (const d of [dl, dr]) at(d.delayTime, Math.min(1.4, 60 / D.S.bpm / 4 / D.sp * D.S.dly[0]), .08); } }
     if (E.cmb && m.combo < 4 && now > E.cmbT) { E.cmb = 0; layers(); }
-    if (m.low && !m.paused && !E.mute && until > E.hb) { const t = Math.max(now + .02, E.hb); hit('thud', t, .27, .8, E.dry); hit('thud', t + .2, .18, .7, E.dry); E.hb = t + .92; }
+    if (m.low && !m.paused && !E.mute && until > E.hb) { const t = Math.max(now + .02, E.hb); const k = E.hn++ < 6 ? 1 : .5; hit('thud', t, .32 * k, .9, E.dry); hit('thud', t + .2, .21 * k, .8, E.dry); E.hb = t + .92; }   // steps back once it has made its point
     while (E.trash.length && E.trash[0][0] < now) E.trash.shift().slice(1).forEach(n => n.disconnect());
   };
 
@@ -420,13 +420,13 @@ function auEngine(c, out) {
   const run = (to, t, I, base, notes, gap, v, dur = .12) => notes.forEach((n, i) => { if (n !== null) voice(AUI[I], t + i * gap, base + n, dur, v, to); });
   const pn = (to, t, I, a, b, gap, v, lo) => { const st = b >= a ? 1 : -1; for (let i = a, k = 0; st > 0 ? i <= b : i >= b; i += st, k++) voice(AUI[I], t + k * gap, deg(i, lo), .12, v, to); };   // pentatonic run
   const chord = (to, t, I, base, ns, d, v) => ns.forEach((n, i) => voice(AUI[I], t + i * .004, base + n, d, v, to));
-  const rr2 = () => 1 + .035 * auRnd();
+  const rr2 = () => 1 + .035 * auRnd(), clmb = n => n < 15 ? n - 1 : 10 + n % 5;                          // combo length → scale step: climbs 14 notes, then circles the top five
   E.fx = {
     // ---- hero
     jump: [.05, 0, (t, o, to) => { const r = rr2(); whoosh(to, t, 500, o.hi ? 2800 : 2000, .13, .3); tn(to, t, 'tri', (o.hi ? 300 : 250) * r, (o.hi ? 640 : 520) * r, .1, .2); }],
-    wallJump: [.05, 0, (t, o, to) => { hit('thud', t, .3, 1.5, to); whoosh(to, t, 800, 3200, .14, .32); tn(to, t + .01, 'tri', 340, 760 * rr2(), .11, .2); }],
+    wallJump: [.05, 0, (t, o, to) => { hit('thud', t, .3, 1.5, to); whoosh(to, t, 800, 3200, .14, .32); tn(to, t + .01, 'tri', 340, 760 * rr2(), .11, .2); if (o.c > 1) voice(AUI.pluck, t + .04, deg(clmb(o.c), 60), .1, .5, to); }],
     land: [.07, 0, (t, o, to) => { const k = clamp((o.v || 120) / 430, .12, 1); if (o.pound) return; hit('thud', t, .08 + .3 * k, 1.35 - .35 * k, to); if (k > .45) whoosh(to, t, 1100, 500, .09, .12 * k, .004); }],
-    skid: [.16, 0, (t, o, to) => whoosh(to, t, 2600, 1500, .16, .12, .02, 2)],
+    skid: [.16, 0, (t, o, to) => { whoosh(to, t, 2400, 1300, .19, .33, .02, 1.4); whoosh(to, t + .03, 900, 500, .14, .2, .02, 1.2); }],
     dash: [.06, 0, (t, o, to) => { whoosh(to, t, 700, 4600, .2, .62, .015, .8); whoosh(to, t + .05, 3800, 900, .22, .25, .03, .8); tn(to, t, 'p25', 220, 700, .13, .1); hit('crackle', t + .03, .3, 1.3, to); }],
     pound: [.05, 0, (t, o, to) => { whoosh(to, t, 500, 1700, .13, .26); tn(to, t, 'tri', 380, 760, .13, .2); }],
     poundLand: [.06, 1, (t, o, to) => { hit('boom', t, .55, 1.7, to, { d: .4 }); hit('thud', t, .6, .85, to); hit('crunch', t, o.through ? .4 : .2, .75, to); whoosh(to, t, 1800, 300, .26, .24, .004); }],
@@ -443,12 +443,12 @@ function auEngine(c, out) {
     bubble: [.2, 1, (t, o, to) => { tn(to, t, 'sine', 260, 820, .3, .18, .02); for (let i = 0; i < 5; i++) tn(to, t + .1 + i * .085, 'sine', 420 + i * 90, 900 + i * 140, .05, .13); }],
     respawn: [.2, 1, (t, o, to) => { whoosh(to, t, 300, 1700, .4, .3, .12); run(to, t, 'box', maj(66), [0, 4, 7, 12], .07, .6); }],
     // ---- things you touch
-    coin: [.028, 0, (t, o, to) => { const s = Math.max(1, o.s || 1), n = s <= 13 ? s - 1 : 10 + (s - 14) % 3, lo = 66; if (o.n >= 10) { pn(to, t, 'ting', n % 5, n % 5 + 5, .042, .8, lo); voice(AUI.bell, t + .22, deg(n % 5 + 5, lo), .3, .5, to); return; } voice(AUI.ting, t, deg(n, lo), .1, .8, to); voice(AUI.ting, t + .055, deg(n + 2, lo), .1, .5, to); if (s > 13) voice(AUI.ting, t + .1, deg(n + 5, lo), .1, .3, to); }],
-    box: [.04, 0, (t, o, to) => { hit('wood', t, .28, 1.15, to); tn(to, t, 'sine', 190, 640, .08, .27); if (o.item && o.item !== 'coin' && o.item !== 'multi') pn(to, t + .05, 'oca', 0, 6, .045, .62, 64); else voice(AUI.pluck, t + .03, deg(2), .1, .6, to); }],
+    coin: [.028, 0, (t, o, to) => { const g = clamp((t - E.ct) / .15, .45, 1); E.cs = t - E.ct < .75 ? E.cs + 1 : 1; E.ct = t; const s = Math.max(E.cs, o.s || 1), n = s <= 13 ? s - 1 : 10 + (s - 14) % 3, lo = 66; if (o.n >= 10) { pn(to, t, 'ting', n % 5, n % 5 + 5, .042, .8, lo); voice(AUI.bell, t + .22, deg(n % 5 + 5, lo), .3, .5, to); return; } voice(AUI.ting, t, deg(n, lo), .1, .8 * g, to); voice(AUI.ting, t + .055, deg(n + 2, lo), .1, .5 * g, to); if (s > 13) voice(AUI.ting, t + .1, deg(n + 5, lo), .1, .3 * g, to); }],   // a row climbs the scale; a magnet shower gets softer, never a wall
+    box: [.04, 0, (t, o, to) => { hit('wood', t, .28, 1.15, to); tn(to, t, 'sine', 190, 640, .08, .27); if (o.item && o.item !== 'coin' && o.item !== 'multi') pn(to, t + .05, 'oca', 0, 6, .045, .62, 64); else voice(AUI.pluck, t + .03, deg(o.item === 'multi' ? clmb(E.cs + 1) : 2), .1, .6, to); }],
     brick: [.03, 0, (t, o, to) => { hit('crunch', t, .62, (o.crack ? .72 : 1) * rr2(), to); hit('thud', t, .34, o.crack ? .8 : 1.1, to); }],
     kick: [.05, 0, (t, o, to) => { hit('thud', t, .42, 1.5, to); hit('wood', t, .34, .85, to); tn(to, t, 'tri', 420, 150, .1, .24); }],
-    stomp: [.03, 0, (t, o, to) => { const n = Math.max(1, o.n || 1) - 1, d = n < 14 ? n : 10 + (n - 14) % 5, m = deg(d, 60); hit('thud', t, .46, 1.35, to); tn(to, t, 'tri', auHz(m) * .5, auHz(m), .1, .3, .003, .05); voice(AUI.sq, t + .035, m, .07, .95, to); whoosh(to, t, 2000, 700, .08, .2, .003); if (n > 3) voice(AUI.ting, t + .06, m + 12, .1, .6, to); if (n > 7) voice(AUI.ting, t + .11, m + 19, .1, .5, to); }],
-    kill: [.03, 0, (t, o, to) => { if (o.how === 'stomp') return; const m = deg(Math.min((o.c || 1) - 1, 12), 60); whoosh(to, t, 2200, 350, .16, .4, .004); tn(to, t, 'p25', 620, 150, .13, .16); voice(AUI.pluck, t + .03, m, .1, .8, to); voice(AUI.ting, t + .07, m + 12, .1, .45, to); }],
+    stomp: [.03, 0, (t, o, to) => { const n = Math.max(1, o.n || 1) - 1, m = deg(clmb(n + 1), 60); hit('thud', t, .46, 1.35, to); tn(to, t, 'tri', auHz(m) * .5, auHz(m), .1, .3, .003, .05); voice(AUI.sq, t + .035, m, .07, .95, to); whoosh(to, t, 2000, 700, .08, .2, .003); if (n > 3) voice(AUI.ting, t + .06, m + 12, .1, .6, to); if (n > 7) voice(AUI.ting, t + .11, m + 19, .1, .5, to); }],
+    kill: [.03, 0, (t, o, to) => { if (o.how === 'stomp') return; const m = deg(clmb(o.c || 1), 60); whoosh(to, t, 2200, 350, .16, .4, .004); tn(to, t, 'p25', 620, 150, .13, .16); voice(AUI.pluck, t + .03, m, .1, .8, to); voice(AUI.ting, t + .07, m + 12, .1, .45, to); }],
     clank: [.07, 0, (t, o, to) => { hit('anvil', t, .3, 1.3 * rr2(), to, { d: .22 }); hit('wood', t, .3, .9, to); }],
     shatter: [.05, 1, (t, o, to) => { if (o.stone || o.rock) { hit('crunch', t, .5, .68 * rr2(), to); hit('thud', t, .4, .75, to); } else { hit('shatter', t, .5, clamp(1.35 - (o.w || 14) * .012, .7, 1.3) * rr2(), to); whoosh(to, t, 5000, 2500, .12, .16, .003); } }],
     freeze: [.06, 1, (t, o, to) => { whoosh(to, t, 6500, 2600, .3, .22, .01, .8); [12, 9, 11, 8, 10].forEach((n, i) => voice(AUI.box, t + i * .035, deg(n), .1, .42 - i * .04, to)); }],
@@ -470,7 +470,7 @@ function auEngine(c, out) {
       run(to, t + .72, 'box', b + 12, [0, 4, 7, 12, 16, 19, 24].slice(0, 4 + Math.round((o.h || 0) * 3)), .075, .6, .3); if (o.secret) run(to, t + 1.15, 'bell', b + 12, [0, 4, 6, 7, 11, 12], .08, .55, .3); }],
     secret: [.5, 1, (t, o, to) => { E.dip(.45, .8); run(to, t, 'bell', maj(66), [0, 4, 6, 7, 11, 12, 18], .085, .55, .3); }],
     fever: [.3, 1, (t, o, to) => { if (o.on) { E.dip(.6, .4); whoosh(to, t, 300, 6000, .55, .55, .2, .7); run(to, t, 'lead', maj(62), [0, 4, 7, 12, 16, 19, 24], .05, .8, .06); hit('crash', t + .34, .28, 1.1, to); chord(to, t + .35, 'lead', maj(62), [12, 16, 19], .35, .6); } else { pn(to, t, 'oca', 5, 0, .06, .4); whoosh(to, t, 2500, 300, .5, .2); } }],
-    combo: [.05, 1, (t, o, to) => { const n = o.n || 0; if (n < 5 || n % 5) return; const k = Math.min(n / 5, 5) | 0; run(to, t + .06, 'box', deg(k, 64), [0, 7, 12, 19].slice(0, 2 + Math.min(k, 2)), .05, .5); }],
+    combo: [0, 1, (t, o, to) => { const n = o.n || 0, k = n >= 16 ? n % 8 ? 0 : 4 : n % 4 ? 0 : n / 4; if (!k) return; run(to, t + .06, 'box', maj(62) + (k > 2 ? 12 : 0), [0, 4, 7, 12, 16, 19, 24].slice(0, k * 2), .045, .4 + k * .06); if (k > 1) chord(to, t + .06 + k * .09, 'lead', maj(62), [0, 4, 7, 12].slice(0, k), .16, .2 + k * .07); if (k > 2) hit('crash', t + .06 + k * .09, .05 * k, 1.2, to); }],   // sings with the words NICE, BLAZING, WILDFIRE, SUPERNOVA
     comboEnd: [.1, 1, (t, o, to) => { const k = clamp(Math.round((o.coins || 2) / 2) + 2, 3, 8); for (let i = 0; i < k; i++) voice(AUI.ting, t + i * .045, deg(5 + (i & 1) * 2 + (i >> 1), 64), .1, .45, to); }],
     power: [.2, 1, (t, o, to) => {
       const b = maj(60), k = o.k; E.dip(.4, k === 'over' ? 1 : .6);
@@ -492,7 +492,7 @@ function auEngine(c, out) {
     snort: [.15, 0, (t, o, to) => { whoosh(to, t, 420, 260, .14, .5, .02, 1.6); whoosh(to, t + .17, 460, 240, .2, .55, .02, 1.6); tn(to, t, 'reed', 96, 70, .3, .16, .03); }],
     stone: [.15, 0, (t, o, to) => { hit('crunch', t, .16, .55, to); tn(to, t, 'tri', 260, 90, .18, .13); }],
     unstone: [.15, 0, (t, o, to) => { hit('crunch', t, .16, .8, to); tn(to, t, 'tri', 110, 260, .16, .16); }],
-    puff: [.05, 0, (t, o, to) => { if (o.k === 'frost') voice(AUI.box, t, deg(8), .1, .2, to); whoosh(to, t, 1300, 400, .1, o.spit ? .12 : .2, .003); }],
+    puff: [.05, 0, (t, o, to) => { if (o.k === 'frost') voice(AUI.box, t, deg(8), .1, .2, to); whoosh(to, t, 1500, 420, .13, o.spit ? .28 : .42, .003); tn(to, t, 'tri', 300, 120, .08, o.spit ? .05 : .1); }],
     rumble: [.2, 0, (t, o, to) => hit('rumble', t, .34, 1, to, { d: .5 })],
     crush: [.1, 1, (t, o, to) => { hit('boom', t, .55, 1.35, to, { d: .5 }); hit('thud', t, .55, .7, to); hit('anvil', t, .08, .5, to); hit('crunch', t, .22, .6, to); }],
     cannon: [.1, 0, (t, o, to) => { hit('boom', t, .2, 2.1, to, { d: .28 }); whoosh(to, t, 1500, 300, .18, .16, .003); }],
@@ -521,7 +521,7 @@ function auEngine(c, out) {
     start: [.3, 1, (t, o, to) => { whoosh(to, t, 300, 3400, .5, .45, .2); run(to, t, 'harp', maj(57), [0, 7, 12, 14, 19, 24], .045, .8, .2); }],
   };
   E.sfx = (name, o, x = 0, vol = 1, ui = 0) => {
-    const q = E.fx[name]; if (!q || E.mute || vol < .03) return; const t = c.currentTime + .004; if (t - (E.last[name] === undefined ? -9 : E.last[name]) < q[0] || E.nv > 150) return; E.last[name] = t;
+    const q = E.fx[name]; if (!q || E.mute || vol < .03) return; const t = c.currentTime + .004; if (t - (E.last[name] === undefined ? -9 : E.last[name]) < q[0] || E.nv > 180) return; E.last[name] = t;
     const g = G(vol, null), d = ui ? E.ui : E.dry; if (Math.abs(x) > .05) pan(x, d, g); else g.connect(d); if (q[1]) g.connect(E.sRev);
     q[2](t, o || {}, g); E.trash.push([t + 4.5, g]);
   };
@@ -529,9 +529,11 @@ function auEngine(c, out) {
 }
 
 // ---------------------------------------------------------------- public API: safe before any gesture, without Web Audio, and to call every frame
+// is a swapping block on screen? (its clicks mean nothing otherwise)
+const auSwap = W => { const c0 = Math.floor(V.x / T), c1 = Math.floor((V.x + V.vw / V.zoom) / T), r0 = Math.floor(V.y / T), r1 = Math.floor((V.y + V.vh / V.zoom) / T); for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const t = tAt(W, c, r); if (t === PHA || t === PHB) return 1; } return 0; };
 const AUUI = /^(ui|uiBack|count|star|medal|buy|deny|unlock|start)$/;
 const AU = {
-  E: null, want: 'none', o: { mute: 0, m: .7, s: .9 }, tap: -1e9, hid: 0, dead: 0, armed: 0, n: 0, hot: 0,
+  E: null, want: 'none', o: { mute: 0, m: .7, s: .9 }, tap: -1e9, hid: 0, dead: 0, armed: 0, n: 0, pt: 0, zt: 0, la: .2, hot: 0,
   init() {
     if (this.dead || typeof window === 'undefined') return; this.tap = performance.now();
     try {
@@ -544,18 +546,23 @@ const AU = {
   wake() { const E = this.E; if (E && !this.hid && !this.o.mute && E.c.state !== 'running' && E.c.state !== 'closed') { const p = E.c.resume(); if (p && p.catch) p.catch(() => {}); } },
   resume() { this.hid = 0; this.wake(); },
   suspend() { this.hid = 1; const E = this.E; if (E && E.c.state !== 'closed') { const p = E.c.suspend(); if (p && p.catch) p.catch(() => {}); } },
-  pump() { const E = this.E; if (E && !this.hid && E.c.state === 'running') { try { E.run(E.c.currentTime + .13); if (!this.hot && ++this.n % 3 === 0 && !E.warm()) this.hot = 1; } catch (e) { if (!this.err) { this.err = 1; console.error('audio', e); } } } },
+  pump(ahead) {
+    const E = this.E, n = performance.now(), gap = n - this.pt; this.pt = n; if (!E || this.hid) return;
+    if (E.c.state !== 'running') { if (!this.o.mute && n - this.zt > 500) { this.zt = n; this.wake(); } return; }   // a call or another app took the sound: keep asking for it back
+    this.la = clamp(Math.max(gap / 500, this.la * .98), .2, .7);                                                  // slow frames starve this timer: look further ahead while they last
+    try { E.run(E.c.currentTime + (ahead || this.la)); if (!this.hot && ++this.n % 3 === 0 && !E.warm()) this.hot = 1; } catch (e) { if (!this.err) { this.err = 1; console.error('audio', e); } }
+  },
   apply() { const E = this.E, f = v => 1.55 * Math.max(0, Math.min(1, v)) ** 1.6; if (E) { E.vol(f(this.o.m) * 1.16, f(this.o.s) * .82); this.setMute(this.o.mute); } },
   // silent players shouldn't pay for a synth: once faded out, the whole context sleeps
   setMute(b) { this.o.mute = b ? 1 : 0; const E = this.E; if (!E) return; E.setMute(this.o.mute); if (!b) this.wake(); else setTimeout(() => { if (this.o.mute && E.c.state === 'running') E.c.suspend().catch(() => {}); }, 300); },
   setVol(m, s) { if (m !== undefined) this.o.m = +m || 0; if (s !== undefined) this.o.s = +s || 0; this.apply(); },
-  music(id) { this.arm(); this.want = id; const E = this.E; if (!E) return; if (/title|map|win|none/.test(id)) E.mood({ fever: 0, combo: 0, under: 0, over: 0, low: 0, paused: 0 }); E.play(id); },
+  music(id) { this.arm(); this.want = id; const E = this.E; if (!E) return; if (/title|map|win|none/.test(id)) E.mood({ fever: 0, combo: 0, under: 0, over: 0, low: 0, paused: 0 }); E.play(id); this.pump(.8); },   // a stage start, respawn or new room is followed by the longest frames of the game: bank the notes first
   mood(o) { if (this.E) this.E.mood(o); },
   live() { const E = this.E; return E && !this.o.mute && !this.hid && (E.c.state === 'running' || performance.now() - this.tap < 400); },
   sfx(name, o) { if (this.live()) try { this.E.sfx(name, o, 0, 1, AUUI.test(name) ? 1 : 0); } catch (e) {} },
   // game events: panned by screen position, fading out beyond the edges of the view
   event(e, W) {
-    if (!this.live() || !this.E.fx[e.t]) return; const hw = V.vw / V.zoom / 2 || 240, hh = V.vh / V.zoom / 2 || 108, dx = (e.x - V.x - hw) / hw, dy = (e.y - V.y - hh) / hh; let near = 1 - clamp((Math.max(Math.abs(dx), Math.abs(dy)) - 1.05) / .8, 0, 1); if (e.t.startsWith('boss') || e.t === 'roar' || e.t === 'goal' || e.t === 'die' || dx !== dx) near = 1;
+    if (!this.live() || !this.E.fx[e.t] || (e.t === 'phase' || e.t === 'tick') && W.L.def.phase && !auSwap(W)) return; const hw = V.vw / V.zoom / 2 || 240, hh = V.vh / V.zoom / 2 || 108, dx = (e.x - V.x - hw) / hw, dy = (e.y - V.y - hh) / hh; let near = 1 - clamp((Math.max(Math.abs(dx), Math.abs(dy)) - 1.05) / .8, 0, 1); if (e.t.startsWith('boss') || e.t === 'roar' || e.t === 'goal' || e.t === 'die' || dx !== dx) near = 1;
     try { this.E.sfx(e.t, { ...e, c: W.combo }, clamp(dx || 0, -1, 1) * .6, near * near); } catch (x) {}
   },
   _: { engine: auEngine, songs: AUD, compile: auCompile, parse: auParse, scale: auScale },

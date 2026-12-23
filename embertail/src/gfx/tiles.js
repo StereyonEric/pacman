@@ -37,7 +37,7 @@ const Tiles = (() => {
   const spk = (g, c, x, y, r) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, y - r); g.quadraticCurveTo(x, y, x + r, y); g.quadraticCurveTo(x, y, x, y + r); g.quadraticCurveTo(x, y, x - r, y); g.quadraticCurveTo(x, y, x, y - r); g.fill(); };
 
   // ------------------------------------------------------------ per-level info (rebuilt when the level changes)
-  let I = null;
+  let I = null, dry = 0;                            // dry: rehearsal with the no-op painter, only sprites matter
   const tt = (W, c, r) => { if (r >= W.h) { const t = tAt(W, c, W.h - 1); return t === WATER || t === LAVA ? t : TF[t] & (F_SOL | F_SLOPE) || t === FAKE ? SOLID : AIR; } return tAt(W, c, r); };
   const mass = t => t === SOLID || t === FAKE ? 1 : t === SLR ? 2 : t === SLL ? 3 : 0;
   function info(W) {
@@ -80,6 +80,7 @@ const Tiles = (() => {
   // ------------------------------------------------------------ contour tracing
   // m: Uint8Array grid (1 full, 2 '/', 3 '\'), cov: grid of other solid blocks. Returns a Path2D in world px.
   function trace(m, cov, c0, r0, nw, nh, st) {
+    if (dry) return null;
     const G = (c, r) => c < 0 || r < 0 || c >= nw || r >= nh ? 0 : m[r * nw + c], O = (c, r) => c < 0 || r < 0 || c >= nw || r >= nh ? 0 : cov[r * nw + c];
     const out = new Map(), W1 = nw + 1, E = (x0, y0, x1, y1) => { const k = y0 * W1 + x0, e = { x0, y0, x1, y1, u: 0 }; const l = out.get(k); if (l) l.push(e); else out.set(k, [e]); };
     for (let r = 0; r < nh; r++) for (let c = 0; c < nw; c++) {
@@ -155,7 +156,7 @@ const Tiles = (() => {
     if (!only) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const t = tt(W, c, r); if (t === SPIKE || t === SPIKED) spikes(g, W, c, r, t, key); }
     // two contours: the mass itself (fill & clip) and mass ∪ blocks (strokes), so no outline runs along a shared edge
     const uni = f => { const u = new Uint8Array(nw * nh), o = new Uint8Array(nw * nh); for (let i = 0; i < u.length; i++) { const t = tt(W, i % nw + c0, (i / nw | 0) + r0); u[i] = f[i] || (cov[i] && t !== BOX && t !== USED ? 1 : f === ice ? m[i] : 0); o[i] = u[i] ? 0 : cov[i]; } return [u, o]; };
-    let Pm = null; const own = f => { const p = new Path2D(), z = (c, r) => c < 0 || r < 0 || c >= nw || r >= nh ? 0 : f[r * nw + c] ? 2 : cov[r * nw + c] || (f === ice && m[r * nw + c]) ? 1 : 0; for (let r = 0; r < nh; r++) for (let c = 0; c < nw; c++) if (f[r * nw + c]) { const l = z(c - 1, r), q = z(c + 1, r), u = z(c, r - 1), d = z(c, r + 1); if (l > 1 && q > 1 && u > 1 && d > 1 && z(c - 1, r - 1) && z(c + 1, r - 1) && z(c - 1, r + 1) && z(c + 1, r + 1)) continue; const e = v => v === 1 ? 0 : 4; p.rect((c + c0) * T - e(l), (r + r0) * T - e(u), T + e(l) + e(q), T + e(u) + e(d)); } return p; };
+    let Pm = null; const own = f => { if (dry) return null; const p = new Path2D(), z = (c, r) => c < 0 || r < 0 || c >= nw || r >= nh ? 0 : f[r * nw + c] ? 2 : cov[r * nw + c] || (f === ice && m[r * nw + c]) ? 1 : 0; for (let r = 0; r < nh; r++) for (let c = 0; c < nw; c++) if (f[r * nw + c]) { const l = z(c - 1, r), q = z(c + 1, r), u = z(c, r - 1), d = z(c, r + 1); if (l > 1 && q > 1 && u > 1 && d > 1 && z(c - 1, r - 1) && z(c + 1, r - 1) && z(c - 1, r + 1) && z(c + 1, r + 1)) continue; const e = v => v === 1 ? 0 : 4; p.rect((c + c0) * T - e(l), (r + r0) * T - e(u), T + e(l) + e(q), T + e(u) + e(d)); } return p; };
     if (nm) { const [u, o] = uni(m); Pm = trace(m, cov, c0, r0, nw, nh, st); massFill(g, I, Pm, trace(u, o, c0, r0, nw, nh, st), own(m), c0, r0, nw, nh, key, st, mg); }
     if (ni) { const inv = new Uint8Array(nw * nh); for (let i = 0; i < inv.length; i++) inv[i] = m[i] || cov[i] && !ice[i] ? 1 : 0; const is = { r: 4, ri: 3, wob: .5 }, [u, o] = uni(ice); iceFill(g, I, trace(ice, inv, c0, r0, nw, nh, is), trace(u, o, c0, r0, nw, nh, is), own(ice), c0, r0, nw, nh, key); }
     if (!only) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const t = tt(W, c, r); if (t > 1 && t !== PIPE) block(g, W, c, r, t, key); }
@@ -723,7 +724,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
         if (!tp) { let n = 1; while (r + n < W.h && tAt(W, c, r + n) === GATE) n++; const H = n * T, kk = open ? 0 : k, dy = -H * (1 - kk); if (kk > .01) { g.save(); g.beginPath(); g.rect(x - 4, y, 24, H); g.clip(); for (let j = 0; j < n; j++) put(g, gateS(), x - 2, y + dy + j * T - .1); g.restore(); if (W.arena === 1) for (let j = 1; j < n; j += 3) light(x + 8, y + j * T, 30, '#ff9a3c', .4); } else for (let j = 1; j < n; j += 1) { g.globalAlpha = .28 + .16 * Math.sin(t * 2 + j); poly(g, '#ff9a3c', x + 6, y + j * T, x + 8, y + j * T - 2, x + 10, y + j * T, x + 8, y + j * T + 2); g.globalAlpha = 1; }
           rr(g, th.edge, x - 3, y - 2.5, 22, 6, 2); rr(g, '#7a4c34', x - 2, y - 1.6, 20, 4, 1.4); for (let j = 0; j < 4; j++) poly(g, '#c99a6a', x + j * 5 - 1, y + 2, x + j * 5 + 3, y + 2, x + j * 5 + 1, y + 5); }
       } else if (q === HIDDEN) { if (!I.bx.has(i)) I.bx.set(i, { q, n: 0, t: -9 }); const u = (t * .23 + hash2(c, r)) % 1; if (u < .09) { g.globalAlpha = Math.sin(u / .09 * Math.PI) * .5; spk(g, '#fff', x + 4 + hash2(r, c) * 8, y + 4 + hash2(c, r + 1) * 8, 2.4); g.globalAlpha = 1; } }
-      const n = W.coins[i]; if (n) {
+      const n = W.coins[i]; if (n && !(I.fid[i] >= 0 && I.fakes[I.fid[i]].a > .98)) {   // coins behind a false wall must not shine around its edges
         const big = n > 1 ? 1 : 0, bob = Math.sin(t * 2.6 + c * .7 + r) * (big ? 1.4 : .8), f = Math.floor((t * (big ? .55 : .8) * 12 + c * 2 + r * 1.5) % 12), cx = x + 8, cy = y + 8 + bob; glow(g, cx, cy, big ? 22 : 11.5, '#ffb52e', big ? .4 : .3); putC(g, coinS(f, big), cx, cy);
         if (big) { const a = t * .8; g.globalAlpha = .5 + .3 * Math.sin(t * 4); for (let k = 0; k < 4; k++) spk(g, '#fff6c0', cx + Math.cos(a + k * 1.571) * 13, cy + Math.sin(a + k * 1.571) * 13, 2.6); g.globalAlpha = 1; }
         const gl = (t * .6 + c * .13 + r * .21) % 1; if (gl < .14) { g.globalAlpha = Math.sin(gl / .14 * Math.PI); spk(g, '#fff', cx - 2 + big * -2, cy - 2.4 - big * 2, big ? 6 : 3.8); g.globalAlpha = 1; } if (dim > .1) light(cx, cy, big ? 40 : 17, '#ffb52e', big ? .8 : .5);
@@ -806,6 +807,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       if (!Fk.S || Fk.k !== V.s) { Fk.k = V.s; const cv = mkCanvas(bw * V.s, bh * V.s), q = cv.getContext('2d'); q.scale(V.s, V.s); q.translate(-bx, -by); q.beginPath(); const isF = (c, r) => c >= 0 && r >= 0 && c < I.w && r < I.h && I.fid[r * I.w + c] === id, L = I.L.tiles, op = (c, r) => { const z = c < 0 || c >= I.w ? SOLID : r < 0 || r >= I.h ? AIR : L[r * I.w + c]; return !(TF[z] & (F_SOL | F_SLOPE)) && z !== FAKE; };
         for (let i = 0; i < Fk.cells.length; i += 2) { const c = Fk.cells[i], r = Fk.cells[i + 1], u = op(c, r - 1) ? 14 : .7, dn = op(c, r + 1) ? 14 : .7, lf = op(c - 1, r) ? 8 : .7, rt = op(c + 1, r) ? 8 : .7; const X = v => bx + Math.round((v - bx) * V.s) / V.s, Y = v => by + Math.round((v - by) * V.s) / V.s, x0 = X(c * T - lf), y0 = Y(r * T - u); q.rect(x0, y0, X(c * T + T + rt) - x0, Y(r * T + T + dn) - y0); } q.clip(); paint(q, W, Fk.c0 - 3, Fk.r0 - 3, Fk.c1 + 3, Fk.r1 + 3, I.keys[I.col[Fk.c0]], 1); Fk.S = cv; }
       g.globalAlpha = Fk.a; g.drawImage(Fk.S, snap(bx), snap(by), Fk.S.width / V.s, Fk.S.height / V.s); g.globalAlpha = 1;
+      if (Fk.a > .98) for (let i = 0; i < Fk.cells.length; i += 2) { const c = Fk.cells[i], r = Fk.cells[i + 1], u = (t * .3 + c * .37) % 1; if (u < .14 && W.coins[r * I.w + c] > 1) spk(g, '#fff6d0', c * T + 8, r * T + 7, 6 * Math.sin(u / .14 * Math.PI)); }   // same tiny glint as a hidden relic
     }
   }
   function riser(g, W, th, t) {
@@ -860,7 +862,8 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     },
     dynamic(g, W, th) { dynamic(g, W, th); },
     front(g, W, th) { front(g, W, th); },
-    veil,
+    warm(W, c0, r0, n) { dry = 1; try { this.chunk(NOG, W, c0, r0, n); } finally { dry = 0; } },
+    veil, lost() { I = null; },                       // canvases were wiped: rebuild the level's pictures
     each: each2,
   };
 })();

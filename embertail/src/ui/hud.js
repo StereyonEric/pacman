@@ -84,7 +84,7 @@ function hudLoadFont() {
 // ---------------------------------------------------------------- sprite cache in HUD units (R = device px per unit)
 const HUDV = { R: 1, k: 1, W: 997, H: 448, c: new Map() };
 function hudScale() { const k = clamp(Math.min(V.ch / 448, V.cw / 900), .84, 1.8), R = V.dpr * k; HUDV.k = k; HUDV.W = V.cw / k; HUDV.H = V.ch / k; if (Math.abs(R - HUDV.R) > 1e-4) { HUDV.R = R; HUDV.c.clear(); } }
-function hudS(key, w, h, fn) { let S = HUDV.c.get(key); if (S) return S; if (HUDV.c.size > 320) HUDV.c.clear(); const R = HUDV.R, cv = mkCanvas(w * R, h * R), g = cv.getContext('2d'); g.scale(R, R); fn(g, w, h); S = { cv, w, h }; HUDV.c.set(key, S); return S; }
+function hudS(key, w, h, fn) { let S = HUDV.c.get(key); if (S) { S.u = V.t; return S; } if (HUDV.c.size > 320) for (const [k, q] of HUDV.c) if (q.u < V.t - 9) HUDV.c.delete(k); const R = HUDV.R, cv = mkCanvas(w * R, h * R), g = cv.getContext('2d'); g.scale(R, R); fn(g, w, h); S = { cv, w, h, u: V.t }; HUDV.c.set(key, S); return S; }
 const hudLin = (g, x0, y0, x1, y1, ...st) => { const r = g.createLinearGradient(x0, y0, x1, y1); st.forEach((c, i) => r.addColorStop(i / (st.length - 1), c)); return r; };
 const HUDINK = '#1d0a22';
 // text styles: [gradient stops, outline]
@@ -94,12 +94,12 @@ const HUDT = {
 };
 let hudMg = null; const hudWid = (s, z) => { if (!hudMg) hudMg = mkCanvas(1, 1).getContext('2d'); hudMg.font = `900 ${z}px ${HUDFONT}`; return hudMg.measureText(s).width; };
 function hudTxt(s, z, st, lay = 0) {             // lay 1 = outline only, 2 = fill only (digits are composed in two passes so outlines never bite into a neighbour)
-  return hudS('t' + lay + st + z + '|' + s, hudWid(s, z) + z * .5, z * 1.45, (g, w, h) => { const [f, o] = HUDT[st]; g.font = `900 ${z}px ${HUDFONT}`; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; const x = z * .25, y = h * .74; if (lay < 2) { g.lineWidth = z * .3; g.strokeStyle = o; g.strokeText(s, x, y); g.strokeText(s, x, y + z * .06); } if (lay !== 1) { g.fillStyle = hudLin(g, 0, y - z * .72, 0, y, ...f); g.fillText(s, x, y); } });
+  const k = 't' + lay + st + z + '|' + s, S = HUDV.c.get(k); if (S) { S.u = V.t; return S; } return hudS(k, hudWid(s, z) + z * .5, z * 1.45, (g, w, h) => { const [f, o] = HUDT[st]; g.font = `900 ${z}px ${HUDFONT}`; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; const x = z * .25, y = h * .74; if (lay < 2) { g.lineWidth = z * .3; g.strokeStyle = o; g.strokeText(s, x, y); g.strokeText(s, x, y + z * .06); } if (lay !== 1) { g.fillStyle = hudLin(g, 0, y - z * .72, 0, y, ...f); g.fillText(s, x, y); } });
 }
 // draw text; al 0 left, .5 centre, 1 right; y = vertical centre
 function hudText(g, s, x, y, z, st = 'w', al = 0, sc = 1) { const S = hudTxt(s, z, st), w = S.w * sc, h = S.h * sc; g.drawImage(S.cv, x - w * al + (al === 0 ? -z * .25 : al === 1 ? z * .25 : 0), y - h * .5, w, h); return w - z * .5; }
 // changing numbers: one cached sprite per character, fixed digit advance
-function hudNum(g, s, x, y, z, st = 'w', al = 0) { const dw = Math.round(hudWid('0', z) * 100) / 100; let w = 0; for (const c of s) w += c >= '0' && c <= '9' ? dw : hudWid2(c, z); for (let lay = 1; lay < 3; lay++) { let q = x - w * al; for (const c of s) { const S = hudTxt(c, z, st, lay), a = c >= '0' && c <= '9' ? dw : hudWid2(c, z); g.drawImage(S.cv, q + a / 2 - S.w / 2, y - S.h / 2, S.w, S.h); q += a; } } return w; }
+function hudNum(g, s, x, y, z, st = 'w', al = 0) { const dw = Math.round(hudWid2('0', z) * 100) / 100; let w = 0; for (const c of s) w += c >= '0' && c <= '9' ? dw : hudWid2(c, z); for (let lay = 1; lay < 3; lay++) { let q = x - w * al; for (const c of s) { const S = hudTxt(c, z, st, lay), a = c >= '0' && c <= '9' ? dw : hudWid2(c, z); g.drawImage(S.cv, q + a / 2 - S.w / 2, y - S.h / 2, S.w, S.h); q += a; } } return w; }
 const hudWc = {}, hudWid2 = (c, z) => hudWc[c + z + hudFontOk] || (hudWc[c + z + hudFontOk] = hudWid(c, z));
 const uiTime = ms => { const c = Math.floor(ms / 10), m = Math.floor(c / 6000), s = Math.floor(c / 100) % 60; return m + ':' + String(s).padStart(2, '0') + '.' + String(c % 100).padStart(2, '0'); };
 
@@ -138,6 +138,7 @@ const HUDZ = { hp: 3, hpT: 0, heal: 0, coins: 0, coinT: 9, rel: 0, relT: [9, 9, 
 const HUDPOW = { plasma: 'Plasma Ember', frost: 'Frost Ember', cloak: 'Gale Cloak', over: 'Overdrive', berry: 'Emberberry' };
 const hudBack = t => { const s = 1.9; t = clamp(t, 0, 1) - 1; return t * t * ((s + 1) * t + s) + 1; };
 const HUD = {
+  *warm() { for (const [st, z] of [['w', 17], ['ember', 12], ...(Save.d.opts.timer ? [['gold', 17], ['silver', 17], ['bronze', 17], ['dim', 17]] : [])]) for (const c of '0123456789.:') { hudTxt(c, z, st, 1); hudTxt(c, z, st, 2); yield; } },
   reset(W) { const Z = HUDZ; hudScale(); Z.hp = W.maxHp; Z.hpT = Z.heal = Z.coinT = Z.nT = Z.bankT = Z.bossI = Z.bossT = Z.tierT = Z.toastT = Z.powT = 9; Z.coins = 0; Z.rel = 0; Z.relT = [9, 9, 9]; Z.n = 0; Z.mShow = 0; Z.intro = 0; Z.iris = 0; Z.bossHp = Z.bossLag = 1; Z.tier = 3; Z.toast = null; Z.q.length = 0; Z.had = Save.st(W.id).r; Z.pow = ''; Z.fev = 0; Z.first = !Save.st(W.id).c; },
   say(s, ic, st) { const Z = HUDZ; if (Z.toast && Z.toastT < 1.3 && Z.q.length < 3) { Z.q.push([s, ic, st]); return; } Z.toast = [s, ic, st]; Z.toastT = 0; },
   event(e, W) {

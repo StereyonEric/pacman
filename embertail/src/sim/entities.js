@@ -22,7 +22,7 @@ function stepEnts(W, platPass) {
     for (let i = 0; i < E.length; i++) {
       let e = E[i]; const d = Math.abs(e.x + e.w / 2 - P.x), df = EN[e.t];
       if (!e.aw) { if (d > (e.wake || WAKE) || Math.abs(e.y - P.y) > 24 * T) continue; e = E[i] = { fz: 0, ...e, aw: 1 }; if (df.init) df.init(W, e, P); }
-      else if (d > SLEEP && df.kind !== 'boss') { e.aw = 0; continue; }
+      else if (d > SLEEP && df.kind !== 'boss' && e.t !== 'core') { e.aw = 0; continue; }
       e.px = e.x; e.py = e.y;
       if (df.kind === 'plat') {
         df.upd(W, e, P); if (!e.off) PL.push(e);
@@ -30,6 +30,7 @@ function stepEnts(W, platPass) {
           const dx = e.x - e.px, dy = e.y - e.py;
           if (dx) moveX(W, P, dx);
           if (dy < 0 && !freeAt(W, P.x, e.y - 15, 10, 15)) { P.ride = 0; if (freeAt(W, P.x, P.y, 10, 15)) e.blocked = 1; }
+          else if (dy > 0 && !freeAt(W, P.x, e.y - 15, 10, 15)) P.ride = 0;      // it sinks past a floor or a corner: you stay up there
           else { P.y = e.y - 15; P.rvy = dy / DT; }
         }
       }
@@ -41,7 +42,7 @@ function stepEnts(W, platPass) {
   for (let i = 0, n = E.length; i < n; i++) {
     const e = E[i]; if (!e.aw || e.dead) { dead |= e.dead; continue; }
     const df = EN[e.t]; if (df.kind === 'plat') continue;
-    if (e.fz > 0) { e.fz -= DT; if (e.fz <= 0) { e.fz = 0; emit(W, 'thaw', e.x + e.w / 2, e.y + e.h / 2); } }
+    if (e.fz > 0) { e.fz -= DT; e.fo = (e.fo || 0) + DT; if (e.fz <= 0) { e.fz = 0; emit(W, 'thaw', e.x + e.w / 2, e.y + e.h / 2); if (P.ride === e.id && !df.stomp) bounceOff(W, P, e.y); } }      // thawing under your feet tosses you clear
     else if (df.upd) df.upd(W, e, P);
     if (!e.dead && P.st === 'play' && W.state === 'play') {
       if (df.kind === 'foe' || df.kind === 'boss') foeContact(W, e, P, df);
@@ -75,7 +76,7 @@ function killFoe(W, e, how, quiet) {
   if (W.fever > 0) for (let k = 0; k < 3; k++) spawn(W, 'spark', x - 4, y - 4, { vx: (rnd(W) - .5) * 160, vy: -140 - rnd(W) * 90 });
 }
 function bounceOff(W, P, y) {
-  P.y = Math.min(P.y, y - 15); const hi = P.pin & IN.J; P.vy = -(hi ? PH.stompHi : PH.stomp); P.jumping = hi ? 1 : 0; P.cut = 0; P.sb = hi ? 0 : .1;
+  if (P.y > y - 15 && freeAt(W, P.x, y - 15, 10, 15)) P.y = y - 15; const hi = P.pin & IN.J; P.vy = -(hi ? PH.stompHi : PH.stomp); P.jumping = hi ? 1 : 0; P.cut = 0; P.sb = hi ? 0 : .1;
   P.dashN = 1; P.jets = 1; P.ground = 0; P.pound = 0; P.ride = 0; P.lastWall = 0; P.wk = 0; P.lock = 0; P.buf = 0;
 }
 function foeContact(W, e, P, df) {
@@ -135,10 +136,11 @@ EN.roller = {
     return 0;
   },
 };
+const foeT = (W, e) => W.t - (e.fo || 0);           // a foe's own clock: stops while it is frozen, so it thaws where it was
 EN.flit = {
   kind: 'foe', w: 14, h: 12, stomp: 1, dash: 1, fire: 1, frz: 1, pts: 200,
   make(e) { e.bx = e.x; e.by = e.y; if (e.ax === undefined) e.ax = 2.5; if (e.ay === undefined) e.ay = .3; e.fp = (e.id * .7) % 6; },
-  upd(W, e) { const a = W.t * (e.sp || 1.3) + (e.ph !== undefined ? e.ph : e.fp); const x = e.bx + Math.sin(a) * e.ax * T; e.dir = x > e.x ? 1 : -1; e.x = x; const ny = e.by + Math.sin(e.ax ? a * 2.3 : a) * e.ay * T; e.vy = clamp((ny - e.y) / DT, -90, 90); e.y = ny; },
+  upd(W, e) { const a = foeT(W, e) * (e.sp || 1.3) + (e.ph !== undefined ? e.ph : e.fp); const x = e.bx + Math.sin(a) * e.ax * T; e.dir = x > e.x ? 1 : -1; e.x = x; const ny = e.by + Math.sin(e.ax ? a * 2.3 : a) * e.ay * T; e.vy = clamp((ny - e.y) / DT, -90, 90); e.y = ny; },
 };
 EN.hopper = {
   kind: 'foe', w: 14, h: 13, stomp: 1, dash: 1, fire: 1, frz: 1, pts: 200,
@@ -177,8 +179,8 @@ EN.shade = {                                        // petrifies while you look 
   },
   contact(W, e, how, P) { if (how === 'over') return 0; if (e.st === 1) { if (how === 'dash' || how === 'pound') { emit(W, 'shatter', e.x + 8, e.y + 8, { w: 16, h: 16, stone: 1 }); killFoe(W, e, 'shatter'); if (how === 'pound') bounceOff(W, P, e.y); } return 1; } return 0; },
 };
-EN.fish = { kind: 'foe', w: 15, h: 11, stomp: 1, dash: 1, fire: 1, frz: 1, pts: 200, make(e) { e.by = e.y; }, upd(W, e, P) { const sp = e.sp || 46, nx = e.x + e.dir * sp * DT, fx = e.dir > 0 ? nx + e.w : nx; if (liqAt(W, fx, e.y + 5) !== WATER || !freeAt(W, nx, e.y, e.w, e.h) || (e.rg && Math.abs(nx - (e.bx === undefined ? (e.bx = e.x) : e.bx)) > e.rg * T)) e.dir *= -1; else e.x = nx; e.y = e.by + Math.sin(W.t * 2.6 + e.id) * 4; } };
-EN.jelly = { kind: 'foe', w: 14, h: 14, stomp: 0, dash: 0, fire: 1, frz: 1, pts: 250, make(e) { e.by = e.y; if (e.ay === undefined) e.ay = 2; e.fp = (e.id * .9) % 6; }, upd(W, e) { const a = W.t * (e.sp || 1.2) + (e.ph !== undefined ? e.ph : e.fp), y = e.by + Math.sin(a) * e.ay * T; e.vy = (y - e.y) / DT; e.y = y; } };
+EN.fish = { kind: 'foe', w: 15, h: 11, stomp: 1, dash: 1, fire: 1, frz: 1, pts: 200, make(e) { e.by = e.y; }, upd(W, e, P) { const sp = e.sp || 46, nx = e.x + e.dir * sp * DT, fx = e.dir > 0 ? nx + e.w : nx; if (liqAt(W, fx, e.y + 5) !== WATER || !freeAt(W, nx, e.y, e.w, e.h) || (e.rg && Math.abs(nx - (e.bx === undefined ? (e.bx = e.x) : e.bx)) > e.rg * T)) e.dir *= -1; else e.x = nx; e.y = e.by + Math.sin(foeT(W, e) * 2.6 + e.id) * 4; } };
+EN.jelly = { kind: 'foe', w: 14, h: 14, stomp: 0, dash: 0, fire: 1, frz: 1, pts: 250, make(e) { e.by = e.y; if (e.ay === undefined) e.ay = 2; e.fp = (e.id * .9) % 6; }, upd(W, e) { const a = foeT(W, e) * (e.sp || 1.2) + (e.ph !== undefined ? e.ph : e.fp), y = e.by + Math.sin(a) * e.ay * T; e.vy = (y - e.y) / DT; e.y = y; } };
 EN.crusher = {
   kind: 'foe', w: 28, h: 30, big: 1, stomp: 0, dash: 0, fire: 0, frz: 0, top: e => 1, make(e) { e.by = e.y; },
   upd(W, e, P) {
@@ -208,7 +210,7 @@ const sawPos = (W, e) => { const k = Math.sin(W.t * TAU / e.per + e.ph); return 
 EN.saw = { kind: 'haz', make(e) { e.per = e.per || 3; e.ph = e.ph || 0; e.r = e.r || 11; }, upd(W, e, P) { const [x, y] = sawPos(W, e); hz(W, x, y, e.r - 1.5, P, 'saw'); } };
 EN.skipper = {                                      // leaps out of lava / water / pits
   kind: 'foe', w: 13, h: 13, stomp: 0, dash: 0, fire: 0, frz: 1, pts: 200, make(e) { e.by = e.y + 8; e.hgt = (e.hgt || 5) * T; e.per = e.per || 2.6; e.ph = e.ph || 0; },
-  upd(W, e) { const g = 560, v = Math.sqrt(2 * g * e.hgt), air = 2 * v / g, t = (W.t + e.ph) % (Math.max(e.per, air + .5)); const y = t < air ? e.by - (v * t - g * t * t / 2) : e.by + 20; if (t < DT * 1.5 && Math.abs(W.P.x - e.x) < 20 * T) emit(W, 'splash', e.x + 6, e.by, { lava: 1, v: 120 }); e.vy = clamp((y - e.y) / DT, -400, 400); e.y = y; e.st = t < air ? 1 : 0; },
+  upd(W, e) { const g = 560, v = Math.sqrt(2 * g * e.hgt), air = 2 * v / g, t = (foeT(W, e) + e.ph) % (Math.max(e.per, air + .5)); const y = t < air ? e.by - (v * t - g * t * t / 2) : e.by + 20; if (t < DT * 1.5 && Math.abs(W.P.x - e.x) < 20 * T) emit(W, 'splash', e.x + 6, e.by, { lava: 1, v: 120 }); e.vy = clamp((y - e.y) / DT, -400, 400); e.y = y; e.st = t < air ? 1 : 0; },
   contact(W, e, how) { return e.st === 0; },
 };
 EN.cannon = { kind: 'haz', make(e, L, c, r) { L.tiles[r * L.w + c] = HARD; e.per = e.per || 2.6; e.ph = e.ph || 0; }, upd(W, e, P) { const d = Math.abs(P.x - e.x), k = (W.t + e.ph) % e.per; if (k < DT && d > 2.5 * T && d < 20 * T) { const dir = e.d || faceP(e, P); spawn(W, 'bolt', e.x + 8 - 7 + dir * 12, e.y + 2, { dir, vx: dir * (e.sp || 112) }); emit(W, 'cannon', e.x + 8 + dir * 10, e.y + 8, { dir }); } } };
@@ -258,12 +260,21 @@ EN.spring = {
 EN.orb = { kind: 'trig', w: 14, h: 14, m: -2, upd(W, e) { if (e.tm > 0) { e.tm -= DT; if (e.tm <= 0) emit(W, 'orbBack', e.x + 7, e.y + 7); } }, hit(W, e, P) { if (e.tm > 0 || P.ground) return; e.tm = 2.6; P.dashN = 1; P.jets = 1; if (P.dashT <= 0) { P.vy = Math.min(P.vy, -170); P.pound = 0; P.cut = 0; } P.lastWall = 0; addCombo(W, 'orb', e.x + 7, e.y + 7, 50, 3); emit(W, 'orb', e.x + 7, e.y + 7); } };
 EN.launcher = { kind: 'trig', w: 24, h: 24, m: 4, make(e) { if (e.vx0 === undefined) e.vx0 = 260; if (e.vy0 === undefined) e.vy0 = -420; e.lk = e.lk || .45; }, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; e.tm = 1; P.st = 'launch'; P.sT = 0; P.fx = e.x + 7; P.fy = e.y + 4; P.tx = e.vx0; P.ty = e.vy0; P.tl = e.lk; P.dashT = 0; P.pound = 0; P.ride = 0; P.ground = 0; P.face = sgn(e.vx0) || P.face; emit(W, 'load', e.x + 12, e.y + 12); } };
 EN.bud = { kind: 'trig', w: 16, h: 14, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; if (P.vy > 0 && P.py + 15 <= e.y + 8 || P.dashT > 0) { e.tm = .5; W.bloomT = e.dur || W.L.def.bloom || 8; if (P.dashT <= 0) { bounceOff(W, P, e.y); P.vy = -PH.stomp; } emit(W, 'bloom', e.x + 8, e.y, { d: W.bloomT }); } } };
-EN.check = { kind: 'trig', w: 16, h: 32, make(e) { e.wake = 60 * T; }, hit(W, e, P) { if (e.st || !P.ground) return; e.st = 1; W.cpd = { ...W.cpd, [e.id]: 1 }; W.cp = { x: e.x + 3, y: P.y, n: W.cp.n + 1 }; if (P.hp < W.maxHp) P.hp++; getCoins(W, 5, e.x + 8, e.y, 1); emit(W, 'check', e.x + 8, e.y + 4); }, init(W, e) { if (W.cpd && W.cpd[e.id]) e.st = 1; } };
+// a lantern lights when you pass it: on foot, in the air up to 5 tiles above it with nothing solid between, or swimming. The respawn point is always at its foot
+EN.check = {
+  kind: 'trig', w: 16, h: 32, make(e) { e.wake = 60 * T; },
+  upd(W, e, P) {
+    if (e.st || P.st !== 'play' || W.state !== 'play' || Math.abs(P.x - e.x - 3) > 14 || P.y > e.y + 31 || P.y < e.y - 5 * T) return;
+    for (let c = Math.floor((e.x + 8) / T), r = Math.floor((P.y + 7) / T); r * T < e.y; r++) if (sol(W, c, r)) return;
+    e.st = 1; W.cpd = { ...W.cpd, [e.id]: 1 }; W.cp = { x: e.x + 3, y: e.y + 17, n: W.cp.n + 1 }; if (P.hp < W.maxHp) P.hp++; getCoins(W, 5, e.x + 8, e.y, 1); emit(W, 'check', e.x + 8, e.y + 4);
+  },
+  init(W, e) { if (W.cpd && W.cpd[e.id]) e.st = 1; }
+};
 EN.goal = { kind: 'trig', w: 16, h: 16, make(e) { e.wake = 60 * T; }, upd(W, e, P) { const gy = e.y + e.h; if (P.st === 'play' && P.x + 5 > e.x + 4 && P.x < e.x + 40 && P.y + 15 <= gy + 4 && P.y > gy - 15 * T) { const h = clamp((gy - P.y - 15) / (8 * T), 0, 1); winStage(W, e.secret, h); } } };
 EN.relic = { kind: 'relic', w: 16, h: 16, m: -1, make(e) { e.wake = 40 * T; }, hit(W, e, P) { if (e.got) return; e.got = 1; W.relics |= 1 << e.i; W.score += 2000; addCombo(W, 'relic', e.x + 8, e.y + 8, 500, 14); getCoins(W, 10, e.x + 8, e.y, 1); emit(W, 'relic', e.x + 8, e.y + 8, { i: e.i, again: e.ghost }); } };
 EN.item = {
   kind: 'trig', w: 14, h: 14, m: -1,
-  upd(W, e, P) { e.tm += DT; if (e.still) return; if (e.tm < .25 && e.vy < 0) { e.vy += 500 * DT; e.y += e.vy * DT; return; } const b = moveX(W, e, e.vx * DT); if (b) e.vx = -e.vx; e.vy = Math.min(e.vy + 700 * DT, 200); const inW = liqAt(W, e.x + 7, e.y + 7) === WATER; if (inW) e.vy = Math.min(e.vy, 30); if (moveY(W, e, e.vy * DT) > 0) { e.vy = -90; } if (e.tm > 14) e.dead = 1; },
+  upd(W, e, P) { e.tm += DT; if (e.still) return; if (e.tm < .25 && e.vy < 0) { e.vy += 500 * DT; if (moveY(W, e, e.vy * DT)) e.vy = 0; return; } const b = moveX(W, e, e.vx * DT); if (b) e.vx = -e.vx; e.vy = Math.min(e.vy + 700 * DT, 200); const inW = liqAt(W, e.x + 7, e.y + 7) === WATER; if (inW) e.vy = Math.min(e.vy, 30); if (moveY(W, e, e.vy * DT) > 0) { e.vy = -90; } if (e.tm > 14) e.dead = 1; },
   hit(W, e, P) { if (!e.still && e.tm < .18) return; e.dead = 1; givePower(W, e.k); },
 };
 EN.spark = { kind: 'trig', w: 9, h: 9, m: -3, upd(W, e, P) { e.tm += DT; e.vy = Math.min(e.vy + 620 * DT, 240); if (W.fever > 0 && e.tm > .4) { const dx = P.x - e.x, dy = P.y + 3 - e.y, d = Math.hypot(dx, dy) || 1; if (d < 110) { e.vx = dx / d * 220; e.vy = dy / d * 220; e.x += e.vx * DT; e.y += e.vy * DT; return; } } if (moveX(W, e, e.vx * DT)) e.vx *= -.6; const r = moveY(W, e, e.vy * DT); if (r > 0) { e.vy *= -.55; e.vx *= .8; } else if (r < 0) e.vy = 0; if (e.tm > 6) e.dead = 1; }, hit(W, e) { if (e.tm < .25) return; e.dead = 1; coinPickup(W, 1, e.x + 4, e.y + 4); } };
@@ -278,14 +289,14 @@ EN.pipe = {
     for (let q = r; q < L.h && !(TF[L.tiles[q * L.w + c]] & F_SOL && q > r); q++) { L.tiles[q * L.w + c] = PIPE; L.tiles[q * L.w + c + 1] = PIPE; e.len = q - r + 1; }
     if (e.plant) { const s = add('snap', c, r, {}); s.x = c * T + 9; s.y = r * T - 20; s.by = s.y; }
   },
-  upd(W, e, P) { if ((e.to || e.warp) && P.st === 'play' && P.ground && (P.pin & IN.D) && Math.abs(P.y + 15 - e.y) < 2 && P.x > e.x + 3 && P.x + 10 < e.x + 29) enter(W, e, P, 1); },
+  upd(W, e, P) { if ((e.to || e.warp) && P.st === 'play' && P.ground && (P.pin & IN.D) && !P.nd && Math.abs(P.y + 15 - e.y) < 2 && P.x > e.x + 3 && P.x + 10 < e.x + 29) enter(W, e, P, 1); },
 };
 EN.door = {
   kind: 'trig', w: 20, h: 30, make(e, L, c, r) { e.k = 'door'; },
-  hit(W, e, P) { if ((e.to || e.warp) && (P.ground || P.swim) && (P.pin & IN.U) && P.x + 5 > e.x && P.x + 5 < e.x + 20) enter(W, e, P, 0); },
+  hit(W, e, P) { if ((e.to || e.warp) && (P.ground || P.swim) && (P.pin & IN.U) && !P.nd && P.x + 5 > e.x && P.x + 5 < e.x + 20) enter(W, e, P, 0); },
 };
 function enter(W, e, P, pd) {
-  P.st = 'pipe'; P.sT = 0; P.warped = 0; P.pd = pd; P.x = e.x + e.w / 2 - 5; P.vx = P.vy = 0; P.dashT = 0; P.stage = e.warp || null; P.inv = 1; P.ground = 1;
+  P.st = 'pipe'; P.sT = 0; P.nd = 1; P.warped = 0; P.pd = pd; P.x = e.x + e.w / 2 - 5; P.vx = P.vy = 0; P.dashT = 0; P.ride = 0; P.stage = e.warp || null; P.inv = 1; P.ground = 1;
   if (!e.warp) { const q = W.L.ents.find(o => (o.t === 'pipe' || o.t === 'door') && o.name === e.to); if (!q) throw new Error(W.id + ': pipe target missing ' + e.to); P.tx = q.x + q.w / 2 - 5; P.ty = q.t === 'pipe' ? q.y - 15 : q.y + q.h - 15; P.td = q.t === 'pipe' ? 'D' : 'O'; }
   emit(W, 'pipe', P.x + 5, P.y + 8, { door: !pd });
 }
@@ -306,7 +317,7 @@ EN.shot = {
       if (df.kind === 'boss') { if (df.contact(W, o, e.k === 'frost' ? 'frost' : 'shot', P)) { e.dead = 1; emit(W, 'puff', e.x + 4, e.y + 4, { k: e.k }); return; } }
       else if (df.kind === 'foe' && o.fz <= 0) {
         if (df.contact && (o.t === 'snap' || o.t === 'skipper') && df.contact(W, o, 'x', P)) continue;
-        e.dead = 1; if (fr && df.frz) { o.fz = 7; o.vx = o.vy = 0; W.score += 50; addCombo(W, 'freeze', o.x + o.w / 2, o.y, 50, 3); emit(W, 'freeze', o.x + o.w / 2, o.y + o.h / 2, { w: o.w, h: o.h }); }
+        e.dead = 1; if (fr && df.frz) { o.fz = 7; if (o.t !== 'bolt') o.vx = 0; o.vy = 0; W.score += 50; addCombo(W, 'freeze', o.x + o.w / 2, o.y, 50, 3); emit(W, 'freeze', o.x + o.w / 2, o.y + o.h / 2, { w: o.w, h: o.h }); }
         else if (!fr && df.fire) killFoe(W, o, 'plasma'); else emit(W, 'clank', e.x, e.y); return;
       }
     }

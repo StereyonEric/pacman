@@ -79,7 +79,7 @@ EN.bossLumen = {
     } else if (e.st === 0) {                       // drift to the far side
       e.dir = faceP(e, P); const tx = px < mid ? A.x1 - 88 : A.x0 + 88; lumGo(W, e, tx, clamp(py, A.y0 + 70, A.y1 - 86) + Math.sin(W.t * 2.2) * 9, 125 + ph * 12, 320);
       if (e.tm > 1.55 - ph * .18 && Math.abs(cx - px) > 105 || e.tm > 3) {
-        const k = LUM_PAT[ph][e.n++ % LUM_PAT[ph].length]; e.tm = 0; e.vx = e.vy = 0; e.rep = k === 'D' ? 1 : 0;
+        const k = LUM_PAT[ph][e.n++ % LUM_PAT[ph].length]; e.tm = e.woke = 0; e.vx = e.vy = 0; e.rep = k === 'D' ? 1 : 0;
         if (k === 'M') { e.st = 4; emit(W, 'snort', cx, cy); } else if (k === 'I') { e.st = 6; emit(W, 'rumble', cx, cy); } else if (k === 'X') { e.st = 8; emit(W, 'screech', cx, cy); } else { e.st = 1; emit(W, 'snort', cx, cy); }
       }
     } else if (e.st === 1) {                       // charge tell
@@ -94,7 +94,7 @@ EN.bossLumen = {
       }
     } else if (e.st === 3) {                       // dazed = vulnerable
       e.vx = toward(e.vx, 0, 90 * DT); e.vy = toward(e.vy, cy < A.y1 - 100 ? 16 : 0, 60 * DT); e.x = clamp(e.x + e.vx * DT, A.x0 + 18, A.x1 - 18 - e.w); e.y = clamp(e.y + e.vy * DT, A.y0 + 34, A.y1 - 58 - e.h);
-      if (e.tm > 2.95 - ph * .25) { e.st = 0; e.tm = 0; }
+      if (e.tm > 2.95 - ph * .25) { e.st = 0; e.tm = 0; e.woke = 1; }
     } else if (e.st === 4) { if (e.tm > .55) { e.st = 5; e.tm = 0; e.k = 0; } }
     else if (e.st === 5) {                         // breathe out mines in a fan
       const n = 2 + ph; if (e.k < n && e.tm > e.k * .2) { const [mx, my] = lumMouth(e), a = Math.atan2(py - my, px - mx) + (e.k - (n - 1) / 2) * .5; spawn(W, 'lummine', mx - 7, my - 7, { vx: Math.cos(a) * 150, vy: Math.sin(a) * 130, k: e.k }); e.k++; emit(W, 'spit', mx, my); }
@@ -118,8 +118,8 @@ EN.bossLumen = {
       if (open || how === 'over') { if (bossDmg(W, e, 1, x, y)) { e.st = 0; e.tm = -.5; e.reb = 0; } } else if (e.hitT <= 0) emit(W, 'clank', x, y + 6);
       P.vx = (x < e.x + 27 ? -1 : 1) * 135; P.vy = -150; P.lock = .14; P.dashT = 0; P.pound = 0; P.dashN = 1; P.ground = 0; return 1;
     }
-    if (open || e.hitT > .3) return 1;
-    // her jaw hangs below the box: the floor is no hiding place, you have to swim over her
-    if (P.x + 10 > e.x + 7 && P.x < e.x + e.w - 7 && P.y + 15 > e.y + 7 && P.y < e.y + e.h + 4) hurt(W, 'boss', e.x + 27); return 1;
+    if (open || e.hitT > .3 || e.woke && e.tm < .5) return 1;     // half a second to back off when the daze ends
+    // her jaw hangs below the box: the floor is no hiding place and neither are the corners, you have to swim over her
+    const m = e.st === 2 ? 1 : 7; if (P.x + 10 > e.x + m && P.x < e.x + e.w - m && P.y + 15 > e.y + 7 && P.y < e.y + e.h + 4) hurt(W, 'boss', e.x + 27); return 1;
   },
 };

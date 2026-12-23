@@ -62,10 +62,10 @@ EN.bossBramble = {
       if (b || e.x < A.x0 + 18 || e.x + e.w > A.x1 - 18) {
         emit(W, 'crush', e.x + 21 + e.dir * 20, e.y + 20); e.tm = 0;
         if (e.ph > 1) for (let k = 0; k < e.ph + 1; k++) spawn(W, 'rock', clamp(P.x + (k - 1) * 44 + (rnd(W) - .5) * 20, A.x0 + 24, A.x1 - 40), A.y1 - 15 * T, { warn: .7 + k * .18 });
-        if (e.rep) { e.rep = 0; e.dir *= -1; e.st = 1; e.tm = .2; } else { e.st = 3; e.vy = -150; }
+        if (e.rep) { e.rep = 0; e.dir *= -1; e.st = 1; e.tm = .08; } else { e.st = 3; e.vy = -150; }
       }
     } else if (e.st === 3) { fallE(W, e); if (e.tm > 2.4 - e.ph * .25) { e.st = 0; e.tm = 0; } }   // stunned = vulnerable
-    else if (e.st === 4) { fallE(W, e); if (e.tm > .45) { e.st = 5; e.tm = 0; e.vy = -370; e.gr = 0; e.vx = clamp((P.x - e.x - 16) / .8, -190, 190); emit(W, 'roar', e.x + 21, e.y); } }
+    else if (e.st === 4) { fallE(W, e); if (e.tm > .55) { e.st = 5; e.tm = 0; e.vy = -370; e.gr = 0; e.vx = clamp((P.x - e.x - 16) / .8, -190, 190); emit(W, 'roar', e.x + 21, e.y); } }
     else if (e.st === 5) { moveX(W, e, e.vx * DT); fallE(W, e); if (e.gr) { e.st = 6; e.tm = 0; emit(W, 'crush', e.x + 21, e.y + 34); for (const d of [-1, 1]) spawn(W, 'wave', e.x + 15 + d * 24, e.y + 18, { vx: d * 135, dir: d }); } }
     else if (e.st === 6) { fallE(W, e); if (e.tm > 1.5) { e.st = 0; e.tm = .4; } }
   },

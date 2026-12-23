@@ -49,7 +49,7 @@ const heroSkin = id => SKINS.find(s => s.id === id) || SKINS[0];
 const heroVarC = {};
 // derived palettes: 'hit' white-hot blink while invulnerable, 'over' molten gold shimmer
 function heroVar(K, v) {
-  const key = K.id + v; if (heroVarC[key]) return heroVarC[key]; const p = { ...K.pal };
+  const key = K.id + v; if (heroVarC[key]) return heroVarC[key]; const p = { ...K.pal }; if (HERO_FL[v] && v !== 'dead') { p.scarf = HERO_FL[v].b; p.slo = HERO_FL[v].a; return heroVarC[key] = p; }   // the scarf wears the power's colour
   const [c, k, l] = v === 'hit' ? ['#ffffff', .72, .45] : v === 'dead' ? ['#6a6478', .55, 0] : [['#ffd84a', '#ffb81e', '#fff0a8', '#ff9a2e'][+v[1] || 0], .46, 0];
   for (const q in p) p[q] = mix(p[q], q === 'line' ? '#7a3a10' : c, q === 'line' ? l : q === 'eye' ? k * .3 : k); return heroVarC[key] = p;
 }
@@ -414,7 +414,7 @@ const Hero = {
     const sp = Math.hypot(P.vx, P.vy); if (full && P.st === 'play' && P.dashT <= 0 && (Math.abs(P.vx) > 196 || over && sp > 120 || H.ball > 0 && sp > 260)) { const ux = P.vx / sp, uy = P.vy / sp; g.strokeStyle = over ? '#fff0b0' : '#ffffff'; g.lineCap = 'round'; for (let i = 0; i < 5; i++) { const q = (t * 4.3 + i * .39) % 1, o = ((i * 47 + Math.floor(t * 4.3 + i * .39) * 31) % 19) - 9, l = 9 + (i % 3) * 5; g.globalAlpha = af * Math.sin(q * Math.PI) * .55; g.lineWidth = .8 + (i & 1) * .4; const X = cx - ux * (6 + q * 34) - uy * o, Y = fy - 7 - uy * (6 + q * 34) + ux * o; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ux * l, Y - uy * l); g.stroke(); } g.globalAlpha = af; }
     const day = themeOf(W).dark > .02 || W.L.def.dark ? 0 : 1; if (over) glow(g, cx, fy - 7, 25 + Math.sin(t * 9) * 2, '#ffb52e', day ? .34 : .6); if (H.flash > 0) glow(g, cx, fy - 7, 24, '#ffffff', H.flash * 5);
     // --- the fox
-    const inv = P.inv > 0 && P.inv < 60 && P.st === 'play' && !over, pal = H.flash > 0 || inv && Math.floor(t * 18) % 2 ? heroVar(K, 'hit') : over ? heroVar(K, 'o' + (Math.floor(t * 10) & 3)) : P.st === 'dead' && P.sT > .28 ? heroVar(K, 'dead') : null, o = { x: cx, y: fy, face: H.fs, t, fl, F: H.F, tail: H.tail, scarf: H.scarf, cape, pal, e0: H.e0, e1: H.e1, blink: heroBlink(t) };
+    const inv = P.inv > 0 && P.inv < 60 && P.st === 'play' && !over, pal = H.flash > 0 || inv && Math.floor(t * 18) % 2 ? heroVar(K, 'hit') : over ? heroVar(K, 'o' + (Math.floor(t * 10) & 3)) : P.st === 'dead' && P.sT > .28 ? heroVar(K, 'dead') : P.pow === 'plasma' || P.pow === 'frost' ? heroVar(K, P.pow) : null, o = { x: cx, y: fy, face: H.fs, t, fl, F: H.F, tail: H.tail, scarf: H.scarf, cape, pal, e0: H.e0, e1: H.e1, blink: heroBlink(t) };
     heroTip(o, H.tail, P.st === 'play' ? P.vx : 0, P.st === 'play' ? P.vy : 0);
     { const k = H.fx || H.fy ? Math.min(1, adt * 19) : 1; H.fx += (o.dx - H.fx) * k; H.fy += (o.dy - H.fy) * k; const d = Math.hypot(H.fx, H.fy) || 1; o.dx = H.fx / d; o.dy = H.fy / d; }   // the flame leans with a little lag, it never twitches
     H.tip.x = o.tx + o.dx * 5 * H.F; H.tip.y = o.ty + o.dy * 5 * H.F;

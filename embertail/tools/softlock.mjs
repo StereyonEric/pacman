@@ -1,6 +1,6 @@
 // Softlock hunt: wander at random from points along the proven route (test/tapes/ID.json), then ask the solver whether every
 // distinct spot reached can get back onto that route. Chasing hazards are switched off so the geometry itself is what is tested.
-//   node tools/softlock.mjs 2-3 [--part 0/4] [--secs 3] [--wall 50 = seconds in total]     exit 1 = a spot that could not rejoin
+//   node tools/softlock.mjs 2-3 [--part 0/4] [--secs 3] [--wall 50 = seconds in total] [--goal 25 = seconds for the last search]     exit 1 = a spot that could not rejoin
 import fs from 'fs'; import path from 'path'; import { S, search, field, goalCells } from './solve.mjs'; import { ROOT } from './load.mjs'; const { T, IN } = S, av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; }; let bad = 0; const [part, parts] = val('part', '0/1').split('/').map(Number);
 for (const id of av.filter(a => /^\d-\d$/.test(a))) {
   const tape = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/tapes', id + '.json'), 'utf8')).flatMap(([b, n]) => Array(n).fill(b)), route = new Set(), rc = [], snaps = [];
@@ -14,7 +14,7 @@ for (const id of av.filter(a => /^\d-\d$/.test(a))) {
   } });
   const W0 = S.newWorld(id), A = W0.L.arena; let tg = goalCells(W0), done = w => w.state === 'win'; if (A && !tg.length) { const y = Math.floor(A.y1 / T) - 4; tg = Array.from({ length: 6 }, (_, k) => [Math.floor(A.x0 / T) + 5, y - k]); done = w => w.arena === 1; } const G = field(W0, tg);
   const F = field(calm(S.newWorld(id)), rc), on = w => rest(w) && route.has(cell(w)) || w.state === 'win', all = [...spots.values()].filter((_, i) => i % parts === part), stuck = [], t0 = Date.now(); let n = 0;
-  for (const w of all) { if (Date.now() - t0 > val('wall', 50) * 1000) break; n++; if (on(w)) continue; let q = search(w, F, on, { secs: +val('secs', 3), weight: 2 }); if (!q.ok) q = search(w, F, on, { secs: 2 * val('secs', 3), weight: 1.2 }); if (!q.ok) q = search(w, G, done, { secs: 25 }); if (!q.ok) stuck.push(`${(w.P.x / T).toFixed(1)},${(w.P.y / T).toFixed(1)} → closest ${q.best} at ${q.at}`); }
+  for (const w of all) { if (Date.now() - t0 > val('wall', 50) * 1000) break; n++; if (on(w)) continue; let q = search(w, F, on, { secs: +val('secs', 3), weight: 2 }); if (!q.ok) q = search(w, F, on, { secs: 2 * val('secs', 3), weight: 1.2 }); if (!q.ok) q = search(w, G, done, { secs: +val('goal', 25) }); if (!q.ok) stuck.push(`${(w.P.x / T).toFixed(1)},${(w.P.y / T).toFixed(1)} → closest ${q.best} at ${q.at}`); }
   console.log(id, stuck.length ? 'POSSIBLE SOFTLOCKS' : 'ok', `${n}/${all.length} spots tested`, `(route ${rc.length} cells)`); stuck.forEach(s => console.log('   ', s)); bad += stuck.length;
 }
 process.exit(bad ? 1 : 0);

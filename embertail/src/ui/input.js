@@ -13,9 +13,10 @@ const INPNAV = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp:
 const INPHAP = {
   jump: 8, wallJump: 10, dash: 12, stomp: 18, kick: 14, brick: 10, spring: 14, launch: 22, jet: 10, orb: 10, poundLand: 24, crush: 22, clank: 10, thud: 8, pipe: 10, bloom: [10, 30, 16],
   hurt: [30, 30, 40], die: [60, 40, 80], bubble: 20, power: [12, 30, 20], relic: [15, 40, 15, 40, 30], secret: [10, 30, 16], check: [12, 40, 18], goal: [20, 50, 20, 50, 60],
+  kill: 14, shoot: 6, bonk: 6, powerEnd: 10, warp: [10, 30, 10, 30, 30], riseStart: [30, 40, 60], wallStart: [30, 40, 60], roar: 26, toll: 40,
   bossStart: [20, 60, 40], bossHit: 35, bossPhase: [25, 30, 45], bossDying: [30, 30, 30, 30, 60], bossDead: [20, 40, 20, 40, 90],
 };
-const INPV = { L: null, R: null, el: {}, ptr: new Map(), pow: '', hint: 0, vis: 0, playing: 0, edit: 0, mask: 0, padOn: 0, probe: 0, prev: 0, rep: 0, repK: '', cx: 0, cy: 0, btn: [], split: 0, u: 1, act: 0, lock: 0 };
+const INPV = { L: null, R: null, el: {}, ptr: new Map(), raw: new Map(), top: 60, bzT: 0, pow: '', hint: 0, vis: 0, playing: 0, edit: 0, mask: 0, padOn: 0, probe: 0, prev: 0, rep: 0, repK: '', cx: 0, cy: 0, btn: [], split: 0, u: 1, act: 0, lock: 0 };
 
 const Input = {
   down: 0, latch: 0, rel: 0, last: 0, kb: 0, tc: 0, gp: 0, kind: 'touch',
@@ -33,9 +34,14 @@ const Input = {
     // --- touch
     const o = { passive: false };
     pad.addEventListener('pointerdown', e => { e.preventDefault(); if (e.pointerType === 'mouse' && !INPV.edit && this.kind !== 'touch') return; this.pdown(e); }, o);
-    pad.addEventListener('pointermove', e => { e.preventDefault(); this.pmove(e); }, o);
+    addEventListener('pointermove', e => { const q = INPV.raw.get(e.pointerId); if (q) { q.x = e.clientX; q.y = e.clientY; } if (INPV.playing || INPV.edit) this.pmove(e); }, true);
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => this.pup(e));
     addEventListener('pointerup', e => this.pup(e)); addEventListener('pointercancel', e => this.pup(e));
+    // every finger on the glass, wherever it landed: show() hands a resting thumb to the D-pad, and a tap made while another finger rests
+    // (the browser sends no click for those) still presses its menu button
+    addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; if (e.isPrimary) { INPV.raw.clear(); if (INPV.ptr.size) this.dropTouch(); }      // the only finger down: forget any whose lift got lost
+      const m = INPV.raw.size > 0, t = e.target.closest && e.target.closest('#ui [data-a]'); for (const q of INPV.raw.values()) q.m = 1; INPV.raw.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, m, t: t && !UI.fresh(t) && t }); }, true);
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { const q = INPV.raw.get(e.pointerId); if (!q) return; INPV.raw.delete(e.pointerId); if (n === 'pointerup' && q.m && q.t && q.t.isConnected && Math.hypot(e.clientX - q.x0, e.clientY - q.y0) < 16) { UIZ.syn = e.pointerId; this.wake(); q.t.click(); } }, true);
     // any touch brings the on-screen controls back; the first gesture unlocks audio
     addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') this.use('touch'); else if (!INPV.edit) document.documentElement.classList.remove('nav'); }, true);
     addEventListener('pointerup', () => this.wake(), true); addEventListener('click', () => this.wake(), true);
@@ -47,11 +53,11 @@ const Input = {
       if (UI.active()) { const n = INPNAV[e.code]; if (n && !(n === 'tab')) { e.preventDefault(); this.use('key'); if (!e.repeat || 'LRUD'.includes(n)) UI.nav(n); } else if (n === 'tab') { e.preventDefault(); this.use('key'); UI.nav(e.shiftKey ? 'prev' : 'next'); } else if (e.code === 'KeyP' && !e.repeat) UI.nav('pause'); return; }
       if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) { this.use('key'); Game.pause(); } return; }
       const b = INPK[e.code]; if (!b) return; e.preventDefault(); this.use('key');
-      if (!e.repeat || (b & ~(IN.J | IN.F)) && !(this.kb & b)) { this.keys[e.code] = b; this.sync(); }
+      if (!e.repeat || (b & ~(IN.J | IN.F)) && !(this.kb & b)) { if (!e.repeat && this.kb & b & ~15) this.tap(b); this.keys[e.code] = b; this.sync(); }
     }, o);
     addEventListener('keyup', e => { if (this.keys[e.code]) { delete this.keys[e.code]; this.sync(); } });
     // --- gamepad
-    addEventListener('gamepadconnected', () => { INPV.padOn = 1; }); addEventListener('gamepaddisconnected', () => { INPV.padOn = 0; INPV.probe = 0; this.src('gp', 0); });
+    addEventListener('gamepadconnected', () => { INPV.padOn = 1; }); addEventListener('gamepaddisconnected', () => { INPV.padOn = 0; INPV.probe = 0; this.src('gp', 0); if (this.kind === 'pad') Game.pause(); });
     // --- keep the browser's own gestures out of the way
     const no = e => { if (!(e.target && e.target.closest && e.target.closest('textarea,input'))) e.preventDefault(); };
     for (const n of ['contextmenu', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend', 'selectstart', 'dragstart']) document.addEventListener(n, no, o);
@@ -60,7 +66,8 @@ const Input = {
     this.layout(); this.vis();
   },
   keys: {},
-  sync() { let b = 0; for (const k in this.keys) b |= this.keys[k]; this.src('kb', b); },
+  sync() { let b = 0; for (const k in this.keys) b = this.join(b, this.keys[k]); this.src('kb', b); },
+  join(b, n) { return (n & 3 ? b & ~3 : b) | n; },                                                                    // Left against Right: the newer one wins
   // one source (kb | tc | gp) changed: update held bits and latch the edges
   src(k, v) { const o = this[k]; if (o === v) return; this[k] = v; this.latch |= v & ~o; this.rel |= o & ~v; this.down = this.kb | this.tc | this.gp; },
   // force a fresh press of a bit that may already be held (thumb slid back onto the button)
@@ -74,7 +81,7 @@ const Input = {
   // the device in use decides which controls and prompts are visible
   use(k) { if (this.kind === k) { if (k !== 'touch') document.documentElement.classList.add('nav'); return; } this.kind = k; if (k === 'touch') { document.documentElement.classList.remove('nav'); } else { document.documentElement.classList.add('nav'); this.dropTouch(); } this.vis(); UI.kind(k); },
   dropTouch() { INPV.ptr.clear(); this.src('tc', 0); this.draw(); },
-  show(on) { INPV.playing = on ? 1 : 0; if (on) UI.playing(); else this.dropTouch(); this.vis(); },
+  show(on) { INPV.playing = on ? 1 : 0; if (on) UI.playing(); else this.dropTouch(); this.vis(); if (on && V.touch) for (const [id, q] of INPV.raw) if (q.x < INPV.split) this.pdown({ pointerId: id, clientX: q.x, clientY: q.y }); },   // a thumb already resting on the left steers at once
   vis() { V.touch = this.kind === 'touch' ? 1 : 0; const on = INPV.edit || INPV.playing && V.touch; if (!INPV.pad) return; INPV.pad.classList.toggle('off', !on); INPV.pad.classList.toggle('edit', !!INPV.edit); },
 
   // ------------------------------------------------------------- layout (runs on resize and option changes only)
@@ -98,25 +105,25 @@ const Input = {
     const put = (n, x, y, r) => { box(el[n], x, y, r * 2, r * 2); return { b: IN[n], n, x, y, r }; };
     INPV.btn = [put(corner, jx, jy, r0), put(other, jx + Math.cos(a1) * d1, jy - Math.sin(a1) * d1, r1), put('F', jx + Math.cos(a2) * d2, jy - Math.sin(a2) * d2, rf)];
     INPV.rb = { x0: jx - bw, x1: jx + r0, y0: jy - bh, y1: jy + r0 }; INPV.jx = jx; INPV.jy = jy; INPV.split = (cx + hw + INPV.rb.x0) / 2;
-    root.setProperty('--ta', Math.pow(clamp(+o.alpha || .55, .15, 1), .62).toFixed(3)); UI.resized && UI.resized();
+    INPV.top = Math.min(H * .16, cy - hh - 4, jy - bh - 4); root.setProperty('--ta', Math.pow(clamp(+o.alpha || .55, .15, 1), .62).toFixed(3)); UI.resized && UI.resized();
   },
 
   // ------------------------------------------------------------- touch
   pdown(e) {
     const x = e.clientX, y = e.clientY; if (INPV.edit) { INPV.ptr.set(e.pointerId, { ed: x < INPV.split ? 'l' : 'r', x, y }); return; }
-    if (y < V.ch * .16) return; const p = { side: x < INPV.split ? 0 : 1, bits: 0, n: '', x, y, bx: x, by: y }; INPV.ptr.set(e.pointerId, p);
+    if (y < INPV.top) return; const p = { side: x < INPV.split ? 0 : 1, bits: 0, n: '', x, y, bx: x, by: y }; INPV.ptr.set(e.pointerId, p);
     if (!p.side && Save.d.opts.stick) { for (const q of INPV.ptr.values()) if (q !== p && !q.side) q.dead = 1; this.stickAt(x, y); }
-    this.steer(p, x, y, 1); this.touchSync();
+    this.steer(p, x, y, 1); if (p.bits & this.tc & ~15) this.tap(p.bits & this.tc & ~15); this.touchSync();          // the bit may already be down (sprint lock, a second finger): still a fresh press
   },
   pmove(e) {
     let p = INPV.ptr.get(e.pointerId);
     if (!p) { if (!INPV.playing || INPV.edit || e.pointerType === 'mouse' || !(e.buttons & 1)) return; this.pdown(e); return; }      // adopt a thumb that was already down
     if (p.ed) { this.editDrag(p, e.clientX, e.clientY); return; }
-    this.steer(p, e.clientX, e.clientY, 0); this.touchSync();
+    if (p.dead) { p.x = e.clientX; p.y = e.clientY; return; } this.steer(p, e.clientX, e.clientY, 0); this.touchSync();
   },
-  pup(e) { const p = INPV.ptr.get(e.pointerId); if (!p) return; INPV.ptr.delete(e.pointerId); if (p.ed) { Save.write(); return; } if (!p.side) { INPV.lock = 0; this.knob(0, 0, 0); } this.touchSync(); },
+  pup(e) { const p = INPV.ptr.get(e.pointerId); if (!p) return; INPV.ptr.delete(e.pointerId); if (p.ed) { Save.write(); return; } if (!p.side) { let q = null; for (const r of INPV.ptr.values()) if (!r.side) q = r; if (!q) INPV.lock = 0; if (!q || !p.dead) this.knob(0, 0, 0); if (q && q.dead) { q.dead = 0; this.stickAt(q.bx, q.by); this.steer(q, q.x, q.y, 0); } } this.touchSync(); },   // a stray palm lifts: the thumb below it takes over again
   touchSync() {
-    let b = 0; for (const p of INPV.ptr.values()) if (!p.dead) b |= p.bits || 0;
+    let b = 0; for (const p of INPV.ptr.values()) if (!p.dead) b = this.join(b, p.bits || 0);
     // optional sprint lock: one tap on Dash keeps Cinder sprinting while a direction is held
     if (Save.d.opts.sprint) { if (b & IN.A) INPV.lock = 1; else if (!(b & (IN.L | IN.R))) INPV.lock = 0; if (INPV.lock) b |= IN.A; }
     this.src('tc', b); this.draw();
@@ -125,7 +132,7 @@ const Input = {
     p.x = x; p.y = y; const u = INPV.u, W = Game.W, swim = W && W.P.swim;
     if (!p.side) {
       const stick = Save.d.opts.stick; let dx, dy, b = 0;
-      if (stick) { dx = x - p.bx; dy = y - p.by; const d = Math.hypot(dx, dy), R = 50 * u; if (d > R) { p.bx += dx * (1 - R / d); p.by += dy * (1 - R / d); dx = x - p.bx; dy = y - p.by; this.stickAt(p.bx, p.by); } this.knob(dx, dy, 1); if (d < 11 * u) { p.bits = 0; return; } b = this.dir(dx, dy, p.bits, swim, 0); }
+      if (stick) { dx = x - p.bx; dy = y - p.by; const d = Math.hypot(dx, dy), R = 40 * u; if (d > R) { p.bx += dx * (1 - R / d); p.by += dy * (1 - R / d); dx = x - p.bx; dy = y - p.by; this.stickAt(p.bx, p.by); } this.knob(dx, dy, 1); if (d < 11 * u) { p.bits = 0; return; } b = this.dir(dx, dy, p.bits, swim, 0); }
       else { dx = x - INPV.cx; dy = y - INPV.cy; b = this.dir(dx, dy, p.bits, swim, 1); }
       p.bits = b; return;
     }
@@ -152,7 +159,7 @@ const Input = {
     if (a > (up ? 124 : 130)) return IN.U | (a < 157 ? h : 0); return h;
   },
   stickAt(x, y) { INPV.stk.style.transform = `translate3d(${x - INPV.sx}px,${y - INPV.sy}px,0)`; },
-  knob(x, y, on) { if (!INPV.knob) return; const m = 50 * INPV.u, d = Math.hypot(x, y), k = d > m ? m / d : 1; INPV.knob.style.transform = `translate3d(${x * k}px,${y * k}px,0) scale(${on ? 1 : .92})`; INPV.stk.classList.toggle('on', !!on); if (!on) INPV.stk.style.transform = ''; },
+  knob(x, y, on) { if (!INPV.knob) return; const m = 40 * INPV.u, d = Math.hypot(x, y), k = d > m ? m / d : 1; INPV.knob.style.transform = `translate3d(${x * k}px,${y * k}px,0) scale(${on ? 1 : .92})`; INPV.stk.classList.toggle('on', !!on); if (!on) INPV.stk.style.transform = ''; },
   // reflect pressed state on the buttons (class changes only when something changed)
   draw() { const n = this.tc, d = n ^ INPV.prev; if (!d) return; INPV.prev = n; for (const k in INPV.el) if (d & IN[k]) INPV.el[k].classList.toggle('dn', !!(n & IN[k])); if (d & 15 && INPV.stk) for (const k of 'LRUD') INPV.stk.classList.toggle('s' + k, !!(n & IN[k])); },
   // called by the HUD every frame: power icon and contextual Up/Down hints
@@ -176,16 +183,15 @@ const Input = {
     const nav = b & 15 | (B(0) ? 16 : 0) | (B(1) ? 32 : 0) | (B(9) ? 64 : 0) | (B(4) ? 128 : 0) | (B(5) ? 256 : 0), was = INPV.nav || 0, ed = nav & ~was; INPV.nav = nav; if (nav) this.use('pad');
     if (UI.active()) {
       const k = nav & 1 ? 'L' : nav & 2 ? 'R' : nav & 4 ? 'U' : nav & 8 ? 'D' : ''; if (k && k !== INPV.repK) { INPV.rep = .32; UI.nav(k); } else if (k && (INPV.rep -= V.dt) <= 0) { INPV.rep = .11; UI.nav(k); } INPV.repK = k;
-      if (ed & 16) UI.nav('ok'); else if (ed & 32) UI.nav('back'); else if (ed & 64) UI.nav('pause'); else if (ed & 128) UI.nav('pgl'); else if (ed & 256) UI.nav('pgr'); INPV.mask = b; return;
+      if (ed & 16) UI.nav('ok'); else if (ed & 32) UI.nav('back'); else if (ed & 64) UI.nav('pause'); else if (ed & 128) UI.nav('pgl'); else if (ed & 256) UI.nav('pgr'); INPV.mask = b & ~15; return;
     }
     if (ed & 64) { Game.pause(); INPV.mask = b; return; }
     if (INPV.mask === -1) INPV.mask = b & ~15; INPV.mask &= b; this.src('gp', b & ~INPV.mask);          // buttons still held from a menu do not leak into the game
   },
 
   // ------------------------------------------------------------- haptics
-  buzz(p) { try { if (Save.d.opts.haptic && navigator.vibrate && this.kind === 'touch' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(p); } catch (e) {} },
+  buzz(p) { try { const n = performance.now(), d = p.length ? p.reduce((a, b) => a + b, 0) : p; if (d < (INPV.bzT || 0) - n) return; INPV.bzT = n + d; if (Save.d.opts.haptic && navigator.vibrate && this.kind === 'touch' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(p); } catch (e) {} },
   haptic(e) {
-    if (e.t === 'land') { if (e.v > 335) this.buzz(12); return; } if (e.t === 'fever') { if (e.on) this.buzz([14, 30, 14, 30, 24]); return; } if (e.t === 'thud' && !e.big) return; if (e.t === 'box') { this.buzz(8); return; }
-    const p = INPHAP[e.t]; if (p) this.buzz(p);
+    const t = e.t, p = t === 'land' ? e.v > 335 && 12 : t === 'fever' ? e.on && [14, 30, 14, 30, 24] : t === 'thud' && !e.big || t === 'kill' && e.how === 'stomp' ? 0 : t === 'coin' ? e.n >= 10 && [8, 20, 10] : t === 'box' ? 8 : INPHAP[t]; if (p) this.buzz(p);
   },
 };

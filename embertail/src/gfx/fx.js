@@ -35,7 +35,7 @@ for (let v = 0; v < 3; v++) FX_SPR['chip' + v] = [10, 10, (g, c) => {   // terra
 }];
 const FX_KEY = new Map();                           // key → recipe, so sprites can be rebuilt after a resize
 function fxK(kind, col = '#ffffff') { const key = 'fx' + kind + col; if (!FX_KEY.has(key)) { const [w, h, f, res] = FX_SPR[kind]; FX_KEY.set(key, [w, h, (g, W, H) => { g.translate(W / 2, H / 2); f(g, col); }, res || 1]); } return key; }
-const fxSprite = key => { const S = SPR.get(key); if (S) return S; const q = FX_KEY.get(key); return spr(key, q[0], q[1], q[2], q[3]); };
+const fxSprite = key => { const S = SPR.get(key); if (S) { S.u = V.ep; return S; } const q = FX_KEY.get(key); return spr(key, q[0], q[1], q[2], q[3]); };
 
 // ---------------------------------------------------------------- emitters
 // one particle; o: {vx,vy,g,dr(ag),r,vr,s0,s1,l,lay,add,dir(orient to velocity),flip,al,sway}
@@ -53,7 +53,7 @@ const fxShape = o => { if (fxO.length > 40) fxO.shift(); o.t = 0; fxO.push(o); r
 const fxRing = (x, y, r0, r1, w, col, l = .35, o = {}) => fxShape({ k: 'ring', x, y, r0, r1, w, col, l, fl: 1, rot: 0, lay: 0, ...o });
 const fxHit = (x, y, r, col = '#ffd23f', l = .16, lay = 1) => fxShape({ k: 'hit', x, y, r, col, l, lay, rot: fxR() * TAU });
 const fxShake = (a, x, y) => { const d = Math.hypot(x - V.x - V.vw / V.zoom / 2, y - V.y - V.vh / V.zoom / 2) / 260, k = a * clamp(1.35 - d, 0, 1); if (k > .03) shake(k); };
-const fxFlash = (a, c) => { if (a > V.flash || V.flash < .02) { V.flash = Math.max(V.flash, a); V.flashC = c; } };
+const fxFlash = (a, c) => { if (V.noShake) a *= .35; if (a > V.flash || V.flash < .02) { V.flash = Math.max(V.flash, a); V.flashC = c; } };
 const fxAt = (t, fn) => fxM.push({ t, fn });         // run fn after t seconds
 const fxDust = th => mix(mix(th.top, th.bodyHi, .35), '#ffffff', th.dark > .3 ? .15 : .66);
 const fxChips = (th, c) => [0, 1, 2].map(v => fxK('chip' + v, c));
@@ -184,6 +184,7 @@ const FX_EV = {
   laser(e) { fxB(4, fxK('line', '#ff8a9a'), e.x, e.y, 0, 3.14, 50, 120, { l: .2, s0: .6, dir: 1, lay: 1 }); },
   crackle(e) { fxB(4, fxK('ice', '#c4f2ff'), e.x, e.y, 1.57, .8, 10, 50, { l: .5, s0: .35, g: 380, vr: 8, lay: 1 }); },
   riseStart(e, W) { shake(.7); fxFlash(.22, '#ff6a1e'); fxWord(W.rise && !W.rise.vert && W.L.def.rise && W.L.def.rise.to === W.L.def.rise.from ? 'GO!' : 'HURRY!', 2.5, 3, 1.4, 3); }, wallStart(e) { shake(.7); fxFlash(.22, '#8a3cff'); fxWord('RUN!', 2.8, 4, 1.4, 3); },
+  toll(e) { for (let i = 0; i < 3; i++) fxAt(i * .62, () => { shake(.42 - i * .08); fxRing(e.x, e.y, 14, 190 - i * 30, 7 - i, '#ffe2a0', .8, { lay: 1 }); fxRing(e.x, e.y, 8, 110, 4, '#ffffff', .6, { lay: 1 }); }); },
   bossStart(e, W, P) { shake(.45); }, roar(e) { fxShake(.4, e.x, e.y); for (let i = 0; i < 4; i++) fxAt(i * .09, () => fxRing(e.x, e.y, 14, 74 + i * 8, 2.8, i & 1 ? '#ffffff' : '#ffc0a0', .45)); fxB(10, fxK('line', '#ffffff'), e.x, e.y, 0, 3.14, 160, 280, { l: .35, s0: 1.2, dr: 2, dir: 1, al: .7, lay: 1 }); },
   bossHit(e) { hitstop(.12); shake(.35); fxFlash(.2, '#ffffff'); fxHit(e.x, e.y, 32, '#ffd23f', .2); fxRing(e.x, e.y, 8, 66, 7, '#fff3c8', .4, { lay: 1 }); fxRing(e.x, e.y, 4, 40, 4, '#ff9a3c', .34, { lay: 1 }); fxB(9, fxK('star5', '#ffe15a'), e.x, e.y, -1.57, 1.8, 90, 240, { l: .8, s0: 1, g: 330, vr: 10, lay: 1 }); fxB(12, fxK('line', '#ffe9a0'), e.x, e.y, 0, 3.14, 140, 340, { l: .32, s0: 1.4, dr: 3, dir: 1, add: 1, lay: 1 }); },
   bossPhase(e) { shake(.5); fxFlash(.24, '#ff5a3a'); for (let i = 0; i < 3; i++) fxAt(i * .12, () => fxRing(e.x, e.y + 14, 16, 130, 6, ['#ff8a5a', '#ffd0a0', '#ffffff'][i], .6, { lay: 1 })); fxB(16, fxK('ember', '#ff5a2a'), e.x, e.y + 14, 0, 3.14, 60, 220, { l: .8, s0: 1.2, dr: 1.6, g: -40, lay: 1 }); },
@@ -216,11 +217,25 @@ function fxShapeDraw(g, o, W) {
 // banner words sit in a calm band of the screen (upper third, or below the hero when he is up there)
 function fxWord(str, s, h, l, pri = 0) { for (const q of fxT) if (q.k === 'w') { if (q.pri > pri && q.t < q.l * .7) return; q.t = Math.max(q.t, q.l * .85); } fxPop(str, 0, 0, s, h, { l, vy: 0, k: 'w', wave: .5 }); fxT[fxT.length - 1].pri = pri; }
 
+// what warm() prepares: [text, heats], [event, extras, only when the stage has this]
+const FX_SAY = [['x0123456789!', [0, 1, 2, 3]], ['+0123456789', [6]], ['NICE!', [1]], ['BLAZING!', [3]], ['WILDFIRE!', [4]]];
+const FX_WARM = [['jump', { hi: 1 }], ['land', { v: 360 }], ['coin', { n: 1 }], ['box', { item: 'coin' }], ['stomp', {}], ['kill', { how: 'stomp' }], ['wallJump', {}], ['dash', {}], ['poundLand', {}], ['kill', { how: 'dash' }], ['brick', {}], ['coin', { n: 10 }], ['hurt', {}], ['kill', {}], ['spring', { hi: 1 }], ['orb', {}], ['check', {}], ['power', { k: 'berry' }], ['kick', {}], ['clank', {}],
+  ['fever', { on: 1 }], ['relic', {}], ['bubble', {}], ['respawn', {}], ['splash', { v: 300 }], ['stroke', {}], ['riseStart', {}, 'rise'], ['wallStart', {}, 'wall'], ['bloom', {}, 'bloom'], ['roar', {}, 'arena'], ['bossHit', {}, 'arena'], ['bossPhase', {}, 'arena'], ['bossDying', {}, 'arena'], ['bossDead', {}, 'arena'], ['goal', { h: .5 }]];
 const FX = {
   n: 0, em: {},
   reset() { this.n = fxN = 0; fxO.length = fxT.length = fxM.length = 0; this.em = {}; },
   every(k, dt, per) { const v = (this.em[k] || 0) + dt; if (v < per) { this.em[k] = v; return 0; } this.em[k] = v % per; return 1; },
   event(ev, W) { const f = FX_EV[ev.t]; if (f) f(ev, W, W.P, themeOf(W)); },
+  // rehearse every loud moment off stage, so that no sprite has to be painted while it happens
+  *warm(W) {
+    for (const [s, hs] of FX_SAY) for (const h of hs) for (const c of s) { fxGlyph(c, h); yield; }
+    for (const [t, o, c] of W.L.def.power ? [['power', { k: W.L.def.power }], ...FX_WARM] : FX_WARM) {
+      if (c && !W.L[c] && !W.L.def[c]) continue; const n = fxN, O = fxO.splice(0), X = fxT.splice(0), M = fxM.splice(0), { hs, trauma, flash, flashC } = V, P = W.P, f = W.fever, ov = P.over, { e, eC } = SKY;
+      try { FX_EV[t]({ t, x: V.x + V.vw / V.zoom / 2, y: V.y + V.vh / V.zoom / 2, dir: 1, d: 1, dx: 1, dy: 0, w: 14, h: 14, how: '', ...o }, W, P, themeOf(W)); for (const m of fxM.splice(0)) m.fn();
+      if (t === 'fever') W.fever = 1; if (o.k === 'over') P.over = 1; for (let l = 0; l < 3; l++) this.draw(NOG, l); if (W.fever !== f || P.over !== ov) { SKY.e = 1; skyEnergy(NOG, W, 0); } } finally { W.fever = f; P.over = ov; SKY.e = e; SKY.eC = eC;
+      fxN = n; fxO.length = fxT.length = fxM.length = 0; fxO.push(...O); fxT.push(...X); fxM.push(...M); Object.assign(V, { hs, trauma, flash, flashC }); } yield;
+    }
+  },
   // continuous emitters tied to what the hero is doing
   ambient(dt, W) {
     const P = W.P, th = themeOf(W), cx = P.x + 5, fy = P.y + 15, full = V.fx > 1, av = Math.abs(P.vx), play = P.st === 'play';

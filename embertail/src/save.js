@@ -10,14 +10,28 @@ const newSave = () => ({
   opts: { music: .7, sfx: .9, mute: 0, haptic: 1, shake: 1, quality: 'auto', q: 1, stick: 0, size: 1, alpha: .55, swap: 0, assist: 0, ghost: 1, timer: 1, speed: 1 },
 });
 const Save = {
-  d: newSave(), ok: true,
+  d: newSave(), ok: true, raw: null, lost: 0,       // raw = the text this tab last read or wrote; lost = the stored journey could not be read
   load() {
-    try { const s = localStorage.getItem(SKEY); if (s) this.d = this.fix(JSON.parse(s)); localStorage.setItem(SKEY + '.t', '1'); this.ok = localStorage.getItem(SKEY + '.t') === '1'; } catch (e) { this.ok = false; }
+    let s = null; try { s = this.raw = localStorage.getItem(SKEY); } catch (e) {}
+    if (s) try { this.d = this.fix(JSON.parse(s)); } catch (e) { this.lost = 1; try { this.d = this.fix(JSON.parse(localStorage.getItem(SKEY + '.bak'))); } catch (x) {} }
+    this.ok = this.probe(); if (this.ok && s) try { localStorage.setItem(SKEY + (this.lost ? '.bad' : '.bak'), s); } catch (e) {} if (this.ok && this.lost) this.write();
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
     return this.d;
   },
-  fix(o) { const n = newSave(); if (!o || typeof o !== 'object') return n; const r = { ...n, ...o, opts: { ...n.opts, ...(o.opts || {}) }, stats: { ...n.stats, ...(o.stats || {}) } }; r.unlocked = { '1-1': 1, ...(o.unlocked || {}) }; if (!Array.isArray(r.skins) || !r.skins.length) r.skins = ['ember']; if (!Array.isArray(r.trails) || !r.trails.length) r.trails = ['spark']; if (!r.skins.includes('ember')) r.skins.unshift('ember'); if (!r.trails.includes('spark')) r.trails.unshift('spark'); return r; },
-  write() { try { localStorage.setItem(SKEY, JSON.stringify(this.d)); this.ok = true; } catch (e) { this.ok = false; } },
+  probe() { try { localStorage.setItem(SKEY + '.t', '1'); return localStorage.getItem(SKEY + '.t') === '1'; } catch (e) { return false; } },
+  // any object → a playable save: wrong types fall back to defaults, fields from a newer version are kept
+  fix(o) {
+    const n = newSave(), ob = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, num = (v, d = 0, a = 0, b = 1e12) => typeof v === 'object' || !Number.isFinite(+v) ? d : clamp(+v, a, b), int = (v, d, a, b) => Math.floor(num(v, d, a, b)); o = ob(o);
+    const r = { ...n, ...o, unlocked: { '1-1': 1 }, secrets: {}, stages: {}, seen: { ...ob(o.seen) }, stats: { ...ob(o.stats) }, opts: { ...n.opts, ...ob(o.opts) } }, own = (k, id) => Object.prototype.hasOwnProperty.call(ob(o[k]), id) ? o[k][id] : 0; r.coins = int(o.coins); r.earned = Math.max(r.coins, int(o.earned)); r.done = o.done ? 1 : 0; for (const k in n.stats) r.stats[k] = num(r.stats[k]);
+    for (const id of STAGE_IDS) { if (own('unlocked', id)) r.unlocked[id] = 1; if (own('secrets', id)) r.secrets[id] = 1; const s = own('stages', id); if (s && typeof s === 'object') r.stages[id] = { ...s, c: s.c ? 1 : 0, r: int(s.r) & 7, t: int(s.t), s: int(s.s), k: int(s.k), d: int(s.d) }; }
+    for (const [k, one, L, d] of [['skins', 'skin', SKINS, 'ember'], ['trails', 'trail', TRAILS, 'spark']]) { r[k] = [...new Set([d, ...(Array.isArray(o[k]) ? o[k] : []).filter(q => typeof q === 'string')])]; if (!r[k].includes(o[one]) || !L.some(q => q.id === o[one])) r[one] = d; }
+    if (!STAGE_IDS.includes(r.last) || !r.unlocked[r.last]) r.last = '1-1';
+    const q = r.opts, lim = { music: [0, 1], sfx: [0, 1], q: [.4, 1], size: [.8, 1.35], alpha: [.15, 1], speed: [.7, 1] }; for (const k in lim) q[k] = num(q[k], n.opts[k], ...lim[k]); for (const k of ['mute', 'haptic', 'shake', 'stick', 'swap', 'assist', 'ghost', 'timer', 'sprint']) q[k] = q[k] && q[k] !== '0' ? 1 : 0; if (!['auto', 'ultra', 'high', 'battery'].includes(q.quality)) q.quality = 'auto';
+    const P = ob(q.pos); q.pos = Object.keys(P).length ? { lx: num(P.lx, 0, -1, 1), ly: num(P.ly, 0, -1, 1), rx: num(P.rx, 0, -1, 1), ry: num(P.ry, 0, -1, 1) } : null; return r;
+  },
+  write() { try { const s = JSON.stringify(this.d); localStorage.setItem(SKEY, s); this.raw = s; this.ok = true; } catch (e) { if (this.ok) UI.toast('Saving stopped working. Copy your save code in Settings', 6); this.ok = false; } },
+  // another tab may have written a newer journey: take it over before changing anything, so an old tab can never bring back old progress
+  sync() { try { const s = localStorage.getItem(SKEY); if (!s || s === this.raw) return 0; this.d = this.fix(JSON.parse(s)); this.raw = s; return 1; } catch (e) { return 0; } },
   st(id) { return this.d.stages[id] || (this.d.stages[id] = { c: 0, r: 0, t: 0, s: 0, k: 0, d: 0 }); },
   relicCount(w) { let n = 0; for (const id in this.d.stages) if (!w || +id[0] === w) { const r = this.d.stages[id].r; n += (r & 1) + (r >> 1 & 1) + (r >> 2 & 1); } return n; },
   medal(id, ms) { const t = ms !== undefined ? ms : (this.d.stages[id] || {}).t, p = PAR[id]; if (!t || !p) return 0; return t <= p[0] * 1000 ? 3 : t <= p[1] * 1000 ? 2 : t <= p[2] * 1000 ? 1 : 0; },
@@ -32,7 +46,7 @@ const Save = {
   },
   sum(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); },
   parse(code) {                                     // returns save object or throws Error(message)
-    const m = String(code).replace(/\s+/g, '').match(/^EMBER1\.([\w-]+)\.(\w+)$/); if (!m) throw new Error('That does not look like an Embertail code.'); if (this.sum(m[1]) !== m[2]) throw new Error('The code is incomplete or was changed. Copy all of it and try again.');
+    const q = String(code).replace(/\s+/g, ''), m = q.match(/^EMBER1\.([\w-]+)\.(\w+)$/); if (!m && !/^EMBER1\./.test(q)) throw new Error('That does not look like an Embertail code.'); if (!m || this.sum(m[1]) !== m[2]) throw new Error('The code is incomplete or was changed. Copy all of it and try again.');
     const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))), n = v => parseInt(v || '0', 36) || 0, d = newSave();
     d.coins = +o.c || 0; d.earned = +o.e || 0; d.last = STAGES[o.l] ? o.l : '1-1'; d.skins = o.k; d.trails = o.a; d.skin = o.u; d.trail = o.w; d.done = o.f; d.stats = o.s; d.opts = o.o; d.seen = o.n || {};
     String(o.z).split(';').forEach((q, i) => { if (!q) return; const id = STAGE_IDS[i], v = q.split(',').map(n), f = v[0]; if (f & 16) d.unlocked[id] = 1; if (f & 32) d.secrets[id] = 1; if (v.length > 1 || f & 15) d.stages[id] = { c: f & 1, r: f >> 1 & 7, t: v[1] || 0, s: v[2] || 0, k: v[3] || 0, d: v[4] || 0 }; });
