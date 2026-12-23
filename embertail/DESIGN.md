@@ -41,7 +41,9 @@ Only edit files you own. If a shared file has a bug or lacks a hook, say so in y
 * `node tools/map.mjs 1-1 /tmp/m.png` entire stage in strips with column rulers.
 * `node tools/solve.mjs 1-1 [--walk] [--relics]` A* over the real physics: proves completable, reports where it got stuck.
 * `node tools/bossbot.mjs bossX --k 26` Monte-Carlo bot that must beat a boss. `node tools/fuzz.mjs sink|1-1` random-input torture test.
-* `node tools/lint.mjs 1-1` blueprint mistakes (floating objects, bad pipe names, relic count). `node tools/softlock.mjs 1-1` finds places you cannot finish from. `node tools/par.mjs` solves many stages in parallel, `node tools/e2e.mjs` replays the solutions in the real browser build.
+* `node tools/lint.mjs 1-1` blueprint mistakes (floating objects, bad pipe names, relic count). `node tools/softlock.mjs 1-1` wanders off the proven route and checks every spot can get back.
+* `node tools/prove.mjs 1-1 [--only solve,jump,slow,fuzz,softlock,boss] [--jobs 1] [--secs 60]` the whole proof for a stage: finish without damage, 3 relics there and back, secret exit, 6% weaker jump, inputs that change only every 150 ms, random-input torture, softlock hunt, boss fight. Writes tapes to `test/tapes`. Re-run after ANY change to a stage, `src/sim` or a boss.
+* `node tools/par.mjs --tapes --write` medal times from those tapes. `node tools/e2e.mjs 1-1 --html x.html` replays a tape through the real built game in Chromium, boss included.
 * `node build.mjs /tmp/mine.html` to build elsewhere. **Never write to `embertail.html`** from an agent; write temp files under a private /tmp folder.
 The machine has 4 cores shared by several workers: never run more than 2 heavy commands at once; keep commands under a minute.
 

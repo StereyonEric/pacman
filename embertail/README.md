@@ -25,13 +25,11 @@ Progress is written to `localStorage` the moment it changes. Browsers keep a sep
 
 ```
 node build.mjs                    # src/ → embertail.html
-node tools/solve.mjs 3-2 --relics # prove a stage: finish, relics, secret exit (real physics, no damage)
-node tools/bossbot.mjs bossRoc    # prove a boss can be beaten
-node tools/softlock.mjs 3-2       # look for places you could get stuck
-node tools/fuzz.mjs               # random input against the collision code
-node tools/lint.mjs               # blueprint mistakes
-node tools/par.mjs --write        # solve everything, write tapes and medal times
-node tools/e2e.mjs                # replay those tapes through the built game in Chromium
+node tools/prove.mjs              # prove every stage and boss on the real physics (about 15 minutes; add ids to narrow it)
+node tools/par.mjs --tapes --write  # medal times from the recorded solutions
+node tools/e2e.mjs                # replay the solutions through the built game in Chromium
+node tools/shot.mjs x.png --stage 3-2 --at 20,60   # screenshot any spot
+node tools/map.mjs 3-2 x.png      # a whole stage as one picture
 ```
 
 `DESIGN.md` holds the full contract: physics numbers, blueprint legend, events, art direction and the campaign plan. The simulation in `src/sim` and `src/levels` never touches the DOM, which is what lets the tools and the game run exactly the same code.

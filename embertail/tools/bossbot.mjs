@@ -1,6 +1,6 @@
 // Monte-Carlo rollout bot that fights a boss through the real simulation.
 //   node tools/bossbot.mjs bossGeodon [--secs 100] [--runs 1] [--pow plasma] [--theme cave] [--k 26]   (or a stage id: 2-4)
-// Reports win time, damage taken and the time of each phase. Tape via --json f.json. Runs on one core; use --seed n to run copies in parallel.
+// Reports win time, damage taken and the time of each phase. Tape via --json f.json. --from test/tapes/2-4.json fights straight after that run-up, so the tape covers the whole stage. Runs on one core; use --seed n to run copies in parallel.
 import { loadSim } from './load.mjs'; import fs from 'fs';
 const S = loadSim(), { IN, DT, T, EN } = S, av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; };
 let id = av[0]; const pack = t => { const o = []; for (const b of t) { if (o.length && o[o.length - 1][0] === b) o[o.length - 1][1]++; else o.push([b, 1]); } return o; };
@@ -19,6 +19,8 @@ export function fight(W, { secs = 100, K = 26, seed = 1, H = 11 } = {}) {
   return { win: W.state === 'win', secs: +(W.t - t0).toFixed(1), hits: W.hits, dead: W.P.st === 'dead', log, tape };
 }
 if (process.argv[1].endsWith('bossbot.mjs')) for (let r = 0; r < +val('runs', 1); r++) {
-  const W = S.newWorld(id, { maxHp: 3 }); W.quiet = 1; if (val('pow')) S.givePower(W, val('pow')); if (id !== '9-2') { const A = W.L.arena; W.P.x = A.x0 + 40; W.P.y = A.y1 - 3 * T - 40; W.cp.x = W.P.x; W.cp.y = W.P.y; } const pre = []; for (let i = 0; i < 400 && W.arena === 0; i++) { pre.push(IN.R); S.stepWorld(W, IN.R); }
+  const W = S.newWorld(id, { maxHp: 3 }); W.quiet = 1; const pre = [];
+  if (val('from')) { for (const b of JSON.parse(fs.readFileSync(val('from'), 'utf8')).flatMap(([b, n]) => Array(n).fill(b))) { if (W.arena === 1) break; pre.push(b); S.stepWorld(W, b); } if (W.arena !== 1) throw new Error('that tape does not reach the arena'); }   // whole stage in one tape
+  else { if (val('pow')) S.givePower(W, val('pow')); if (id !== '9-2') { const A = W.L.arena; W.P.x = A.x0 + 40; W.P.y = A.y1 - 3 * T - 40; W.cp.x = W.P.x; W.cp.y = W.P.y; } for (let i = 0; i < 400 && W.arena === 0; i++) { pre.push(IN.R); S.stepWorld(W, IN.R); } }
   const t = Date.now(), f = fight(W, { secs: +val('secs', 100), K: +val('k', 26), seed: +val('seed', 1) + r }); if (val('json')) fs.writeFileSync(val('json'), JSON.stringify(pack([...pre, ...f.tape]))); delete f.tape; console.log(JSON.stringify({ boss: av[0], ...f, wall: ((Date.now() - t) / 1000).toFixed(0) + 's' }));
 }
