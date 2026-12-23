@@ -54,7 +54,7 @@ function cloneW(W) {
   if (W.rise) o.rise = { ...W.rise }; if (W.wall) o.wall = { ...W.wall };
   W.shared = o.shared = 1; return o;
 }
-const areaAt = (W, x) => { for (const a of W.L.areas) if (x >= a.x0 - 24 && x < a.x1 + 24) return a; return W.L.areas[0]; };
+const areaAt = (W, x) => { for (const a of W.L.areas) if (x >= a.l && x < a.r) return a; return W.L.areas[0]; };
 
 // ---------------------------------------------------------------- tile queries
 function tAt(W, c, r) {
@@ -411,6 +411,7 @@ function touchTiles(W, P, inp) {
     else if (t === SPIKED && P.y < r * T + 9) hurt(W, 'spike', c * T + 8);
   }
   if (P.st !== 'play') return;
+  if (tAt(W, Math.floor((P.x + 5) / T), Math.floor((P.y + 8) / T)) === FAKE) { if (!(W.fkT > W.t - 6)) emit(W, 'secret', P.x + 5, P.y + 8); W.fkT = W.t; }
   const ly = P.y + 11, lq = liqAt(W, P.x + 5, ly);
   if (lq === LAVA && P.over <= 0) return pitFall(W, 'lava');
   if (lq === LAVA && P.over > 0) { P.vy = -330; P.dashN = 1; P.jumping = 0; P.cut = 0; P.ground = 0; emit(W, 'splash', P.x + 5, P.y + 15, { lava: 1, v: 200 }); }

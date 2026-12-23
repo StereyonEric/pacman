@@ -267,7 +267,7 @@ EN.item = {
   hit(W, e, P) { if (!e.still && e.tm < .18) return; e.dead = 1; givePower(W, e.k); },
 };
 EN.spark = { kind: 'trig', w: 9, h: 9, m: -3, upd(W, e, P) { e.tm += DT; e.vy = Math.min(e.vy + 620 * DT, 240); if (W.fever > 0 && e.tm > .4) { const dx = P.x - e.x, dy = P.y + 3 - e.y, d = Math.hypot(dx, dy) || 1; if (d < 110) { e.vx = dx / d * 220; e.vy = dy / d * 220; e.x += e.vx * DT; e.y += e.vy * DT; return; } } if (moveX(W, e, e.vx * DT)) e.vx *= -.6; const r = moveY(W, e, e.vy * DT); if (r > 0) { e.vy *= -.55; e.vx *= .8; } else if (r < 0) e.vy = 0; if (e.tm > 6) e.dead = 1; }, hit(W, e) { if (e.tm < .25) return; e.dead = 1; coinPickup(W, 1, e.x + 4, e.y + 4); } };
-EN.sign = { kind: 'deco' };
+EN.sign = { kind: 'trig' };
 EN.lamp = { kind: 'deco' };
 EN.start = { kind: 'deco', w: 10, h: 15 };
 // pipes: 2 tiles wide, auto-extend down to ground. opts: to:'id' (another pipe's name), name, warp:'4-1', plant:1

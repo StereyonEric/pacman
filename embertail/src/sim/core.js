@@ -90,8 +90,9 @@ function compileStage(id) {
     A.list = segs; A.fill = fill; blocks.push(A);
   }
   if (errs.length) throw new Error(errs.join('\n'));
-  const H = Math.max(...blocks.map(b => b.h)), GAPC = 3;
-  const Wd = blocks.reduce((a, b) => a + b.w + GAPC, 0) - GAPC;
+  // rooms sit side by side in one grid; the rock between them is wide enough that a narrow room never shows its neighbour
+  const H = Math.max(...blocks.map(b => b.h)), side = b => Math.max(2, Math.ceil((36 - b.w) / 2)), gaps = blocks.map((b, i) => i < blocks.length - 1 ? 2 * Math.max(side(b), side(blocks[i + 1])) : 0);
+  const Wd = blocks.reduce((a, b, i) => a + b.w + gaps[i], 0);
   const L = {
     id, def: D, w: Wd, h: H, tiles: new Uint8Array(Wd * H), coins: new Uint8Array(Wd * H), flow: new Uint8Array(Wd * H),
     boxes: {}, ents: [], areas: [], start: null, arena: null, relics: 0,
@@ -137,7 +138,8 @@ function compileStage(id) {
       if (A.stack) sy += s.h; else sx += s.w;
     }
     ox += A.w;
-    if (A !== blocks[blocks.length - 1]) { for (let r = 0; r < H; r++) for (let c = 0; c < GAPC; c++) L.tiles[r * Wd + ox + c] = SOLID; ox += GAPC; }
+    const gp = gaps[blocks.indexOf(A)]; for (let r = 0; r < H; r++) for (let c = 0; c < gp; c++) L.tiles[r * Wd + ox + c] = SOLID;
+    ox += gp; area.r = gp ? (ox - gp / 2) * T : 1e9; area.l = L.areas.length > 1 ? L.areas[L.areas.length - 2].r : -1e9;   // which area owns a column
   }
   if (errs.length) throw new Error(errs.join('\n'));
   // cells holding coins/entities/flow inherit water when surrounded by it

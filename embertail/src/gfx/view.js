@@ -57,16 +57,20 @@ function tileChanged(W, c, r) {
 }
 function drawChunks(g, W) {
   const n = CN * T, x0 = Math.floor(V.x / n), x1 = Math.floor((V.x + V.vw / V.zoom) / n), y0 = Math.floor(V.y / n), y1 = Math.floor((V.y + V.vh / V.zoom) / n);
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = chunk(W, x, y); g.drawImage(c.cv, x * n, y * n, c.cv.width / V.s, c.cv.height / V.s); }
+  // place chunks on whole device pixels (shared edges computed once) so no hairline seams appear
+  const k = V.s * V.zoom, X = c => Math.round((c * n - V.x) * k), Y = r => Math.round((r * n - V.y) * k); g.setTransform(1, 0, 0, 1, 0, 0);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g.drawImage(chunk(W, x, y).cv, 0, 0, n * V.s, n * V.s, X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y));
+  worldXf(g);
   const nx = W.P.face > 0 ? x1 + 1 : x0 - 1; for (let y = y0; y <= y1; y++) if (!CH.has(nx + ',' + y)) { chunk(W, nx, y); break; }   // prebuild one ahead per frame
 }
 
 // ---------------------------------------------------------------- camera
 function camBounds(W) { const A = W.L.arena; if (A && W.arena === 1) return [A.x0, A.x1, A.y0, A.y1]; const a = areaAt(W, W.P.x); return [a.x0, a.x1, a.y0, a.y1]; }
+const camPad = () => V.touch ? 32 : 0;               // extra ground shown below the level so thumbs rest on earth, not on the action
 function camera(W, dt, a, snap) {
   const P = W.P, px = lerp(P.px, P.x, a) + 5, py = lerp(P.py, P.y, a) + 8, [x0, x1, y0, y1] = camBounds(W);
   const tz = clamp(Math.max(W.arena === 1 ? V.vw / (x1 - x0) : 1, W.arena === 1 ? .86 : 1), .8, 1.12); V.zoom = snap ? tz : V.zoom + (tz - V.zoom) * Math.min(1, dt * 2.5);
-  const w = V.vw / V.zoom, h = V.vh / V.zoom, pad = V.touch ? 14 : 0;
+  const w = V.vw / V.zoom, h = V.vh / V.zoom, pad = camPad();
   const la = clamp(P.vx * .26 + P.face * 22, -64, 64); V.lx = snap ? la : V.lx + (la - V.lx) * Math.min(1, dt * 2.6);
   let tx = px + V.lx - w * .47;
   // vertical: re-anchor on landing, otherwise only follow near the edges
@@ -92,7 +96,7 @@ function drawLights(g, dark, th) {
     const S = glowSpr('#ffffff').cv; for (let i = 0; i < L.length; i += 5) { const r = L[i + 2] * k * 1.35; b.globalAlpha = Math.min(1, L[i + 4] * 1.3); b.drawImage(S, (L[i] - V.x) * k - r, (L[i + 1] - V.y) * k - r, r * 2, r * 2); } b.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(LB, 0, 0, V.cv.width, V.cv.height); worldXf(g);
   }
-  g.globalCompositeOperation = 'lighter'; for (let i = 0; i < L.length; i += 5) { g.globalAlpha = L[i + 4] * (dark > .02 ? .34 : .2); const r = L[i + 2]; g.drawImage(glowSpr(L[i + 3]).cv, L[i] - r, L[i + 1] - r, r * 2, r * 2); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.globalCompositeOperation = 'lighter'; for (let i = 0; i < L.length; i += 5) { g.globalAlpha = L[i + 4] * (dark > .02 ? .34 : .12); const r = L[i + 2]; g.drawImage(glowSpr(L[i + 3]).cv, L[i] - r, L[i + 1] - r, r * 2, r * 2); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
 }
 function worldXf(g) { const k = V.s * V.zoom; g.setTransform(k, 0, 0, k, -V.x * k, -V.y * k); }
 const ORDER = { deco: 0, plat: 1, haz: 2, trig: 3, relic: 3, foe: 4, boss: 5, shot: 6 };

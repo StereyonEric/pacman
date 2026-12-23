@@ -1,2 +1,235 @@
-// STUB — replaced by the UI engineer
-const HUD = { draw(g, W, dt) { g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); g.fillStyle = '#fff'; g.font = '14px sans-serif'; g.fillText(`HP ${W.P.hp}  coins ${W.coinsGot}  x${comboMult(W)}  combo ${W.combo}  ${W.time.toFixed(2)}`, 40, 24); }, event(ev, W) {} };
+// ============================================================================
+// ui/hud.js : the Ember typeface, shared icon art, and the in-game HUD (canvas).
+// The HUD keeps to a slim top strip; all text and icons are cached sprites, so a
+// frame costs a few dozen drawImage calls.
+// ============================================================================
+// ---------------------------------------------------------------- the "Ember" typeface
+// A chunky rounded display face drawn as strokes and compiled to a real TrueType font at boot, so that every
+// device shows the same lettering without shipping a font file. Lowercase letters are small caps.
+// glyph = width|stroke|stroke…  stroke = [c = closed][corner radius]:x,y[,own radius] …   (cap height = 10)
+const HUDF = {
+  A: '6.6|.9:0,0 3.3,10.5,1.1 6.6,0|1.3,3.1 5.3,3.1', B: '5.7|0,0 0,10|2.3:0,10 5,10 5,5.3 0,5.3|2.5:0,5.3 5.7,5.3 5.7,0 0,0', C: '6|3:6,7.4 6,10 0,10 0,0 6,0 6,2.6', D: '6.2|c.4:0,0 0,10 6.2,10,4.4 6.2,0,4.4',
+  E: '5|.7:5,10 0,10 0,0 5,0|0,5.1 4.2,5.1', F: '5|.7:5,10 0,10 0,0|0,4.8 4.1,4.8', G: '6.2|3:6.1,7.6 6.1,10 0,10 0,0 6.2,0 6.2,4.6,.4 3.6,4.6', H: '6|0,0 0,10|6,0 6,10|0,5 6,5', I: '0|0,0 0,10',
+  J: '4.4|2.2:4.4,10 4.4,0 0,0 0,2.6', K: '5.7|0,0 0,10|5.4,10 .2,4.7|2,6.4 5.7,0', L: '4.7|.7:0,10 0,0 4.7,0', M: '7.8|.5:0,0 .4,10.3 3.9,3.6 7.4,10.3 7.8,0', N: '6|.4:0,0 0,10 6,0 6,10',
+  O: '6.6|c3.3:0,0 6.6,0 6.6,10 0,10', P: '5.5|0,0 0,10|2.8:0,10 5.5,10 5.5,4.3 0,4.3', Q: '6.6|c3.3:0,0 6.6,0 6.6,10 0,10|4.2,2.4 6.9,-.9', R: '5.7|0,0 0,10|2.7:0,10 5.4,10 5.4,4.5 0,4.5|2.7,4.5 5.7,0',
+  S: '5.5|2.4:5.3,7.9 5.3,10 .1,10 .1,5.2 5.5,5.2 5.5,0 0,0 0,2.1', T: '6|0,10 6,10|3,10 3,0', U: '6|3:0,10 0,0 6,0 6,10', V: '6.2|.9:0,10 3.1,-.4 6.2,10', W: '9|.6:0,10 2.1,0 4.5,7.4 6.9,0 9,10',
+  X: '5.8|0,0 5.8,10|0,10 5.8,0', Y: '6|0,10 3,4.7 6,10|3,4.7 3,0', Z: '5.5|.6:0,10 5.5,10 0,0 5.5,0',
+  0: '5.4|c2.7:0,0 5.4,0 5.4,10 0,10', 1: '5.4|.5:1,7.9 3.3,10 3.3,0', 2: '5.4|2.6:0,7.7 0,10 5.3,10 5.3,5.4 0,0,.4 5.4,0', 3: '5.4|2.3:0,8.2 0,10 5,10 5,5.3 2.2,5.3|2.5:2.2,5.3 5.4,5.3 5.4,0 0,0 0,1.9',
+  4: '5.6|.5:4.1,0 4.1,10 0,2.9 5.7,2.9', 5: '5.4|.5:5,10 .5,10 .4,6|2.8:.4,6 5.4,6 5.4,0 0,0 0,1.8', 6: '5.4|2.6:5,8.3 5,10 0,10 0,0 5.4,0 5.4,5.8 0,5.8', 7: '5.4|.5:0,10 5.4,10 1.9,0',
+  8: '5.4|c2.3:.3,5.3 5.1,5.3 5.1,10 .3,10|c2.5:0,0 5.4,0 5.4,5.3 0,5.3', 9: '5.4|2.6:.4,1.7 .4,0 5.4,0 5.4,10 0,10 0,4.2 5.4,4.2',
+  '.': '0|0,0 0,0', ',': '.5|.5,.1 0,-1.7', ':': '0|0,1.6 0,1.6|0,6.4 0,6.4', ';': '.5|.5,.1 0,-1.7|.4,6.4 .4,6.4', '!': '0|0,10 0,3.6|0,0 0,0', '?': '4.8|2.4:0,8.2 0,10 4.8,10 4.8,5.3 2.3,5.3,1.4 2.3,3.4|2.3,0 2.3,0',
+  "'": '0|0,10 0,8.2', '’': '.5|.5,10 0,8', '"': '2.4|0,10 0,8.2|2.4,10 2.4,8.2', '-': '3|0,4.6 3,4.6', '–': '4.6|0,4.6 4.6,4.6', '—': '8|0,4.6 8,4.6', '+': '4.8|0,4.6 4.8,4.6|2.4,2.2 2.4,7', '×': '4|0,2.6 4,6.6|0,6.6 4,2.6',
+  '/': '4|0,-.6 4,10.6', '%': '8|1,0 7,10|c1.4:0,7.2 2.8,7.2 2.8,10 0,10|c1.4:5.2,0 8,0 8,2.8 5.2,2.8', '(': '2|2.2:2,11 0,8.6 0,1.4 2,-1', ')': '2|2.2:0,11 2,8.6 2,1.4 0,-1', '&': '6.4|1.8:6.4,4.4 4.6,0 0,0 0,4.6 4.4,6.8 4.4,10 .8,10 .8,6.8 6.2,0',
+  '#': '6|1.6,0 2.4,10|4.4,0 5.2,10|0,3.2 6,3.2|.6,6.9 6.6,6.9', '=': '4.6|0,2.9 4.6,2.9|0,6.3 4.6,6.3', '<': '3.6|.3:3.6,8 0,4.7 3.6,1.4', '>': '3.6|.3:0,8 3.6,4.7 0,1.4', '*': '4|2,10 2,5.6|0,9 4,6.6|0,6.6 4,9', '…': '6.4|0,0 0,0|3.2,0 3.2,0|6.4,0 6.4,0', '•': '.6|0,4.6 .6,4.6', '_': '5|0,-1 5,-1',
+  '→': '6|0,4.7 6,4.7|.3:3.2,7.7 6,4.7 3.2,1.7',
+};
+function hudFontBytes() {
+  const c5 = Math.cos(.55), s5 = Math.sin(.55), RX = 82, RY = 70, N = 7;   // slanted elliptic pen = brushed contrast
+  const pen_ = a => { const x = Math.cos(a) * RX, y = Math.sin(a) * RY; return [x * c5 - y * s5, x * s5 + y * c5]; };
+  const flat = (pts, closed, R) => {               // polyline with rounded corners → short segments
+    const n = pts.length, out = []; if (n < 3) return pts.map(p => [p[0], p[1]]);
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n]; if (!closed && (i === 0 || i === n - 1)) { out.push([p[0], p[1]]); continue; }
+      const la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]), ea = !closed && i === 1 ? 1 : .5, eb = !closed && i === n - 2 ? 1 : .5;
+      const r = Math.min(p[2] !== undefined ? p[2] : R, la * ea, lb * eb), A = [p[0] + (a[0] - p[0]) / la * r, p[1] + (a[1] - p[1]) / la * r], B = [p[0] + (b[0] - p[0]) / lb * r, p[1] + (b[1] - p[1]) / lb * r];
+      const k = r > 1 ? 7 : 3, c = .56; for (let j = 0; j <= k; j++) { const t = j / k, u = 1 - t, C1 = [A[0] + (p[0] - A[0]) * c, A[1] + (p[1] - A[1]) * c], C2 = [B[0] + (p[0] - B[0]) * c, B[1] + (p[1] - B[1]) * c]; out.push([0, 1].map(d => u * u * u * A[d] + 3 * u * u * t * C1[d] + 3 * u * t * t * C2[d] + t * t * t * B[d])); }
+    }
+    if (closed) out.push(out[0]); return out;
+  };
+  const glyph = (def, k, pen) => {                 // → {adv, contours}
+    const [w, ...st] = def.split('|'), side = 108 * (pen + .12), ox = side, cs = [];
+    for (const s of st) {
+      const m = s.match(/^(c?)([\d.]*):(.*)$/), pts = (m ? m[3] : s).split(' ').map(q => q.split(',').map(Number)), P = flat(pts, m && m[1], m ? +m[2] || 0 : 0).map(p => [p[0] * k + ox, p[1] * k + 72 * pen]);
+      for (let i = 0; i < Math.max(1, P.length - 1); i++) {
+        const a = P[i], b = P[i + 1] || a, dx = b[0] - a[0], dy = b[1] - a[1]; if (i && Math.abs(dx) + Math.abs(dy) < .5) continue;
+        const nx = dy || .001, ny = -dx, a0 = Math.atan2((-nx * s5 + ny * c5) * RY, (nx * c5 + ny * s5) * RX), c = [];   // capsule: two half pens joined at their tangents
+        for (let j = 0; j <= 2 * N + 1; j++) { const h = j > N, v = pen_(a0 + (h ? j - 1 : j) / N * Math.PI), e = h ? a : b; c.push([Math.round(e[0] + v[0] * pen), Math.round(e[1] + v[1] * pen)]); }
+        cs.push(c.reverse());
+      }
+    }
+    return { adv: Math.round(+w * k + side * 2), cs };
+  };
+  const list = [[0, { adv: 500, cs: [] }], [32, { adv: 300, cs: [] }], [160, { adv: 300, cs: [] }]];
+  for (const ch in HUDF) { const u = ch.codePointAt(0); list.push([u, glyph(HUDF[ch], 56, 1)]); if (ch >= 'A' && ch <= 'Z') list.push([u + 32, glyph(HUDF[ch], 44, .9)]); }
+  list.sort((a, b) => a[0] - b[0]);
+  // ---- sfnt writer
+  const u16 = (o, ...v) => { for (const x of v) o.push(x >> 8 & 255, x & 255); }, u32 = (o, ...v) => { for (const x of v) o.push(x >>> 24 & 255, x >>> 16 & 255, x >>> 8 & 255, x & 255); };
+  const glyf = [], loca = [], hmtx = []; let mp = 0, mc = 0;
+  for (const [, G] of list) {
+    u32(loca, glyf.length); const xs = G.cs.flat().map(p => p[0]), ys = G.cs.flat().map(p => p[1]); G.x0 = xs.length ? Math.min(...xs) : 0; u16(hmtx, G.adv, G.x0 & 65535); if (!xs.length) continue;
+    u16(glyf, G.cs.length, G.x0 & 65535, Math.min(...ys) & 65535, Math.max(...xs) & 65535, Math.max(...ys) & 65535); let e = -1; for (const c of G.cs) { e += c.length; u16(glyf, e); } u16(glyf, 0); mp = Math.max(mp, xs.length); mc = Math.max(mc, G.cs.length);
+    for (let i = 0; i < xs.length; i++) glyf.push(1); let q = 0; for (const x of xs) { u16(glyf, (x - q) & 65535); q = x; } q = 0; for (const y of ys) { u16(glyf, (y - q) & 65535); q = y; } while (glyf.length & 3) glyf.push(0);
+  }
+  u32(loca, glyf.length); const ng = list.length, tb = {}, t = n => tb[n] = [];
+  { const o = t('OS/2'); u16(o, 3, 520, 800, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350, 50, 300, 0); for (let i = 0; i < 10; i++) o.push(0); u32(o, 3, 0, 0, 0); o.push(69, 77, 66, 82); u16(o, 64, 32, 0x2192, 830, 65366, 0, 900, 200); u32(o, 1, 0); u16(o, 545, 700, 0, 32, 1); }
+  { const o = t('cmap'), S = []; for (let i = 1; i < ng; i++) { const u = list[i][0], l = S[S.length - 1]; if (l && u === l[1] + 1) l[1] = u; else S.push([u, u, i]); } S.push([65535, 65535, 0]); const n = S.length, p = Math.floor(Math.log2(n)); u16(o, 0, 1, 3, 1); u32(o, 12); u16(o, 4, 16 + n * 8, 0, n * 2, 2 << p, p, n * 2 - (2 << p)); S.forEach(s => u16(o, s[1])); u16(o, 0); S.forEach(s => u16(o, s[0])); S.forEach(s => u16(o, s[2] - s[0] & 65535)); S.forEach(() => u16(o, 0)); }
+  tb.glyf = glyf;
+  { const o = t('head'); u32(o, 65536, 65536, 0, 0x5F0F3CF5); u16(o, 3, 1000); u32(o, 0, 0, 0, 0); u16(o, 65336, 65236, 1200, 950, 0, 8, 2, 1, 0); }
+  { const o = t('hhea'); u32(o, 65536); u16(o, 830, 65366, 0, 1200, 0, 0, 1200, 1, 0, 0, 0, 0, 0, 0, 0, ng); }
+  tb.hmtx = hmtx; tb.loca = loca;
+  { const o = t('maxp'); u32(o, 65536); u16(o, ng, mp, mc, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0); }
+  { const o = t('name'), R = [[1, 'Ember'], [2, 'Regular'], [4, 'Ember'], [6, 'Ember']]; u16(o, 0, R.length, 6 + 12 * R.length); let f = 0; for (const [id, s] of R) { u16(o, 3, 1, 1033, id, s.length * 2, f); f += s.length * 2; } for (const [, s] of R) for (const c of s) u16(o, c.charCodeAt(0)); }
+  { const o = t('post'); u32(o, 196608, 0); u16(o, 65436, 50); u32(o, 0, 0, 0, 0, 0); }
+  const names = Object.keys(tb).sort((a, b) => a < b ? -1 : 1), n = names.length, P = Math.floor(Math.log2(n)), H = []; u32(H, 65536); u16(H, n, 16 << P, P, n * 16 - (16 << P)); let off = 12 + n * 16;
+  const body = []; for (const k of names) { const d = tb[k], len = d.length; while (d.length & 3) d.push(0); let c = 0; for (let i = 0; i < d.length; i += 4) c = c + ((d[i] << 24 | d[i + 1] << 16 | d[i + 2] << 8 | d[i + 3]) >>> 0) >>> 0; for (const x of k) H.push(x.charCodeAt(0)); u32(H, c, off, len); off += d.length; body.push(d); }
+  const out = new Uint8Array(off); out.set(H); let at = H.length; for (const d of body) { out.set(d, at); at += d.length; } return out;
+}
+
+const HUDFONT = `Ember, 'Trebuchet MS', 'Segoe UI', Roboto, 'Baloo 2', system-ui, sans-serif`;
+let hudFontOk = 0;
+function hudLoadFont() {
+  try { const f = new FontFace('Ember', hudFontBytes().buffer); f.load().then(() => { document.fonts.add(f); hudFontOk = 1; HUDV.c.clear(); UI.fontReady && UI.fontReady(); }).catch(() => {}); } catch (e) { /* the system stack is fine */ }
+}
+
+// ---------------------------------------------------------------- sprite cache in HUD units (R = device px per unit)
+const HUDV = { R: 1, k: 1, W: 997, H: 448, c: new Map() };
+function hudScale() { const k = clamp(Math.min(V.ch / 448, V.cw / 900), .84, 1.8), R = V.dpr * k; HUDV.k = k; HUDV.W = V.cw / k; HUDV.H = V.ch / k; if (Math.abs(R - HUDV.R) > 1e-4) { HUDV.R = R; HUDV.c.clear(); } }
+function hudS(key, w, h, fn) { let S = HUDV.c.get(key); if (S) return S; if (HUDV.c.size > 320) HUDV.c.clear(); const R = HUDV.R, cv = mkCanvas(w * R, h * R), g = cv.getContext('2d'); g.scale(R, R); fn(g, w, h); S = { cv, w, h }; HUDV.c.set(key, S); return S; }
+const hudLin = (g, x0, y0, x1, y1, ...st) => { const r = g.createLinearGradient(x0, y0, x1, y1); st.forEach((c, i) => r.addColorStop(i / (st.length - 1), c)); return r; };
+const HUDINK = '#1d0a22';
+// text styles: [gradient stops, outline]
+const HUDT = {
+  w: [['#ffffff', '#ffe9cf'], HUDINK], gold: [['#fff6c2', '#ffc83d', '#ff9a2e'], '#3a1210'], ember: [['#fff1a8', '#ffab3d', '#ff5a3c'], '#3d0b1c'], pink: [['#ffe3f4', '#ff8ad0', '#ff4aa2'], '#3a0a34'], cyan: [['#f0ffff', '#8df4ff', '#3cc4ff'], '#0b1f42'],
+  violet: [['#ffffff', '#dcb0ff', '#9a5cff'], '#230a48'], silver: [['#ffffff', '#d6e2f2', '#98aeca'], '#1c2436'], bronze: [['#ffe4c9', '#f0a56a', '#b8643a'], '#33140c'], dim: [['#cdbbe6', '#b39fd2'], HUDINK], red: [['#ffd6cc', '#ff7a66', '#ff3b4a'], '#36060f'], green: [['#f2ffd9', '#a6f27a', '#4fcf6a'], '#0d2f22'],
+};
+let hudMg = null; const hudWid = (s, z) => { if (!hudMg) hudMg = mkCanvas(1, 1).getContext('2d'); hudMg.font = `900 ${z}px ${HUDFONT}`; return hudMg.measureText(s).width; };
+function hudTxt(s, z, st, lay = 0) {             // lay 1 = outline only, 2 = fill only (digits are composed in two passes so outlines never bite into a neighbour)
+  return hudS('t' + lay + st + z + '|' + s, hudWid(s, z) + z * .5, z * 1.45, (g, w, h) => { const [f, o] = HUDT[st]; g.font = `900 ${z}px ${HUDFONT}`; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; const x = z * .25, y = h * .74; if (lay < 2) { g.lineWidth = z * .3; g.strokeStyle = o; g.strokeText(s, x, y); g.strokeText(s, x, y + z * .06); } if (lay !== 1) { g.fillStyle = hudLin(g, 0, y - z * .72, 0, y, ...f); g.fillText(s, x, y); } });
+}
+// draw text; al 0 left, .5 centre, 1 right; y = vertical centre
+function hudText(g, s, x, y, z, st = 'w', al = 0, sc = 1) { const S = hudTxt(s, z, st), w = S.w * sc, h = S.h * sc; g.drawImage(S.cv, x - w * al + (al === 0 ? -z * .25 : al === 1 ? z * .25 : 0), y - h * .5, w, h); return w - z * .5; }
+// changing numbers: one cached sprite per character, fixed digit advance
+function hudNum(g, s, x, y, z, st = 'w', al = 0) { const dw = Math.round(hudWid('0', z) * 100) / 100; let w = 0; for (const c of s) w += c >= '0' && c <= '9' ? dw : hudWid2(c, z); for (let lay = 1; lay < 3; lay++) { let q = x - w * al; for (const c of s) { const S = hudTxt(c, z, st, lay), a = c >= '0' && c <= '9' ? dw : hudWid2(c, z); g.drawImage(S.cv, q + a / 2 - S.w / 2, y - S.h / 2, S.w, S.h); q += a; } } return w; }
+const hudWc = {}, hudWid2 = (c, z) => hudWc[c + z + hudFontOk] || (hudWc[c + z + hudFontOk] = hudWid(c, z));
+const uiTime = ms => { const c = Math.floor(ms / 10), m = Math.floor(c / 6000), s = Math.floor(c / 100) % 60; return m + ':' + String(s).padStart(2, '0') + '.' + String(c % 100).padStart(2, '0'); };
+
+// ---------------------------------------------------------------- icon art on a 32×32 box (shared by HUD, map, menus)
+const hudStarP = (g, x, y, r, r2, n = 5, a0 = -Math.PI / 2) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = a0 + i * Math.PI / n, q = i & 1 ? r2 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); };
+const hudFlameP = (g, x, y, r) => { g.beginPath(); g.moveTo(x + r * .1, y - r * 1.25); g.bezierCurveTo(x + r * .1, y - r * .55, x + r, y - r * .35, x + r * .92, y + r * .25); g.bezierCurveTo(x + r * .85, y + r * .85, x + r * .4, y + r, x, y + r); g.bezierCurveTo(x - r * .5, y + r, x - r * .95, y + r * .7, x - r * .92, y + r * .15); g.bezierCurveTo(x - r * .9, y - r * .2, x - r * .62, y - r * .3, x - r * .55, y - r * .62); g.bezierCurveTo(x - r * .25, y - r * .45, x + r * .02, y - r * .75, x + r * .1, y - r * 1.25); g.closePath(); };
+const hudHeartP = g => { g.beginPath(); g.moveTo(16, 28); g.bezierCurveTo(7, 21.5, 3, 17, 3, 11.8); g.bezierCurveTo(3, 7.6, 6, 5, 9.6, 5); g.bezierCurveTo(12.4, 5, 14.8, 6.4, 16, 8.8); g.bezierCurveTo(17.2, 6.8, 20, 5.6, 20.6, 1.6); g.bezierCurveTo(24.2, 3.4, 29, 6.6, 29, 12.2); g.bezierCurveTo(29, 17.4, 24.8, 21.8, 16, 28); g.closePath(); };
+const HUDA = {
+  heart(g) { hudHeartP(g); g.lineWidth = 4; g.strokeStyle = '#2c0818'; g.lineJoin = 'round'; g.stroke(); g.fillStyle = hudLin(g, 0, 3, 0, 28, '#ffd35c', '#ff7a3c', '#f2304e'); g.fill(); g.save(); g.clip(); g.translate(16, 20); hudFlameP(g, 0, 0, 6.5); g.fillStyle = 'rgba(255,240,150,.85)'; g.fill(); g.restore(); g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.ellipse(9.2, 10, 2.8, 1.8, -.6, 0, TAU); g.fill(); },
+  heart0(g) { hudHeartP(g); g.lineWidth = 3.4; g.strokeStyle = 'rgba(20,6,26,.8)'; g.lineJoin = 'round'; g.stroke(); g.fillStyle = 'rgba(58,32,72,.72)'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(190,150,215,.55)'; g.stroke(); },
+  coin(g) { g.beginPath(); g.arc(16, 16, 12.4, 0, TAU); g.fillStyle = '#3a1608'; g.fill(); g.beginPath(); g.arc(16, 16, 10.8, 0, TAU); g.fillStyle = hudLin(g, 0, 5, 0, 27, '#fff3a6', '#ffc42e', '#e8871a'); g.fill(); g.beginPath(); g.arc(16, 16.4, 8, 0, TAU); g.fillStyle = '#f2a21e'; g.fill(); hudFlameP(g, 16, 17.4, 5); g.fillStyle = '#fff0a0'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.7; g.lineCap = 'round'; g.beginPath(); g.arc(16, 16, 9.4, 3.5, 4.5); g.stroke(); },
+  relic(g) { hudStarP(g, 16, 17, 13.2, 6.7); g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = '#38103c'; g.stroke(); g.lineWidth = 2.4; g.strokeStyle = '#ffd45a'; g.fillStyle = hudLin(g, 0, 4, 0, 28, '#ffffff', '#ffe98a', '#ff9ac2'); g.fill(); g.stroke(); hudStarP(g, 16, 17, 6.6, 3.4); g.fillStyle = 'rgba(255,255,255,.9)'; g.fill(); },
+  relic0(g) { hudStarP(g, 16, 17, 13, 6.7); g.lineJoin = 'round'; g.lineWidth = 4.4; g.strokeStyle = 'rgba(20,6,26,.8)'; g.stroke(); g.fillStyle = 'rgba(58,32,72,.72)'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = 'rgba(200,165,225,.6)'; g.stroke(); },
+  relic1(g) { HUDA.relic0(g); hudStarP(g, 16, 17, 10.4, 5.2); g.fillStyle = 'rgba(255,214,110,.62)'; g.fill(); },               // found on an earlier run
+  medal(g, a = '#fff3a6', b = '#ffc42e', c = '#d97a14', d = '#7a3608', n = 0) {
+    g.lineJoin = 'round'; g.fillStyle = '#7a2ad0'; g.strokeStyle = HUDINK; g.lineWidth = 2; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(16 + s * 2, 4); g.lineTo(16 + s * 9, 1); g.lineTo(16 + s * 11, 9); g.lineTo(16 + s * 5, 14); g.closePath(); g.fillStyle = s < 0 ? '#ff5a6e' : '#d92f5c'; g.stroke(); g.fill(); }
+    g.beginPath(); for (let i = 0; i < 16; i++) { const an = i / 16 * TAU, r = i & 1 ? 11.2 : 12.4; g.lineTo(16 + Math.cos(an) * r, 18.4 + Math.sin(an) * r); } g.closePath(); g.lineWidth = 2.6; g.strokeStyle = HUDINK; g.stroke(); g.fillStyle = hudLin(g, 0, 6, 0, 30, a, b, c); g.fill(); g.beginPath(); g.arc(16, 18.4, 8.4, 0, TAU); g.fillStyle = c; g.fill(); g.beginPath(); g.arc(16, 18.9, 7.7, 0, TAU); g.fillStyle = b; g.fill();
+    hudFlameP(g, 16, 20, 5); g.fillStyle = a; g.fill(); g.strokeStyle = d; g.lineWidth = 1; g.stroke(); void n; g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.lineCap = 'round'; g.beginPath(); g.arc(16, 18.4, 10, 3.6, 4.6); g.stroke();
+  },
+  medal3(g) { HUDA.medal(g); }, medal2(g) { HUDA.medal(g, '#ffffff', '#cbd8ea', '#8398b8', '#3f5272'); }, medal1(g) { HUDA.medal(g, '#ffdcb8', '#e08c4e', '#a3522a', '#5a2410'); },
+  medal0(g) { g.beginPath(); g.arc(16, 18, 11, 0, TAU); g.fillStyle = 'rgba(50,28,66,.7)'; g.fill(); g.setLineDash([3.4, 3.2]); g.lineWidth = 1.6; g.strokeStyle = 'rgba(200,165,225,.6)'; g.stroke(); },
+  plasma(g) { const r = g.createRadialGradient(15, 14, 1, 16, 16, 11); r.addColorStop(0, '#ffffff'); r.addColorStop(.35, '#ffb0f4'); r.addColorStop(.75, '#f23cd0'); r.addColorStop(1, '#8a1cc8'); g.fillStyle = r; g.beginPath(); g.arc(16, 16, 9.5, 0, TAU); g.fill(); g.lineWidth = 2.2; g.strokeStyle = '#ffd0fb'; g.lineCap = 'round'; g.beginPath(); g.ellipse(16, 16, 14, 5, -.6, .5, 4.1); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(27, 9.2, 1.9, 0, TAU); g.fill(); },
+  frost(g) { g.save(); g.translate(16, 16); g.lineCap = 'round'; for (const [w, c] of [[5, '#1a5fb0'], [2.6, '#d8fbff']]) { g.lineWidth = w; g.strokeStyle = c; for (let i = 0; i < 6; i++) { g.save(); g.rotate(i * Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -11.5); g.moveTo(-3.4, -10.4); g.lineTo(0, -7); g.lineTo(3.4, -10.4); g.stroke(); g.restore(); } } g.restore(); },
+  cloak(g) { g.beginPath(); g.moveTo(4, 24); g.bezierCurveTo(4, 12, 12, 4, 28, 4); g.bezierCurveTo(26, 8, 27, 9, 25, 12); g.bezierCurveTo(24, 13, 23, 13, 21, 13.4); g.bezierCurveTo(22, 15, 20, 18.6, 15.4, 18.6); g.bezierCurveTo(16, 21, 10, 24.4, 4, 28); g.closePath(); g.fillStyle = hudLin(g, 4, 28, 28, 4, '#1f9c6a', '#6df08c', '#eaffc4'); g.fill(); g.lineJoin = 'round'; g.lineWidth = 1.6; g.strokeStyle = '#0d4a3a'; g.stroke(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.moveTo(6, 23); g.quadraticCurveTo(12, 12, 23, 7.6); g.stroke(); },
+  over(g) { hudStarP(g, 16, 16, 14, 7, 8); g.fillStyle = hudLin(g, 0, 2, 0, 30, '#fff', '#ffe66a', '#ff8a3c'); g.fill(); g.beginPath(); g.arc(16, 16, 5.4, 0, TAU); g.fillStyle = '#fff'; g.fill(); },
+  boss(g, c = '#ff4a5e') { g.lineJoin = 'round'; g.beginPath(); g.moveTo(8, 13); g.bezierCurveTo(3, 11, 2, 6, 4, 2); g.bezierCurveTo(6, 6, 10, 7, 13, 8); g.lineTo(19, 8); g.bezierCurveTo(22, 7, 26, 6, 28, 2); g.bezierCurveTo(30, 6, 29, 11, 24, 13); g.bezierCurveTo(26, 20, 22, 25, 16, 30); g.bezierCurveTo(10, 25, 6, 20, 8, 13); g.closePath(); g.fillStyle = '#1c0a24'; g.fill(); g.lineWidth = 1.8; g.strokeStyle = c; g.stroke(); g.fillStyle = c; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(16 + s * 1.6, 17.4); g.lineTo(16 + s * 6.4, 13.4); g.lineTo(16 + s * 5.4, 18.6); g.closePath(); g.fill(); } },
+  flame(g) { hudFlameP(g, 16, 18, 10.5); g.fillStyle = hudLin(g, 0, 4, 0, 29, '#ffe37a', '#ff8a3c', '#f2304e'); g.fill(); hudFlameP(g, 16, 22, 5.6); g.fillStyle = '#fff2a8'; g.fill(); },
+};
+const hudIcon = (g, n, x, y, z, sc = 1) => { const S = hudS('i' + n + z, z, z, (q, w) => { q.scale(w / 32, w / 32); HUDA[n](q); }), w = z * sc; g.drawImage(S.cv, x - w / 2, y - w / 2, w, w); };
+// the same art as an <img> for menus
+const hudUrls = {}; const uiArt = (n, z = 96) => hudUrls[n] || (hudUrls[n] = (() => { const c = mkCanvas(z, z), g = c.getContext('2d'); g.scale(z / 32, z / 32); HUDA[n](g); return c.toDataURL(); })());
+const uiImg = (n, cls = '') => `<img class="art ${cls}" src="${uiArt(n)}" alt="" draggable="false">`;
+
+// ---------------------------------------------------------------- the HUD
+const HUDZ = { hp: 3, hpT: 0, heal: 0, coins: 0, coinT: 9, rel: 0, relT: [9, 9, 9], n: 0, nT: 9, m: 1, mShow: 0, bank: 0, bankT: 9, intro: 0, iris: 0, bossI: 9, bossHp: 1, bossLag: 1, bossT: 9, tier: 3, tierT: 9, toast: null, toastT: 9, q: [], had: 0, pow: '', powT: 9, fev: 0, ix: 0, iy: 0 };
+const HUDPOW = { plasma: 'Plasma Ember', frost: 'Frost Ember', cloak: 'Gale Cloak', over: 'Overdrive', berry: 'Emberberry' };
+const hudBack = t => { const s = 1.9; t = clamp(t, 0, 1) - 1; return t * t * ((s + 1) * t + s) + 1; };
+const HUD = {
+  reset(W) { const Z = HUDZ; hudScale(); Z.hp = W.maxHp; Z.hpT = Z.heal = Z.coinT = Z.nT = Z.bankT = Z.bossI = Z.bossT = Z.tierT = Z.toastT = Z.powT = 9; Z.coins = 0; Z.rel = 0; Z.relT = [9, 9, 9]; Z.n = 0; Z.mShow = 0; Z.intro = 0; Z.iris = 0; Z.bossHp = Z.bossLag = 1; Z.tier = 3; Z.toast = null; Z.q.length = 0; Z.had = Save.st(W.id).r; Z.pow = ''; Z.fev = 0; Z.first = !Save.st(W.id).c; },
+  say(s, ic, st) { const Z = HUDZ; if (Z.toast && Z.toastT < 1.3 && Z.q.length < 3) { Z.q.push([s, ic, st]); return; } Z.toast = [s, ic, st]; Z.toastT = 0; },
+  event(e, W) {
+    const Z = HUDZ;
+    switch (e.t) {
+      case 'hurt': case 'bubble': case 'die': Z.hpT = 0; break;
+      case 'combo': Z.nT = 0; break;
+      case 'comboEnd': Z.bank = e.coins; Z.bankT = 0; break;
+      case 'coin': Z.coinT = 0; break;
+      case 'check': Z.coinT = 0; this.say('Lantern lit', 'flame', 'gold'); break;
+      case 'relic': { Z.relT[e.i] = 0; let n = 0; for (let i = 0; i < 3; i++) if ((W.relics | Z.had) & 1 << i) n++; this.say(e.again ? 'Relic revisited' : `Star Relic ${n} of 3`, 'relic', 'gold'); break; }
+      case 'power': { Z.powT = 0; if (e.k === 'berry') { Z.heal = 0; break; } const s = Save.d.seen, key = Input.kind === 'touch' ? 'tap Power' : Input.kind === 'pad' ? 'press Y' : 'press C'; if (e.k !== 'over' && !s[e.k]) { s[e.k] = 1; this.say(`${HUDPOW[e.k]}: ${key}`, e.k, 'w'); } else if (HUDPOW[e.k]) this.say(HUDPOW[e.k], e.k, 'w'); break; }
+      case 'bossStart': Z.bossI = 0; Z.bossHp = Z.bossLag = 1; break;
+      case 'bossHit': Z.bossT = 0; break;
+      case 'respawn': Z.iris = 0; Z.nT = Z.bankT = 9; Z.mShow = 0; break;
+      case 'warped': Z.iris = .12; break;
+      case 'fever': if (e.on) this.say('Blazing! Everything counts double', 'flame', 'ember'); break;
+    }
+  },
+  draw(g, W, dt) {
+    const Z = HUDZ, P = W.P, O = Save.d.opts; hudScale(); const R = HUDV.R, w = HUDV.W, k = HUDV.k, L = V.sa.l / k + 18, Rr = w - V.sa.r / k - 14, T0 = V.sa.t / k + 8, paused = Game.paused, d = paused ? 0 : dt;
+    UI.tick(dt); g.setTransform(R, 0, 0, R, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = true;
+    for (const f of ['hpT', 'heal', 'coinT', 'nT', 'bankT', 'bossI', 'bossT', 'tierT', 'toastT', 'powT', 'intro']) Z[f] += d; for (let i = 0; i < 3; i++) Z.relT[i] += d;
+    this.irisDraw(g, W, d); g.setTransform(R, 0, 0, R, 0, 0);
+    const win = W.state === 'win', fade = win ? clamp(1 - W.stT * 2.5, 0, 1) : clamp(Z.intro * 3 - .2, 0, 1); if (fade <= 0) { this.banner(g, W); return; } g.globalAlpha = fade;
+    // --- hearts
+    let x = L + 11, y = T0 + 14; const hp = Math.max(0, P.hp), low = hp === 1 && W.maxHp > 1;
+    for (let i = 0; i < W.maxHp; i++) {
+      const full = i < hp, just = i === hp && Z.hpT < .6; let s = 1, oy = 0; if (full && low) s = 1 + Math.max(0, Math.sin(V.t * 7)) * .16; else if (full) oy = Math.sin(V.t * 2.4 - i * .7) * .5; if (full && i === hp - 1 && Z.heal < .4) s = .6 + .4 * hudBack(Z.heal / .4);
+      hudIcon(g, full ? 'heart' : 'heart0', x + i * 24, y + oy, 25, s);
+      if (just) { const q = Z.hpT / .6; g.globalAlpha = fade * (1 - q); hudIcon(g, 'heart', x + i * 24 + Math.sin(q * 40) * 2, y - q * 5, 25, 1 + q * .9); g.globalAlpha = fade; }
+    }
+    // --- fever meter
+    const fx = L, fw = Math.max(72, W.maxHp * 24), fy = T0 + 32; const blaze = W.fever > 0, fv = blaze ? W.fever / 8 : W.heat / 100; Z.fev += (Math.min(1, fv) - Z.fev) * Math.min(1, dt * 12);
+    const bar = hudS('fb' + fw, fw + 4, 10, q => { q.fillStyle = 'rgba(20,6,26,.78)'; q.beginPath(); q.roundRect(0, 0, fw + 4, 10, 5); q.fill(); q.fillStyle = 'rgba(190,150,215,.22)'; q.beginPath(); q.roundRect(2, 2, fw, 6, 3); q.fill(); });
+    g.drawImage(bar.cv, fx - 2, fy - 2, bar.w, bar.h);
+    if (Z.fev > .02) { const fl = hudS((blaze ? 'fh' : 'fc') + fw, fw, 6, q => { q.fillStyle = blaze ? hudLin(q, 0, 0, fw, 0, '#ff4a7a', '#ffb23c', '#fff3a6') : hudLin(q, 0, 0, fw, 0, '#c8324e', '#ff7a3c', '#ffd04a'); q.beginPath(); q.roundRect(0, 0, fw, 6, 3); q.fill(); q.fillStyle = 'rgba(255,255,255,.45)'; q.beginPath(); q.roundRect(2, 1, fw - 4, 1.8, 1); q.fill(); }), p = Math.max(.06, Z.fev); g.drawImage(fl.cv, 0, 0, fl.cv.width * p, fl.cv.height, fx, fy, fw * p, 6); const tip = fx + fw * p; if (blaze || Z.fev > .72) glow(g, tip, fy + 3, blaze ? 13 + Math.sin(V.t * 20) * 2.5 : 8, '#ffb04a', blaze ? .9 : .55); if (blaze) hudIcon(g, 'flame', tip, fy - 1 + Math.sin(V.t * 17), 15, 1 + Math.sin(V.t * 23) * .1); }
+    if (blaze) hudNum(g, W.fever.toFixed(1), fx + fw + 10, fy + 3.5, 12, 'ember');
+    // --- power chip
+    x = L + W.maxHp * 24 + 15; const pk = P.over > 0 ? 'over' : P.pow; if (pk) {
+      const s = Z.powT < .4 ? .4 + .6 * hudBack(Z.powT / .4) : 1, chip = hudS('chip', 28, 28, q => { q.fillStyle = 'rgba(20,6,26,.7)'; q.beginPath(); q.arc(14, 14, 13, 0, TAU); q.fill(); q.lineWidth = 1.6; q.strokeStyle = 'rgba(255,225,190,.55)'; q.stroke(); }); g.drawImage(chip.cv, x - 14 * s, y - 14 * s, 28 * s, 28 * s); hudIcon(g, pk, x, y, 19, s);
+      if (P.over > 0) { g.lineWidth = 3; g.lineCap = 'round'; g.strokeStyle = P.over < 2.5 && Math.sin(V.t * 24) > 0 ? '#fff' : '#ffd04a'; g.beginPath(); g.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, P.over / 9)); g.stroke(); }
+    }
+    // --- coins + relics
+    x = L + W.maxHp * 24 + 45; const cs = Z.coinT < .16 ? 1 + .28 * Math.sin(Z.coinT / .16 * Math.PI) : 1; hudIcon(g, 'coin', x, y, 21, cs); const cw = hudNum(g, String(W.coinsGot), x + 14, y + .5, 17, 'w'); x += Math.max(cw, 20) + 34;
+    for (let i = 0; i < 3; i++) { const now = W.relics >> i & 1, was = Z.had >> i & 1, q = Z.relT[i]; if (q < .5) glow(g, x + i * 19, y, 26 * (1 - q), '#ffe08a', 1 - q); hudIcon(g, now ? 'relic' : was ? 'relic1' : 'relic0', x + i * 19, y, 21, q < .5 ? .5 + .5 * hudBack(q / .5) : now ? 1 + Math.sin(V.t * 3 + i) * .03 : 1); }
+    // --- timer, coloured by the medal still within reach
+    if (O.timer) {
+      const p = PAR[W.id], t = W.time, tier = !p ? 0 : t <= p[0] ? 3 : t <= p[1] ? 2 : t <= p[2] ? 1 : 0; if (tier !== Z.tier) { Z.tier = tier; if (t > .1) Z.tierT = 0; }
+      const tx = Rr - 108; hudNum(g, uiTime(t * 1000), tx, y + .5, 17, ['dim', 'bronze', 'silver', 'gold'][tier], 1); hudIcon(g, 'medal' + tier, tx - hudWid2('0', 17) * 5 - hudWid2(':', 17) - hudWid2('.', 17) - (t >= 600 ? hudWid2('0', 17) : 0) - 14, y, 20, Z.tierT < .5 ? 1 + .7 * Math.sin(Z.tierT / .5 * Math.PI) : 1);
+    }
+    // --- centre column: boss bar, toast, combo
+    let cy = T0 + 4; const mid = w / 2;
+    if (W.arena === 1) { const b = bossOf(W); if (b) { this.boss(g, W, b, mid, cy, dt); cy += 46; } }
+    if (Z.toast && !paused) { if (Z.toastT > 1.9 || Z.toastT > 1.3 && Z.q.length) { Z.toast = Z.q.shift() || null; Z.toastT = 0; } else { const [s, ic, st] = Z.toast, q = Z.toastT, a = clamp(q / .16, 0, 1) * clamp((1.9 - q) / .25, 0, 1), tw = hudWid(s, 15), bw = tw + 46, S = hudS('pill' + Math.round(bw), bw, 30, u => { u.fillStyle = 'rgba(24,9,34,.82)'; u.beginPath(); u.roundRect(1, 1, bw - 2, 28, 14); u.fill(); u.lineWidth = 1.5; u.strokeStyle = 'rgba(255,190,110,.6)'; u.stroke(); }); g.globalAlpha = fade * a; const yy = cy + 14 - (1 - hudBack(q / .25)) * 14; g.drawImage(S.cv, mid - bw / 2, yy - 15, bw, 30); if (ic) hudIcon(g, ic, mid - bw / 2 + 18, yy, 19); hudText(g, s, mid - bw / 2 + 32, yy + .5, 15, st); g.globalAlpha = fade; cy += 34 * a; } }
+    // combo multiplier: pops on every hit, bar shows how long you have left
+    const n = W.combo, m = comboMult(W) * (blaze ? 2 : 1); if (n >= 2) { Z.n = n; Z.m = m; Z.mShow = 1; } else Z.mShow = Math.max(0, Z.mShow - d * 5);
+    if (Z.mShow > 0 && Z.n >= 2) {
+      const s = 1 + .55 * Math.pow(1 - clamp(Z.nT / .2, 0, 1), 2), st = Z.m >= 12 ? 'violet' : Z.m >= 7 ? 'pink' : Z.m >= 4 ? 'ember' : Z.m >= 2 ? 'gold' : 'w', a = fade * Z.mShow; g.globalAlpha = a; const yy = cy + 17;
+      hudText(g, '×' + Z.m, mid - 4, yy, 32, st, 1, s); hudText(g, Z.n + ' hits', mid + 3, yy - 3, 14, 'w', 0); const t = clamp(W.comboT / 1.1, 0, 1); g.fillStyle = 'rgba(20,6,26,.7)'; g.beginPath(); g.roundRect(mid + 3, yy + 7, 48, 5, 2.5); g.fill(); g.fillStyle = HUDT[st][0][1] || '#fff'; g.beginPath(); g.roundRect(mid + 4, yy + 8, Math.max(3, 46 * t), 3, 1.5); g.fill(); g.globalAlpha = fade;
+    } else if (Z.bankT < 1 && Z.bank) { g.globalAlpha = fade * clamp((1 - Z.bankT) * 3, 0, 1); hudText(g, `Combo  +${Z.bank}`, mid - 9, cy + 15 - Z.bankT * 8, 18, 'gold', .5); hudIcon(g, 'coin', mid - 9 + hudWid(`Combo  +${Z.bank}`, 18) / 2 + 13, cy + 15 - Z.bankT * 8, 18); g.globalAlpha = fade; }
+    g.globalAlpha = 1; this.banner(g, W);
+    // --- contextual Up/Down hints on the touch controls
+    if (V.touch && !paused) { let h = 0; if (P.st === 'play' && P.ground) for (const e of W.ents) if (e.aw && (e.t === 'pipe' || e.t === 'door') && (e.to || e.warp)) { if (e.t === 'door' ? Math.abs(P.x + 5 - e.x - e.w / 2) < 14 && Math.abs(P.y + 15 - e.y - e.h) < 6 : Math.abs(P.y + 15 - e.y) < 2 && P.x > e.x + 1 && P.x + 10 < e.x + 31) { h = e.t === 'door' ? IN.U : IN.D; break; } } Input.status(P.pow || '', h); }
+  },
+  boss(g, W, b, mid, y, dt) {
+    const Z = HUDZ, E = EN[b.t], max = E.hp || 1, hp = clamp((b.hp === undefined ? max : b.hp) / max, 0, 1), bw = Math.min(330, HUDV.W * .34), en = clamp(Z.bossI / .9, 0, 1); Z.bossHp = hp; Z.bossLag += (hp - Z.bossLag) * Math.min(1, dt * (Z.bossT < .35 ? 0 : 4)); if (Z.bossLag < hp) Z.bossLag = hp;
+    const sh = Z.bossT < .25 ? Math.sin(Z.bossT * 90) * 3 * (1 - Z.bossT / .25) : 0, x = mid - bw / 2 + sh, by = y + 21; hudText(g, E.name || 'Boss', mid + sh, y + 8, 16, 'red', .5);
+    const fr = hudS('bb' + Math.round(bw) + max, bw + 8, 18, q => { q.fillStyle = 'rgba(20,4,20,.85)'; q.beginPath(); q.roundRect(1, 1, bw + 6, 16, 8); q.fill(); q.lineWidth = 1.6; q.strokeStyle = '#ffb35c'; q.stroke(); }); g.drawImage(fr.cv, x - 4, by - 4, fr.w, fr.h);
+    const fl = hudS('bf' + Math.round(bw), bw, 10, q => { q.fillStyle = hudLin(q, 0, 0, bw, 0, '#ff2d55', '#ff5a3c', '#ffb23c'); q.beginPath(); q.roundRect(0, 0, bw, 10, 5); q.fill(); q.fillStyle = 'rgba(255,255,255,.35)'; q.beginPath(); q.roundRect(3, 1.6, bw - 6, 2.4, 1.2); q.fill(); });
+    const lag = clamp(Z.bossLag, 0, 1) * en, p = hp * en; if (lag > p) { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(x, by, Math.max(6, bw * lag), 10, 5); g.fill(); } if (p > 0) g.drawImage(fl.cv, 0, 0, fl.cv.width * p, fl.cv.height, x, by, bw * p, 10);
+    if (max <= 14) { g.fillStyle = 'rgba(20,4,20,.75)'; for (let i = 1; i < max; i++) g.fillRect(x + bw * i / max - .9, by, 1.8, 10); }
+  },
+  // stage intro and boss title cards
+  banner(g, W) {
+    if (Game.paused) return; const Z = HUDZ, w = HUDV.W, h = HUDV.H, D = W.L.def, mid = w / 2, band = (y, bh, a) => { const S = hudS('band', 64, 8, q => { q.fillStyle = hudLin(q, 0, 0, 64, 0, 'rgba(18,6,30,0)', 'rgba(18,6,30,.78)', 'rgba(18,6,30,.78)', 'rgba(18,6,30,0)'); q.fillRect(0, 0, 64, 8); }); g.globalAlpha = a; g.drawImage(S.cv, mid - w * .42, y - bh / 2, w * .84, bh); };
+    const line = (y, r, a) => { const S = hudS('bline', 256, 3, q => { q.fillStyle = hudLin(q, 0, 0, 256, 0, 'rgba(255,150,60,0)', '#ffc45c', 'rgba(255,150,60,0)'); q.fillRect(0, .5, 256, 2); }); g.globalAlpha = a; g.drawImage(S.cv, mid - r, y - 1.5, r * 2, 3); };
+    if (Z.intro < 2.5 && W.t < 3.2) {
+      const t = Z.intro - .15, a = clamp(t * 4, 0, 1) * clamp((2.3 - t) * 3.5, 0, 1); if (a <= 0) return; const e = 1 - Math.pow(1 - clamp(t / .5, 0, 1), 3), y = Math.max(86, h * .205), out = clamp((t - 2) * 3, 0, 1); if (W.moved) Z.intro += V.dt * .9;   // sits above the action and hurries off once you move
+      band(y, 66 * e, a * .8); line(y - 33 * e, w * .3 * e, a); line(y + 33 * e, w * .3 * e, a); g.globalAlpha = a; const id = W.id, name = D.name || '';
+      hudText(g, `${WORLD_NAMES[D.world] || ''}`, mid - 30 * (1 - e) - out * 40, y - 18, 13, 'gold', .5); hudText(g, name, mid + 30 * (1 - e) + out * 40, y + 8, 28, 'w', .5); void id;
+    }
+    if (Z.bossI < 2.6) {
+      const t = Z.bossI, b = bossOf(W), E = b && EN[b.t], a = clamp(t * 5, 0, 1) * clamp((2.4 - t) * 3.5, 0, 1); if (!E || a <= 0) { g.globalAlpha = 1; return; } const e = 1 - Math.pow(1 - clamp(t / .4, 0, 1), 3), y = Math.max(104, h * .24); band(y, 70 * e, a * .8); line(y - 35 * e, w * .3 * e, a); line(y + 35 * e, w * .3 * e, a); g.globalAlpha = a;
+      hudText(g, E.name, mid, y - 6, 32, 'red', .5, 1 + .6 * (1 - e)); if (E.title) hudText(g, E.title, mid, y + 21, 14, 'w', .5);
+    }
+    g.globalAlpha = 1;
+  },
+  // circular wipe centred on Cinder: opens stages and respawns, closes on death and stage clear
+  irisDraw(g, W, dt) {
+    const Z = HUDZ, P = W.P; Z.iris += dt; let k = clamp(Z.iris / .55, 0, 1); k = k * k * (3 - 2 * k); let shut = 0; if (P.st === 'dead') shut = clamp((P.sT - .62) / .36, 0, 1); if (P.st === 'pipe') shut = Math.max(shut, P.sT < .42 ? clamp((P.sT - .2) / .22, 0, 1) : 0); if (W.state === 'win') shut = Math.max(shut, W.out && W.out.warp ? clamp((W.stT - .1) / .35, 0, 1) : clamp((W.stT - 1.55) / .45, 0, 1));
+    k = Math.min(k, 1 - shut); if (k >= .999) return; const z = V.s * V.zoom / HUDV.R, x = (P.x + 5 - V.x) * z, y = clamp((P.y + 8 - V.y) * z, 0, HUDV.H), w = HUDV.W, h = HUDV.H, r = k * Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 1.02;
+    g.fillStyle = '#0d0518'; g.beginPath(); g.rect(-2, -2, w + 4, h + 4); if (r > 0) g.moveTo(x + r, y), g.arc(x, y, r, 0, TAU, true); g.fill('evenodd'); if (r > 1) { g.lineWidth = 5; g.strokeStyle = '#ff9a3c'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke(); }
+  },
+};

@@ -20,7 +20,7 @@ const Game = {
   track() { const W = this.W, D = W.L.def; if (W.arena === 1) return D.id === '8-4' ? 'final' : 'boss'; const a = areaAt(W, W.P.x).def; return THEMES[a.theme || D.theme].music; },
   pause() { if (this.mode === 'play' && !this.paused && this.W && this.W.state === 'play') { this.paused = true; Input.clear(); Input.show(false); AU.mood({ paused: 1 }); UI.pause(true); } },
   resume() { if (!this.paused) return; this.paused = false; this.last = 0; this.acc = 0; Input.clear(); Input.show(true); AU.mood({ paused: 0 }); UI.pause(false); keepAwake(); },
-  retry() { UI.pause(false); this.start(this.id); },
+  retry() { this.bank(); UI.pause(false); this.start(this.id); },
   checkpoint() { UI.pause(false); this.paused = false; this.last = 0; Input.show(true); AU.mood({ paused: 0 }); const P = this.W.P; if (P.st !== 'dead') { die(this.W, 'reset'); } },
   quit() { UI.pause(false); this.paused = false; this.bank(); this.W = null; Input.show(false); UI.go('map'); },
   // coins and relics are kept even if you leave or die

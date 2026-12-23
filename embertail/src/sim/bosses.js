@@ -15,7 +15,7 @@ function bossDmg(W, e, n = 1, x, y) {
   const max = EN[e.t].hp; if (e.hp === undefined) e.hp = max; e.hp -= n; e.hitT = 1.1;
   addCombo(W, 'boss', x || e.x + e.w / 2, y || e.y, 500, 10); emit(W, 'bossHit', x || e.x + e.w / 2, y || e.y + 6, { hp: e.hp });
   const ph = clamp(1 + Math.floor((max - e.hp) / max * 3 + .001), 1, 3);
-  if (e.hp <= 0) { e.dying = 1; e.dT = 0; e.vx = 0; for (const o of W.ents) if (o !== e && o.aw && !o.dead && (EN[o.t].kind === 'foe' || o.boss)) { o.dead = 1; emit(W, 'puff', o.x + o.w / 2, o.y + o.h / 2); } emit(W, 'bossDying', e.x + e.w / 2, e.y + e.h / 2); }
+  if (e.hp <= 0) { e.dying = 1; e.dT = 0; e.vx = 0; for (const o of W.ents) if (o !== e && o.aw && !o.dead && (EN[o.t].kind === 'foe' || EN[o.t].boss || o.boss)) { o.dead = 1; emit(W, 'puff', o.x + o.w / 2, o.y + o.h / 2); } emit(W, 'bossDying', e.x + e.w / 2, e.y + e.h / 2); }
   else if (ph !== e.ph) { e.ph = ph; e.newPh = 1; emit(W, 'bossPhase', e.x + e.w / 2, e.y, { ph }); }
   return 1;
 }
@@ -35,10 +35,10 @@ const groundY = (W, x, y) => { let r = Math.floor(y / T); const c = Math.floor(x
 
 // ---------------------------------------------------------------- 1 · BRAMBLEHORN
 ARENAS.bossBramble = [`
-..............................
-..............................
-..............................
-..............................
+##..........................##
+#............................#
+#............................#
+#............................#
 |............................|
 |............................|
 |............................|
