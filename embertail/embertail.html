@@ -79,7 +79,7 @@ button{font:inherit;color:inherit;-webkit-appearance:none;appearance:none}
 .btn.pri{color:#3b0d18;background:linear-gradient(#ffe58c,#ffb13f 48%,#ff7a3a);box-shadow:inset 0 .1em 0 rgba(255,255,255,.65),inset 0 -.26em 0 rgba(168,30,40,.42),0 0 0 .14em var(--ink),0 .25em .7em rgba(255,110,40,.35)}
 .btn.dang{background:linear-gradient(#ff7a74,#d9304e);box-shadow:inset 0 .08em 0 rgba(255,255,255,.4),inset 0 -.24em 0 rgba(90,4,32,.45),0 0 0 .13em var(--ink)}
 .btn.ghost{background:rgba(33,17,58,.72);box-shadow:inset 0 0 0 .1em rgba(195,174,222,.5)}
-.btn.round{width:max(46px,2.6em);min-height:max(46px,2.6em);height:max(46px,2.6em);padding:0;border-radius:50%}
+.btn.round{flex:none;width:max(46px,2.6em);min-height:max(46px,2.6em);height:max(46px,2.6em);padding:0;border-radius:50%}
 .btn.big{font-size:1.4em}
 .btn.gift::after{content:'';position:absolute;top:-.1em;right:-.1em;width:.85em;height:.85em;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff6c4,#ffb13f 60%,#ff6a3a);box-shadow:0 0 0 .14em var(--ink),0 0 .7em #ffb13f;animation:gift .6s ease-in-out infinite alternate}@keyframes gift{from{transform:scale(.82)}to{transform:scale(1.12)}}
 .btn[disabled]{filter:saturate(.25) brightness(.7);cursor:default}
@@ -108,6 +108,7 @@ html.nav .foc{outline:.2em solid var(--cyan);outline-offset:.2em;animation:foc 1
 .map{cursor:grab}.map:active{cursor:grabbing}
 .map .top{position:absolute;left:calc(var(--sal) + 1.4em);right:calc(var(--sar) + 1.4em);top:calc(var(--sat) + .5em);display:flex;align-items:center;gap:.55em;pointer-events:none}
 .map .top>*{pointer-events:auto}
+@media(max-width:860px){.map .top{gap:.25em;left:calc(var(--sal) + .8em);right:calc(var(--sar) + .8em)}}
 .tabs{display:flex;gap:.12em;padding:.14em;border-radius:2em;background:rgba(24,9,34,.66);box-shadow:inset 0 0 0 .09em rgba(255,214,160,.25)}
 .tabs button{position:relative;width:max(44px,2.55em);height:max(44px,2.55em);border:0;padding:0;background:none;display:grid;place-items:center;font:900 1.02em/1 var(--disp);color:#fff;border-radius:50%;touch-action:manipulation}
 .tabs button i{display:grid;place-items:center;width:1.85em;height:1.85em;border-radius:50%;font-style:normal;background:linear-gradient(var(--c1),var(--c2));box-shadow:inset 0 .1em 0 rgba(255,255,255,.4),0 0 0 .13em var(--ink);text-shadow:0 .06em .12em rgba(0,0,0,.65);transition:transform .15s}
