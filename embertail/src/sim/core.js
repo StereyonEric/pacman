@@ -142,8 +142,11 @@ function compileStage(id) {
     ox += gp; area.r = gp ? (ox - gp / 2) * T : 1e9; area.l = L.areas.length > 1 ? L.areas[L.areas.length - 2].r : -1e9;   // which area owns a column
   }
   if (errs.length) throw new Error(errs.join('\n'));
-  // cells holding coins/entities/flow inherit water when surrounded by it
-  for (let go = 1; go;) { go = 0; for (const i of soak) if (L.tiles[i] === AIR) { let n = 0; for (const d of [-1, 1, -Wd, Wd]) if (L.tiles[i + d] === WATER) n++; if (n >= 2) { L.tiles[i] = WATER; go = 1; } } }
+  // cells holding coins/entities/flow inherit water or lava when surrounded by it
+  for (const LQ of [WATER, LAVA]) for (let go = 1; go;) { go = 0; for (const i of soak) if (L.tiles[i] === AIR) { let n = 0; for (const d of [-1, 1, -Wd, Wd]) if (L.tiles[i + d] === LQ) n++; if (n >= 2) { L.tiles[i] = LQ; go = 1; } } }
+  // a small pocket whose only openings are false walls becomes part of them, so what it hides stays hidden (FAKE behaves like air)
+  const seenP = new Uint8Array(Wd * H), keep = new Set(L.ents.filter(e => ['start', 'pipe', 'door', 'goal'].includes(e.t)).flatMap(e => [Math.floor((e.y + e.h / 2) / T) * Wd + Math.floor((e.x + e.w / 2) / T), (Math.floor(e.y / T) - 1) * Wd + Math.floor((e.x + e.w / 2) / T)]));
+  for (let s = 0; s < Wd * H; s++) if (L.tiles[s] === AIR && !seenP[s]) { const q = [s], cells = []; let fk = 0, open = 0; seenP[s] = 1; while (q.length) { const i = q.pop(), c = i % Wd, r = (i / Wd) | 0; cells.push(i); if (keep.has(i) || r === 0 || r === H - 1) open = 1; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const C = c + a, R = r + b; if (C < 0 || R < 0 || C >= Wd || R >= H) { open = 1; continue; } const j = R * Wd + C, t = L.tiles[j]; if (t === FAKE) fk = 1; else if (t === AIR) { if (!seenP[j]) { seenP[j] = 1; q.push(j); } } else if (!(TF[t] & F_SOL)) open = 1; } } if (fk && !open && cells.length <= 60) for (const i of cells) L.tiles[i] = FAKE; }
   const st = L.ents.find(e => e.t === 'start'); if (!st) throw new Error(id + ': no start @');
   L.start = { x: st.x, y: st.y };
   L.ents = L.ents.filter(e => e.t !== 'start');

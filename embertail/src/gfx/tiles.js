@@ -52,6 +52,9 @@ const Tiles = (() => {
     for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) { const c = Math.floor((x - p) / 2), r = Math.floor((y - py) / 2), t = tt(S0, c, r); d[y * dw + x] = mass(t) === 1 || t === HARD || t === ICE || t === PIPE && r > 0 ? 99 : isSlope(t) ? ((y & 1) && (t === SLR ? x & 1 : !(x & 1)) ? 1 : 0) : 0; }
     const dg = 1.41; for (let y = 1; y < dh; y++) for (let x = 1; x < dw - 1; x++) { const i = y * dw + x; if (d[i]) d[i] = Math.min(d[i], d[i - 1] + 1, d[i - dw] + 1, d[i - dw - 1] + dg, d[i - dw + 1] + dg); }
     for (let y = dh - 2; y >= 0; y--) for (let x = dw - 2; x > 0; x--) { const i = y * dw + x; if (d[i]) d[i] = Math.min(d[i], d[i + 1] + 1, d[i + dw] + 1, d[i + dw + 1] + dg, d[i + dw - 1] + dg); }
+    // indoors: columns roofed by rock from the very top get a painted cave wall instead of the open sky; daylight leaks 3 tiles in
+    I.cap = new Int16Array(w); I.day = new Float32Array(w + 1).fill(1); for (let c = 0; c < w; c++) { let r = 0; while (r < h && TF[L.tiles[r * w + c]] & F_SOL) r++; I.cap[c] = r; }
+    for (let c = 0, q = 9; c <= w; c++) { q = c < w && !I.cap[c] ? 0 : q; I.day[c] = Math.min(1, q / 3); q++; } for (let c = w, q = 9; c >= 0; c--) { q = c && !I.cap[c - 1] ? 0 : q; I.day[c] = Math.min(I.day[c], q / 3); q++; }
     I.d = d; I.dw = dw; I.dh = dh; I.dp = p; I.dpy = py;
     // connected fake-wall areas
     for (let i = 0; i < w * h; i++) if (L.tiles[i] === FAKE && I.fid[i] < 0) { const id = I.fakes.length, A = { c0: 1e9, r0: 1e9, c1: 0, r1: 0, cells: [], a: 1, S: null }; const q = [i]; I.fid[i] = id; while (q.length) { const j = q.pop(), c = j % w, r = j / w | 0; A.cells.push(c, r); A.c0 = Math.min(A.c0, c); A.c1 = Math.max(A.c1, c); A.r0 = Math.min(A.r0, r); A.r1 = Math.max(A.r1, r); for (const [x, y] of [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]) if (x >= 0 && y >= 0 && x < w && y < h && L.tiles[y * w + x] === FAKE && I.fid[y * w + x] < 0) { I.fid[y * w + x] = id; q.push(y * w + x); } } I.fakes.push(A); }
@@ -127,10 +130,27 @@ const Tiles = (() => {
   const endS = (key, k) => spr(`tl:${key}:end${k}`, 22, 30, g => { g.translate(8, 12); (k === 'I' ? iceEnd : k === 'h' ? hotEnd : ST[key].end)(g, THEMES[key], rng(9), k); });
   // copy [sx,sx+w) of a periodic strip so that its surface lies at y
   function slice(g, Sp, sx, w, x, y) { sx = ((sx % P) + P) % P; while (w > 0) { const n = Math.min(w, P - sx), k = Sp.cv.width / Sp.w; g.drawImage(Sp.cv, (sx + M - .3) * k, 0, (n + .6) * k, Sp.cv.height, x - .3, y - 14, n + .6, Sp.h); x += n; w -= n; sx = 0; } }
+  const INDOOR = { vale: ['#5a3826', '#2c1a18', '#7a5236', '#1c1012'], frost: ['#34548c', '#16284e', '#5f8cc4', '#0c1836'] };   // near daylight, deep, highlight, shadow
+  function indoor(g, W, I, c0, r0, c1, r1, key) {
+    const [A, B, H, S] = INDOOR[key], w = W.w, h = W.h, y1 = (Math.min(r1, h + 3) + 1) * T; let any = 0;
+    const M = q => rgba(mix(A, B, clamp(q * 1.1 - .1, 0, 1)), Math.min(1, q * 1.25)); g.save();
+    for (let c = Math.max(0, c0), e, ce = Math.min(w - 1, c1); c <= ce; c = e) {                 // one gradient per run of equal roof height: no seams in the half-lit part
+      const cp = I.cap[c]; e = c + 1; while (e <= ce && I.cap[e] === cp) e++; if (!cp || cp >= h) continue; const y0 = Math.max(r0 * T, cp * T - 6); if (y0 >= y1) continue; let lit = 0;
+      const G = g.createLinearGradient(c * T, 0, e * T, 0); for (let k = c; k <= e; k++) { lit += I.day[k]; G.addColorStop((k - c) / (e - c), M(I.day[k])); } if (!lit) continue; any = 1; g.fillStyle = G; g.fillRect(c * T, y0, (e - c) * T + (I.day[e] >= .8 ? .6 : 0), y1 - y0);
+    }
+    if (any) for (let r = r0 - 2; r <= r1 + 2; r++) for (let c = c0 - 2; c <= c1 + 2; c++) {   // strata, pebbles and hollows, kept faint so the way ahead stays clear
+      if (c < 0 || c >= w || !I.cap[c] || r < I.cap[c]) continue; const al = Math.min(I.day[c], I.day[c + 1]); if (al < .3) continue; const q = hash2(c * 13 + 1, r * 7 + 5), x = c * T + hash2(c, r * 3) * T, y = r * T + hash2(c * 3, r) * T; g.globalAlpha = al * .3;
+      if (q < .16) { g.fillStyle = S; g.beginPath(); g.ellipse(x, y, 7 + q * 60, 3 + q * 22, q * 9, 0, TAU); g.fill(); g.globalAlpha = al * .2; g.strokeStyle = H; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y + 1, 7 + q * 60, 3 + q * 22, q * 9, .3, 2.6); g.stroke(); }
+      else if (q < .3) { g.fillStyle = H; g.beginPath(); g.ellipse(x, y, 2.4 + (q - .16) * 16, 1.8 + (q - .16) * 9, q * 20, 0, TAU); g.fill(); }
+      else if (q < .36) { g.strokeStyle = S; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 12, y); g.quadraticCurveTo(x, y + (q - .33) * 200, x + 13, y + 2); g.stroke(); }
+    }
+    g.restore();
+  }
   function paint(g, W, c0, r0, c1, r1, key, only) {
     const I = info(W), th = THEMES[key], st = ST[key], nw = c1 - c0 + 1, nh = r1 - r0 + 1, m = new Uint8Array(nw * nh), cov = new Uint8Array(nw * nh), ice = new Uint8Array(nw * nh); let nm = 0, ni = 0, no = 0;
     for (let r = 0; r < nh; r++) for (let c = 0; c < nw; c++) { const t = tt(W, c + c0, r + r0), i = r * nw + c, q = mass(t); if (q) { m[i] = q; nm++; } else if (t === ICE) { ice[i] = 1; cov[i] = 1; ni++; } else if (TF[t] & F_SOL) { cov[i] = 1; no++; } }
     const mg = (c, r) => m[clamp(r - r0, 0, nh - 1) * nw + clamp(c - c0, 0, nw - 1)], cg = (c, r) => cov[clamp(r - r0, 0, nh - 1) * nw + clamp(c - c0, 0, nw - 1)];
+    if (!only && INDOOR[key]) indoor(g, W, I, c0, r0, c1, r1, key);
     if (!only) backDecor(g, W, I, c0, r0, c1, r1, key);
     if (!only) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const t = tt(W, c, r); if (t === SPIKE || t === SPIKED) spikes(g, W, c, r, t, key); }
     // two contours: the mass itself (fill & clip) and mass ∪ blocks (strokes), so no outline runs along a shared edge
@@ -784,8 +804,8 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       Fk.a += ((ins ? 0 : 1) - Fk.a) * Math.min(1, (V.dt || .016) * (ins ? 10 : 5)); if (Fk.a > .995) Fk.a = 1; if (Fk.a < .01) { Fk.a = 0; continue; }
       if (bx > V.x + V.vw / V.zoom || bx + bw < V.x || by > V.y + V.vh / V.zoom || by + bh < V.y) continue;
       if (!Fk.S || Fk.k !== V.s) { Fk.k = V.s; const cv = mkCanvas(bw * V.s, bh * V.s), q = cv.getContext('2d'); q.scale(V.s, V.s); q.translate(-bx, -by); q.beginPath(); const isF = (c, r) => c >= 0 && r >= 0 && c < I.w && r < I.h && I.fid[r * I.w + c] === id, L = I.L.tiles, op = (c, r) => { const z = c < 0 || c >= I.w ? SOLID : r < 0 || r >= I.h ? AIR : L[r * I.w + c]; return !(TF[z] & (F_SOL | F_SLOPE)) && z !== FAKE; };
-        for (let i = 0; i < Fk.cells.length; i += 2) { const c = Fk.cells[i], r = Fk.cells[i + 1], u = op(c, r - 1) ? 14 : .7, dn = op(c, r + 1) ? 14 : .7, lf = op(c - 1, r) ? 8 : .7, rt = op(c + 1, r) ? 8 : .7; q.rect(c * T - lf, r * T - u, T + lf + rt, T + u + dn); } q.clip(); paint(q, W, Fk.c0 - 3, Fk.r0 - 3, Fk.c1 + 3, Fk.r1 + 3, I.keys[I.col[Fk.c0]], 1); Fk.S = cv; }
-      g.globalAlpha = Fk.a; g.drawImage(Fk.S, bx, by, Fk.S.width / V.s, Fk.S.height / V.s); g.globalAlpha = 1;
+        for (let i = 0; i < Fk.cells.length; i += 2) { const c = Fk.cells[i], r = Fk.cells[i + 1], u = op(c, r - 1) ? 14 : .7, dn = op(c, r + 1) ? 14 : .7, lf = op(c - 1, r) ? 8 : .7, rt = op(c + 1, r) ? 8 : .7; const X = v => bx + Math.round((v - bx) * V.s) / V.s, Y = v => by + Math.round((v - by) * V.s) / V.s, x0 = X(c * T - lf), y0 = Y(r * T - u); q.rect(x0, y0, X(c * T + T + rt) - x0, Y(r * T + T + dn) - y0); } q.clip(); paint(q, W, Fk.c0 - 3, Fk.r0 - 3, Fk.c1 + 3, Fk.r1 + 3, I.keys[I.col[Fk.c0]], 1); Fk.S = cv; }
+      g.globalAlpha = Fk.a; g.drawImage(Fk.S, snap(bx), snap(by), Fk.S.width / V.s, Fk.S.height / V.s); g.globalAlpha = 1;
     }
   }
   function riser(g, W, th, t) {
@@ -818,9 +838,11 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     for (let i = 0; i < 7; i++) { const hh = hash2(i, 12), bl = (t * .37 + hh * 7) % 1, op = bl < .08 ? Math.abs(bl - .04) / .04 : 1, ex = x - 34 - hash2(i, 2) * 80 + Math.sin(t * .7 + i) * 4, ey = y0 + (i + .5) * h / 7 + Math.sin(t * .9 + i * 2) * 6, z = .8 + hh * .9; if (ex < x0 - 10) continue; glow(g, ex, ey, 15 * z, '#b03cff', .5); const look = clamp((W.P.y - ey) / 60, -1, 1); for (const s of [-1, 1]) { g.save(); g.translate(ex + s * 4.4 * z, ey); g.rotate(s * .3); dot(g, '#f2d4ff', 0, 0, 2.7 * z, 1.8 * z * op); if (op > .4) dot(g, '#ff2a7a', .8 * z, look * .7, 1.1 * z, 1.4 * z * op); g.restore(); } }
     for (let i = 0; i < 18; i++) { const q = hash2(i, 19), u = (t * (.5 + q * .5) + q * 9) % 1; g.globalAlpha = Math.sin(u * Math.PI) * .9; dot(g, q < .5 ? '#c77dff' : '#7a28c8', x + 70 - u * 90, y0 + hash2(i, 8) * h + Math.sin(u * 4 + i) * 10, 1.4 * (1.2 - u)); } g.globalAlpha = 1; light(x + 6, y0 + h / 2, 130, '#8a30e0', .5);
   }
+  const veil = (W, x, y) => { const I = info(W), c = Math.floor(x / T), r = Math.floor(y / T), id = c < 0 || r < 0 || c >= I.w || r >= I.h ? -1 : I.fid[r * I.w + c]; return id < 0 ? 0 : I.fakes[id].a; };   // how much a false wall covers this point
   function front(g, W, th) {
     const I = info(W), t = V.t; for (const d of I.decor) if (d.fg && d.live && d.x > V.x - 20 && d.x < V.x + V.vw / V.zoom + 20 && d.y > V.y - 10 && d.y < V.y + V.vh / V.zoom + 30) decorLive(g, W, d, t, W.P);
-    liquids(g, W, I, th, t); flows(g, I, t, true); fakes(g, W, I, t); if (W.rise && W.rise.on) riser(g, W, th, t); if (W.wall && W.wall.on) chaser(g, W, t);
+    liquids(g, W, I, th, t); flows(g, I, t, true); fakes(g, W, I, t); for (const e of W.ents) if (e.t === 'relic' && !e.got && veil(W, e.x + 8, e.y + 8) > .98) { const u = (t * .3 + e.i * .37) % 1; if (u < .14) spk(g, '#fff6d0', e.x + 8 + Math.sin(e.i * 5 + Math.floor(t * .3)) * 5, e.y + 7, 6 * Math.sin(u / .14 * Math.PI)); }   // a tiny glint hints at what the wall hides
+    if (W.rise && W.rise.on) riser(g, W, th, t); if (W.wall && W.wall.on) chaser(g, W, t);
   }
 
   // ============================================================ API
@@ -838,6 +860,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     },
     dynamic(g, W, th) { dynamic(g, W, th); },
     front(g, W, th) { front(g, W, th); },
+    veil,
     each: each2,
   };
 })();

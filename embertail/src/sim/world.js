@@ -263,17 +263,16 @@ function stepPlayer(W, inp) {
     if (d) {
       P.face = d;
       if (P.vx * d < 0) { P.vx = toward(P.vx, 0, (P.ground ? PH.skid * (slip ? .3 : 1) : PH.air * 1.6) * DT); if (P.ground && av > 90 && !P.skid) { P.skid = .2; emit(W, 'skid', cx, P.y + 15); } }
-      else if (av > max) P.vx = toward(P.vx, d * max, (P.ground ? 420 : 110) * DT);
+      else if (av > max) { if (!(P.ground && P.slope && P.ice && slopeDir(W, P) === d)) P.vx = toward(P.vx, d * max, (P.ground ? 420 : 110) * DT); }   // steering downhill on ice never slows a sled
       else P.vx = toward(P.vx, d * max, (av > PH.run * boost && !P.swim ? PH.sprAcc : P.ground ? PH.acc * (slip ? .42 : 1) : PH.air) * DT);
     } else P.vx = toward(P.vx, 0, (P.ground ? (P.crouch ? 260 : PH.fric) * (slip ? .09 : 1) : P.swim ? 420 : PH.airFric) * DT);
     if (P.ground && P.slope && (P.ice || P.crouch)) {          // slide down slopes
-      const c = Math.floor((P.x + 5) / T), t = [0, 1, -1].map(k => tAt(W, c, Math.floor((P.y + 14) / T) + k)).find(isSlope);
-      if (t) P.vx = clamp(P.vx + (t === SLR ? -1 : 1) * (P.crouch ? 900 : 420) * DT, -260, 260);
+      const t = slopeDir(W, P); if (t) P.vx = clamp(P.vx + t * (P.crouch ? 900 : 420) * DT, -260, 260);
     }
   }
   // --- wall contact
   if (!P.ground && !P.swim && P.dashT <= 0) {
-    const L1 = !freeAt(W, P.x - 2, P.y + 2, 2, 11), R1 = !freeAt(W, P.x + 10, P.y + 2, 2, 11);
+    const L1 = P.x > 3 && !freeAt(W, P.x - 2, P.y + 2, 2, 11), R1 = P.x < W.w * T - 13 && !freeAt(W, P.x + 10, P.y + 2, 2, 11);   // the edge of the map is not a climbable wall
     P.wall = R1 && (dir > 0 || !L1) ? 1 : L1 ? -1 : 0; if (P.wall) { P.wj = P.wall; P.wallT = PH.wallCoy; }
   } else P.wall = 0;
   const sliding = P.wall && dir === P.wall && P.vy > 0 && !P.pound;
@@ -312,7 +311,7 @@ function stepPlayer(W, inp) {
     }
   } else P.glide = 0;
   if (fl) {
-    if (fl === FL_UP) { const tv = P.glide ? -230 : P.swim ? -150 : -185; if (P.vy > tv && P.pound !== 2) P.vy -= (PH.gDn + 700) * DT; }
+    if (fl === FL_UP) { const tv = P.swim ? -150 : P.pow === 'cloak' && inp & IN.J ? -230 : -185; if (P.vy > tv && P.pound !== 2) P.vy -= (PH.gDn + 700) * DT; }
     else if (fl === FL_DOWN) P.vy = Math.min(P.vy + 700 * DT, 260);
   }
   P.wx = toward(P.wx, fl === FL_RIGHT ? 62 : fl === FL_LEFT ? -62 : 0, 420 * DT);
@@ -359,6 +358,7 @@ function stepPlayer(W, inp) {
   touchTiles(W, P, inp);
 }
 const flowAt = (W, x, y) => { const c = Math.floor(x / T), r = Math.floor(y / T); return c < 0 || r < 0 || c >= W.w || r >= W.h ? 0 : W.flow ? W.flow[r * W.w + c] : W.L.flow[r * W.w + c]; };
+const slopeDir = (W, P) => { const c = Math.floor((P.x + 5) / T), r = Math.floor((P.y + 14) / T); for (const k of [0, 1, -1]) { const t = tAt(W, c, r + k); if (isSlope(t)) return t === SLR ? -1 : 1; } return 0; };   // downhill direction
 const onIceWall = (W, P) => tAt(W, Math.floor((P.wall > 0 ? P.x + 11 : P.x - 1) / T), Math.floor((P.y + 7) / T)) === ICE;
 function onThru(W, P) { if (P.ride) return 1; const r = Math.floor((P.y + 15.5) / T), a = Math.floor(P.x / T), b = Math.floor((P.x + 9.9) / T); return (oneway(W, a, r) || oneway(W, b, r)) && !sol(W, a, r) && !sol(W, b, r); }
 function phaseJump(W) { if (W.L.def.phase === 'jump') { W.phase ^= 1; emit(W, 'phase', W.P.x, W.P.y, { p: W.phase }); if (!freeAt(W, W.P.x, W.P.y, 10, 15)) { W.P.ghost = 1; GH = 1; } } }
@@ -456,12 +456,13 @@ function stepWorld(W, inp) {
   }
   if (W.bloomT > 0) { W.bloomT -= DT; if (W.bloomT <= 0) { W.bloomT = 0; emit(W, 'bloomEnd', P.x, P.y); } }
   if (W.rise) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : 1) * DT); } }
-  if (W.wall) { const V = W.wall; if (!V.on) { if (P.x > V.trig) { V.on = 1; V.x = Math.max(V.x, P.x - 17 * T); emit(W, 'wallStart', P.x, P.y); } } else if (P.st === 'play') { const far = P.x - V.x; V.x = Math.min(V.to, V.x + V.spd * (far > 17 * T ? 2.4 : 1) * DT); } }
+  if (W.wall) { const V = W.wall; if (!V.on) { if (P.x > V.trig) { V.on = 1; V.x = Math.max(V.x, P.x - 13 * T); emit(W, 'wallStart', P.x, P.y); } } else if (P.st === 'play') { const far = P.x - V.x; V.x = Math.min(V.to, V.x + V.spd * (far > 13 * T ? 2.4 : far < 7 * T ? .62 : 1) * DT); } }
   P.px = P.x; P.py = P.y; P.rvy = 0;
   stepEnts(W, 1);
   stepPlayer(W, inp);
   stepEnts(W, 0);
   stepCombo(W);
   const A = W.L.arena;
+  if (A && W.arena === 1 && P.st === 'play') { const x = clamp(P.x, A.x0 + 1, A.x1 - 11); if (x !== P.x) { P.x = x; P.vx = 0; } }   // no climbing out over a gate
   if (A && W.arena === 0 && P.st === 'play' && P.ground && P.x > A.x0 + 3.5 * T && P.x < A.x1) { W.arena = 1; emit(W, 'bossStart', P.x, P.y); }
 }

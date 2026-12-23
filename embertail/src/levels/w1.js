@@ -20,7 +20,7 @@ stage('1-1', {
 #$o&&&.@..A..oooo..B.#########\\.....
 ####################################
 ####################################
-####################################`, { A: ['sign', { s: 'Slide your left thumb to run' }], B: ['sign', { s: 'Hold Jump to leap higher' }] }],
+####################################`, { A: ['sign', { s: 'Slide your left thumb to run', k: 'Arrow keys or left stick to run' }], B: ['sign', { s: 'Hold Jump to leap higher' }] }],
     // — wish lanterns → ledges → relic 1; a grub that cannot leave its trough
     [`
 ..................*.....................

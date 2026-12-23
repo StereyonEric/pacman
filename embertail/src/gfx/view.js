@@ -75,7 +75,11 @@ function camera(W, dt, a, snap) {
   let tx = px + V.lx - w * .47;
   // vertical: re-anchor on landing, otherwise only follow near the edges
   if (P.ground || P.swim || P.st !== 'play' || P.wall || snap) V.cy = py; else { if (py < V.cy - h * .24) V.cy = py + h * .24; if (py > V.cy + h * .06) V.cy = py - h * .06; }
-  let ty = V.cy - h * .60; if (P.crouch && P.sT > .5 && P.ground) ty += 26;
+  // look where you are going: up in a thermal, down a long fall or a fast sled run
+  const fall = !P.ground && !P.swim && P.vy > 200 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
+  const flw = W.L.flow[clamp(Math.floor(py / T), 0, W.h - 1) * W.w + clamp(Math.floor(px / T), 0, W.w - 1)];
+  const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .3 ? h * .2 : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * 3.2);
+  let ty = V.cy - h * .60 + V.ly; if (P.crouch && P.sT > .5 && P.ground) ty += 26;
   tx = x1 - x0 <= w ? (x0 + x1 - w) / 2 : clamp(tx, x0, x1 - w); ty = y1 + pad - y0 <= h ? y1 + pad - h : clamp(ty, y0, y1 + pad - h);
   if (snap) { V.tx = V.x0 = tx; V.ty = V.y0 = ty; }
   const kx = 1 - Math.exp(-dt * 11), ky = 1 - Math.exp(-dt * (P.vy > 250 ? 13 : 6.5));
@@ -109,7 +113,7 @@ function drawWorld(W, a, dt) {
   const vis = [], x0 = V.x - 80, x1 = V.x + V.vw / V.zoom + 80, y0 = V.y - 90, y1 = V.y + V.vh / V.zoom + 90;
   for (const e of W.ents) if (e.x + e.w > x0 && e.x < x1 && e.y + e.h > y0 && e.y < y1 || EN[e.t].kind === 'boss' || e.t === 'gear' || e.t === 'pendulum' || e.t === 'laser' || e.t === 'goal' || e.t === 'saw') vis.push(e);
   vis.sort((p, q) => ORDER[EN[p.t].kind] - ORDER[EN[q.t].kind]);
-  const de = e => { const d = DRAW[e.t]; if (!d) return; const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a); g.save(); d(g, e, W, x, y, W.t); g.restore(); };
+  const de = e => { const d = DRAW[e.t]; if (!d) return; const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
   let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) de(vis[i]);
   for (const e of vis) if (e.t === 'snap') de(e);  // plants sit behind their pipes
   drawChunks(g, W); Tiles.dynamic(g, W, th);

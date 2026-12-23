@@ -171,7 +171,7 @@ EN.ram = {
 EN.shade = {                                        // petrifies while you look at it → becomes a step-stone
   kind: 'foe', w: 16, h: 16, stomp: 0, dash: 0, fire: 1, frz: 1, pts: 300, top: e => e.st === 1,
   upd(W, e, P) {
-    const see = P.face === (e.x + 8 > P.x + 5 ? 1 : -1) && Math.abs(e.x - P.x) < 13 * T || P.ride === e.id;
+    const see = P.face === (e.x + 8 > P.x + 5 ? 1 : -1) && Math.abs(e.x - P.x) < 13 * T || P.ride === e.id || e.st === 1 && P.y + 15 < e.y + 5 && Math.abs(e.x + 3 - P.x) < 16;   // landing on one never wakes it
     e.lk = clamp((e.lk || 0) + (see ? DT : -DT * 2), 0, .12); const st = e.lk > .06 ? 1 : 0; if (st !== e.st) { e.st = st; emit(W, st ? 'stone' : 'unstone', e.x + 8, e.y + 8); }
     if (!e.st) { const dx = P.x - 3 - e.x, dy = P.y - 2 - e.y, d = Math.hypot(dx, dy) || 1; e.dir = sgn(dx) || 1; const s = e.sp || 46; e.vx = toward(e.vx, dx / d * s, 120 * DT); e.vy = toward(e.vy, dy / d * s, 120 * DT); e.x += e.vx * DT; e.y += e.vy * DT; } else { e.vx = e.vy = 0; }
   },
@@ -258,7 +258,7 @@ EN.spring = {
 EN.orb = { kind: 'trig', w: 14, h: 14, m: -2, upd(W, e) { if (e.tm > 0) { e.tm -= DT; if (e.tm <= 0) emit(W, 'orbBack', e.x + 7, e.y + 7); } }, hit(W, e, P) { if (e.tm > 0 || P.ground) return; e.tm = 2.6; P.dashN = 1; P.jets = 1; if (P.dashT <= 0) { P.vy = Math.min(P.vy, -170); P.pound = 0; P.cut = 0; } P.lastWall = 0; addCombo(W, 'orb', e.x + 7, e.y + 7, 50, 3); emit(W, 'orb', e.x + 7, e.y + 7); } };
 EN.launcher = { kind: 'trig', w: 24, h: 24, m: 4, make(e) { if (e.vx0 === undefined) e.vx0 = 260; if (e.vy0 === undefined) e.vy0 = -420; e.lk = e.lk || .45; }, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; e.tm = 1; P.st = 'launch'; P.sT = 0; P.fx = e.x + 7; P.fy = e.y + 4; P.tx = e.vx0; P.ty = e.vy0; P.tl = e.lk; P.dashT = 0; P.pound = 0; P.ride = 0; P.ground = 0; P.face = sgn(e.vx0) || P.face; emit(W, 'load', e.x + 12, e.y + 12); } };
 EN.bud = { kind: 'trig', w: 16, h: 14, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; if (P.vy > 0 && P.py + 15 <= e.y + 8 || P.dashT > 0) { e.tm = .5; W.bloomT = e.dur || W.L.def.bloom || 8; if (P.dashT <= 0) { bounceOff(W, P, e.y); P.vy = -PH.stomp; } emit(W, 'bloom', e.x + 8, e.y, { d: W.bloomT }); } } };
-EN.check = { kind: 'trig', w: 16, h: 32, make(e) { e.wake = 60 * T; }, hit(W, e, P) { if (e.st || !P.ground) return; e.st = 1; W.cp = { x: e.x + 3, y: P.y, n: W.cp.n + 1 }; if (P.hp < W.maxHp) P.hp++; getCoins(W, 5, e.x + 8, e.y, 1); emit(W, 'check', e.x + 8, e.y + 4); }, init(W, e) { if (W.cp.n && e.x <= W.cp.x + 1) e.st = 1; } };
+EN.check = { kind: 'trig', w: 16, h: 32, make(e) { e.wake = 60 * T; }, hit(W, e, P) { if (e.st || !P.ground) return; e.st = 1; W.cpd = { ...W.cpd, [e.id]: 1 }; W.cp = { x: e.x + 3, y: P.y, n: W.cp.n + 1 }; if (P.hp < W.maxHp) P.hp++; getCoins(W, 5, e.x + 8, e.y, 1); emit(W, 'check', e.x + 8, e.y + 4); }, init(W, e) { if (W.cpd && W.cpd[e.id]) e.st = 1; } };
 EN.goal = { kind: 'trig', w: 16, h: 16, make(e) { e.wake = 60 * T; }, upd(W, e, P) { const gy = e.y + e.h; if (P.st === 'play' && P.x + 5 > e.x + 4 && P.x < e.x + 40 && P.y + 15 <= gy + 4 && P.y > gy - 15 * T) { const h = clamp((gy - P.y - 15) / (8 * T), 0, 1); winStage(W, e.secret, h); } } };
 EN.relic = { kind: 'relic', w: 16, h: 16, m: -1, make(e) { e.wake = 40 * T; }, hit(W, e, P) { if (e.got) return; e.got = 1; W.relics |= 1 << e.i; W.score += 2000; addCombo(W, 'relic', e.x + 8, e.y + 8, 500, 14); getCoins(W, 10, e.x + 8, e.y, 1); emit(W, 'relic', e.x + 8, e.y + 8, { i: e.i, again: e.ghost }); } };
 EN.item = {
@@ -282,7 +282,7 @@ EN.pipe = {
 };
 EN.door = {
   kind: 'trig', w: 20, h: 30, make(e, L, c, r) { e.k = 'door'; },
-  hit(W, e, P) { if ((e.to || e.warp) && P.ground && (P.pin & IN.U) && P.x + 5 > e.x && P.x + 5 < e.x + 20) enter(W, e, P, 0); },
+  hit(W, e, P) { if ((e.to || e.warp) && (P.ground || P.swim) && (P.pin & IN.U) && P.x + 5 > e.x && P.x + 5 < e.x + 20) enter(W, e, P, 0); },
 };
 function enter(W, e, P, pd) {
   P.st = 'pipe'; P.sT = 0; P.warped = 0; P.pd = pd; P.x = e.x + e.w / 2 - 5; P.vx = P.vy = 0; P.dashT = 0; P.stage = e.warp || null; P.inv = 1; P.ground = 1;

@@ -1,10 +1,10 @@
 // Physics-accurate route finder: weighted A* over the REAL game simulation.
-//   node tools/solve.mjs 1-1 [--walk] [--relics] [--secs 25 (budget per search)] [--nodes 120000] [--json out.json] [--jump .95] [--quiet]
+//   node tools/solve.mjs 1-1 [--walk] [--relics] [--secs 25 (budget per search)] [--nodes 120000] [--json out.json] [--jump .95] [--step 18 (hold every input 150 ms: slow hands)] [--quiet]
 // Proves a stage is completable without taking damage and returns the exact input tape.
 import { loadSim } from './load.mjs'; import fs from 'fs';
 export const S = loadSim();
 const { T, IN, DT, TF, F_SOL } = S;
-const STEP = 9;
+let STEP = 9;   // sim steps (120 Hz) each input is held: 9 = 75 ms
 class Heap { constructor() { this.a = []; } push(n) { const a = this.a; a.push(n); let i = a.length - 1; while (i) { const p = (i - 1) >> 1; if (a[p].f <= a[i].f) break;[a[p], a[i]] = [a[i], a[p]]; i = p; } } pop() { const a = this.a, r = a[0], l = a.pop(); if (a.length) { a[0] = l; let i = 0; for (; ;) { let c = 2 * i + 1; if (c >= a.length) break; if (c + 1 < a.length && a[c + 1].f < a[c].f) c++; if (a[i].f <= a[c].f) break;[a[c], a[i]] = [a[i], a[c]]; i = c; } } return r; } get size() { return this.a.length; } }
 
 // distance-to-target field over tiles (ignores gravity; knows pipes, doors, breakables)
@@ -67,6 +67,7 @@ export const packTape = t => { const o = []; for (const b of t) { if (o.length &
 export function goalCells(W, secret) { const g = W.L.ents.filter(e => e.t === 'goal' && !!e.secret === !!secret); return g.flatMap(e => { const c = Math.floor(e.x / T) + 1, r = Math.floor((e.y + e.h - 2) / T); const o = []; for (let k = 0; k < 9; k++) o.push([c, r - k]); return o; }); }
 
 export function solveStage(id, o = {}) {
+  if (o.step) STEP = o.step;
   if (o.jump) { S.PH.jump = 324 * o.jump; S.PH.jumpRun = 26 * o.jump; }
   const W = S.newWorld(id), res = { id };
   const t0 = Date.now();
@@ -86,9 +87,9 @@ export function solveStage(id, o = {}) {
       const cand = snaps.filter(s => s.P.st === 'play').map((s, i) => ({ s, i, d: fieldAt(F2, s, s.P.x + 5, s.P.y + 8) })).sort((a, b) => a.d - b.d); let got = null;
       const tries = [cand[0], cand[Math.min(3, cand.length - 1)], cand.find(x => x.i <= cand[0].i - 3), cand.find(x => x.i <= cand[0].i - 8), cand.find(x => x.i === 0)].filter(Boolean);
       let miss = null;
-      for (const c of tries) { const s = S.cloneW(c.s); if (e.gate) S.givePower(s, e.gate); if (s.relics & bit) { got = { ok: 1, W: s }; break; } const q = search(s, F2, w => (w.relics & bit) && w.P.st === 'play', { ...o, nodes: Math.min(o.nodes || 1e9, 50000), secs: 6, acts: 'full' }); if (q.ok) { got = q; break; } if (!miss || q.best < miss.best) miss = q; }
+      for (const c of tries) { const s = S.cloneW(c.s); if (e.gate) S.givePower(s, e.gate); if (s.relics & bit) { got = { ok: 1, W: s }; break; } const q = search(s, F2, w => (w.relics & bit) && w.P.st === 'play', { ...o, nodes: Math.min(o.nodes || 1e9, 50000), secs: Math.max(8, (o.secs || 25) * .4), acts: 'full' }); if (q.ok) { got = q; break; } if (!miss || q.best < miss.best) miss = q; }
       const rr = { i: e.i, col: tg[0][0], row: tg[0][1], ok: got ? 1 : 0, gate: e.gate };
-      if (got) { const b = search(got.W, D, done, { ...o, nodes: 60000, secs: 15, acts: 'full' }); rr.back = b.ok; if (!b.ok) rr.backAt = b.at; } else { rr.best = miss.best; rr.at = miss.at; }
+      if (got) { const b = search(got.W, D, done, { ...o, nodes: 60000, secs: Math.max(25, o.secs || 25), acts: 'full' }); rr.back = b.ok; if (!b.ok) rr.backAt = b.at; } else { rr.best = miss.best; rr.at = miss.at; }
       res.relics.push(rr);
     }
   }
@@ -99,7 +100,7 @@ if (process.argv[1] && process.argv[1].endsWith('solve.mjs')) {
   const av = process.argv.slice(2), flag = n => av.includes('--' + n), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; };
   const ids = av.filter((a, i) => /^\d-\d$/.test(a)); let bad = 0;
   for (const id of ids) {
-    const o = { acts: flag('walk') ? 'walk' : 'full', relics: flag('relics'), nodes: +val('nodes', 120000), jump: +val('jump', 1), secs: +val('secs', 25) };
+    const o = { acts: flag('walk') ? 'walk' : 'full', relics: flag('relics'), nodes: +val('nodes', 120000), jump: +val('jump', 1), step: +val('step', 9), secs: +val('secs', 25) };
     const r = solveStage(id, o); const { tape, ...pr } = r; console.log(JSON.stringify(pr)); if (!r.ok) bad++;
     if (val('json') && tape) fs.writeFileSync(val('json'), JSON.stringify(packTape(tape)));
   }
