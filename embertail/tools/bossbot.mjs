@@ -4,7 +4,7 @@
 import { loadSim } from './load.mjs'; import fs from 'fs';
 const S = loadSim(), { IN, DT, T, EN } = S, av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; };
 let id = av[0]; const pack = t => { const o = []; for (const b of t) { if (o.length && o[o.length - 1][0] === b) o[o.length - 1][1]++; else o.push([b, 1]); } return o; };
-if (/^boss/.test(id)) { const A = S.ARENAS[id], rows = A[0].trim().split('\n'); S.STAGES['9-2'] = { id: '9-2', world: 9, num: 2, name: id, theme: val('theme', 'vale'), boss: id, main: [rows.map((r, i) => i < rows.length - 3 ? (i === rows.length - 4 ? '.@....' : '......') : '######').join('\n'), A] }; id = '9-2'; }
+if (/^(boss|cap)/.test(id)) { const A = S.ARENAS[id], rows = A[0].trim().split('\n'); S.STAGES['99-2'] = { id: '99-2', world: 99, num: 2, name: id, theme: val('theme', 'vale'), boss: id, main: [rows.map((r, i) => i < rows.length - 3 ? (i === rows.length - 4 ? '.@....' : '......') : '######').join('\n'), A] }; id = '99-2'; }
 export function fight(W, { secs = 100, K = 26, seed = 1, H = 11 } = {}) {
   let sd = seed * 7717 + 5; const R = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; const tape = [], log = []; const { L, R: Rt, J, A, D, U, F } = IN;
   const seg = () => { const d = R(); let b = d < .4 ? Rt : d < .8 ? L : 0; if (R() < .45) b |= J; if (R() < .3) b |= A; if (R() < .12) b |= D; if (R() < .15) b |= U; if (R() < .3) b |= F; return [b, 6 + Math.floor(R() * 30)]; };
@@ -21,6 +21,6 @@ export function fight(W, { secs = 100, K = 26, seed = 1, H = 11 } = {}) {
 if (process.argv[1].endsWith('bossbot.mjs')) for (let r = 0; r < +val('runs', 1); r++) {
   const W = S.newWorld(id, { maxHp: 3 }); W.quiet = 1; const pre = [];
   if (val('from')) { for (const b of JSON.parse(fs.readFileSync(val('from'), 'utf8')).flatMap(([b, n]) => Array(n).fill(b))) { if (W.arena === 1) break; pre.push(b); S.stepWorld(W, b); } if (W.arena !== 1) throw new Error('that tape does not reach the arena'); }   // whole stage in one tape
-  else { if (val('pow')) S.givePower(W, val('pow')); if (id !== '9-2') { const A = W.L.arena; W.P.x = A.x0 + 40; W.P.y = A.y1 - 3 * T - 40; W.cp.x = W.P.x; W.cp.y = W.P.y; } for (let i = 0; i < 400 && W.arena === 0; i++) { pre.push(IN.R); S.stepWorld(W, IN.R); } }
+  else { if (val('pow')) S.givePower(W, val('pow')); if (id !== '99-2') { const A = W.L.arena; W.P.x = A.x0 + 40; W.P.y = A.y1 - 3 * T - 40; W.cp.x = W.P.x; W.cp.y = W.P.y; } for (let i = 0; i < 400 && W.arena === 0; i++) { pre.push(IN.R); S.stepWorld(W, IN.R); } }
   const t = Date.now(), f = fight(W, { secs: +val('secs', 100), K: +val('k', 26), seed: +val('seed', 1) + r }); if (val('json')) fs.writeFileSync(val('json'), JSON.stringify(pack([...pre, ...f.tape]))); delete f.tape; console.log(JSON.stringify({ boss: av[0], ...f, wall: ((Date.now() - t) / 1000).toFixed(0) + 's' }));
 }

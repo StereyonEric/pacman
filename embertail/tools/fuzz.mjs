@@ -2,8 +2,8 @@
 // Fails on exceptions, NaN, being embedded in solid ground, leaving the map, 3 s without control, or a rescue bubble that drops you back into trouble.
 import fs from 'fs'; import path from 'path'; import { loadSim, ROOT } from './load.mjs';
 const S = loadSim(), { T, IN } = S, av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : +av[i + 1]; };
-let ids = av.filter(a => /^\d-\d$/.test(a)); if (av.includes('all')) ids = S.STAGE_IDS.filter(i => S.STAGES[i]);
-if (av.includes('sink') || !ids.length) { const src = fs.readFileSync(path.join(ROOT, 'test/sink.js'), 'utf8'); new Function('stage', src)((id, d) => { d.id = id; d.world = 9; d.num = 1; S.STAGES[id] = d; }); ids.push('9-1'); }
+let ids = av.filter(a => /^\d+-\d+$/.test(a)); if (av.includes('all')) ids = S.STAGE_IDS.filter(i => S.STAGES[i]);
+if (av.includes('sink') || !ids.length) { const src = fs.readFileSync(path.join(ROOT, 'test/sink.js'), 'utf8'); new Function('stage', src)((id, d) => { d.id = id; d.world = 99; d.num = 1; S.STAGES[id] = d; }); ids.push('99-1'); }
 const runs = val('runs', 20), secs = val('secs', 60); let bad = 0; const pows = [null, 'plasma', 'frost', 'cloak', 'over'];
 for (const id of ids) {
   let steps = 0; const t0 = Date.now(); const issues = {};

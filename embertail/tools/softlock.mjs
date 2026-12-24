@@ -2,7 +2,7 @@
 // distinct spot reached can get back onto that route. Chasing hazards are switched off so the geometry itself is what is tested.
 //   node tools/softlock.mjs 2-3 [--part 0/4] [--secs 3] [--wall 50 = seconds in total] [--goal 25 = seconds for the last search]     exit 1 = a spot that could not rejoin
 import fs from 'fs'; import path from 'path'; import { S, search, field, goalCells } from './solve.mjs'; import { ROOT } from './load.mjs'; const { T, IN } = S, av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; }; let bad = 0; const [part, parts] = val('part', '0/1').split('/').map(Number);
-for (const id of av.filter(a => /^\d-\d$/.test(a))) {
+for (const id of av.filter(a => /^\d+-\d+$/.test(a))) {
   const tape = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/tapes', id + '.json'), 'utf8')).flatMap(([b, n]) => Array(n).fill(b)), route = new Set(), rc = [], snaps = [];
   const cell = w => Math.floor((w.P.x + 5) / T) + ',' + Math.floor((w.P.y + 8) / T), rest = w => w.P.st === 'play' && (w.P.ground || w.P.swim), calm = w => { w.rise = null; w.wall = null; return w; };
   { const w = calm(S.newWorld(id)); w.quiet = 1; let last = -99; tape.forEach((b, i) => { if (w.state !== 'play' || w.arena === 1) return; if (i - last >= 60 && rest(w)) { snaps.push(S.cloneW(w)); last = i; } S.stepWorld(w, b); calm(w); if (rest(w) && !w.P.ride && w.tiles[Math.floor((w.P.y + 16) / T) * w.w + Math.floor((w.P.x + 5) / T)] !== S.PHA && w.tiles[Math.floor((w.P.y + 16) / T) * w.w + Math.floor((w.P.x + 5) / T)] !== S.PHB) {   // moving or vanishing footing is no landmark

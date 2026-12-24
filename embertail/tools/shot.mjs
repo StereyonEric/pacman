@@ -12,8 +12,8 @@ await p.addInitScript(() => { window.__raf = []; window.requestAnimationFrame = 
 await p.goto('file://' + html); await p.waitForTimeout(150);
 const step = n => p.evaluate(n => __step(n), Math.max(0, Math.round(n)));
 await step(3); let st = val('stage');
-if (flag('sink')) { st = '9-1'; await p.evaluate(src => { new Function('stage', src)((id, d) => { d.id = id; d.world = 9; d.num = 1; EMBER.STAGES[id] = d; }); }, fs.readFileSync(path.join(ROOT, 'test/sink.js'), 'utf8')); }
-if (val('arena')) { st = '9-2'; await p.evaluate(([b, th]) => { EMBER.STAGES['9-2'] = { id: '9-2', world: 9, num: 2, name: b, theme: th, boss: b, main: [EMBER._.ARENAS[b][0].trim().split('\n').map((r, i, a) => i < a.length - 3 ? (i === a.length - 4 ? '.@....' : '......') : '######').join('\n'), EMBER._.ARENAS[b]] }; }, [val('arena'), val('theme', 'vale')]); }
+if (flag('sink')) { st = '99-1'; await p.evaluate(src => { new Function('stage', src)((id, d) => { d.id = id; d.world = 99; d.num = 1; EMBER.STAGES[id] = d; }); }, fs.readFileSync(path.join(ROOT, 'test/sink.js'), 'utf8')); }
+if (val('arena')) { st = '99-2'; await p.evaluate(([b, th]) => { EMBER.STAGES['99-2'] = { id: '99-2', world: 99, num: 2, name: b, theme: th, boss: b, main: [EMBER._.ARENAS[b][0].trim().split('\n').map((r, i, a) => i < a.length - 3 ? (i === a.length - 4 ? '.@....' : '......') : '######').join('\n'), EMBER._.ARENAS[b]] }; }, [val('arena'), val('theme', 'vale')]); }
 if (st) { await p.evaluate(([st, at, pow]) => { EMBER.Game.start(st); const W = EMBER.W; if (at) { const [x, y] = at.split(',').map(Number); W.P.x = x * 16; W.P.y = y * 16; W.cp.x = W.P.x; W.cp.y = W.P.y; } if (pow) EMBER.givePower(W, pow); }, [st, val('at'), val('pow')]); }
 if (flag('god')) await p.evaluate(() => { EMBER.W.P.inv = 1e9; }); if (flag('fever')) await p.evaluate(() => { EMBER.W.fever = 8; });
 if (val('tape')) { const tp = JSON.parse(fs.readFileSync(val('tape'), 'utf8')).flatMap(([b, n]) => Array(n).fill(b)); await p.evaluate(t => { EMBER.Game.tape = t; }, tp); }

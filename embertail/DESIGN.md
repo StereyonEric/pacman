@@ -49,7 +49,7 @@ Only edit files you own. If a shared file has a bug or lacks a hook, say so in y
 The machine has 4 cores shared by several workers: never run more than 2 heavy commands at once; keep commands under a minute.
 
 ## Units & simulation
-World px; `T=16` per tile; y down; 120 Hz fixed step `DT`. Player hitbox 10×15. Visible area 480×216 world px (30×13.5 tiles) on the phone.
+World px; `T=16` per tile; y down; 120 Hz fixed step `DT`. Player hitbox 10×15. Visible area 480×216 world px (30×13.5 tiles) on the phone, 432×237 on a 16:10 laptop.
 Jump: 4.2 tiles high standing, 5 sprinting; distance 6.8 tiles running, 10.2 sprinting; +3-4 with an air dash; up-dash reaches 8 tiles.
 Sim code never touches DOM, `Math.random` or `Date`; use `rnd(W)`. Entities are FLAT objects (numbers/strings), because they are shallow-cloned.
 
@@ -118,3 +118,80 @@ Pipes/doors: `{to:'name'}` goes to the pipe/door with `name`. `{warp:'3-1'}` lea
 6 clock *The Haunted Hours* (gears, pendulums, tick-tock blocks, shades) — 6-1 Midnight Shift · 6-2 The Great Train (gear climb) · 6-3 Thirteen O'Clock (secret→8-1) · 6-4 The Chronarch's Face ★bossChron
 7 frost *Shiverpeak* (ice, sledding, icicles) — 7-1 Black Ice · 7-2 Avalanche Run (chase) · 7-3 The Frozen Choir · 7-4 Hoarfang's Den ★bossHoar
 8 void *The Obsidian Throne* (jump-swap blocks, lasers, the devouring dark) — 8-1 Shifting Stones · 8-2 The Devouring Dark (chase) · 8-3 Crown of Cinders (gauntlet) · 8-4 The Hollow King ★bossKing
+
+# THE SECOND CAMPAIGN — 128 stages, 16 worlds, the Depths
+
+**Ids.** `w-n`. Worlds 1-8: n 1-4 on the surface, n 5-8 are **the Depths** (basement floors, shown to players as `3-B1`…`3-B4` via `stageLabel(id)`). Worlds 9-16: n 1-8;
+x-4 is a **captain** (short boss, 2-3 phases, hp 3-5), x-8 the **guardian** (full boss, hp 6-9). `STAGE_IDS` order is part of the save format: append only.
+Roads (`nextOf(id)`): n-4 opens (n+1)-1 *and* n-5; 8-4 opens 9-1; 9-8 opens 10-1 … Helpers: `wOf nOf isDeep stagesIn landOf(id)→theme key WORLD_NAMES DEEP_NAMES`.
+
+## One land, its own files (agents never touch each other's files)
+| file | what |
+|---|---|
+| `src/sim/land09.js … land16.js` | that world's new foes `EN.x`, its captain and guardian, their `ARENAS` |
+| `src/sim/deep1.js … deep8.js` | one new foe + the *awakened* guardian of each Depth |
+| `src/gfx/land_<theme>.js` | palette tweaks `Object.assign(THEMES.x,{…})`, `SKYD.x SKYF.x SKYN.x SKYV.x`, `Tiles.kit.ST.x`, `Tiles.kit.INDOOR.x`, decor art in `Tiles.kit.A` |
+| `src/gfx/foes_<theme>.js`, `src/gfx/boss_<theme>.js` | `DRAW[type]` for that land's foes / captain + guardian |
+| `src/gfx/mechart.js` | art of hooks, rails, portals, balloons, barrels, boosters, keys, locks, braziers, bars, seals, letters, quicksand, odd gravity |
+| `src/audio/songs_<name>.js` | `AUD.<id> = {…}` songs |
+| `src/ui/x_<name>.js` | new screens |
+| `src/levels/w01d.js …` (Depths), `w09a.js` (stages 1-4), `w09b.js` (stages 5-8) | blueprints |
+| `docs/land_<key>.md` | ≤ 40-line cheat sheet of that land's foes for the level authors (options, size, how it is beaten, how it is best used) |
+Files load in the order: sim core/world/entities/mech/bosses, other sim files A→Z, levels A→Z, save, themes, view, sky, tiles, objects, foes, bossart, hero, fx, then every `gfx/{land_,mechart,foes_,boss_}*.js` A→Z, audio, `audio/songs_*`, input, hud, screens, `ui/x_*`, main.
+Everything is one scope: prefix every private top-level name with your theme key (`duneFoo`). Themes have `base`: a land without its own art borrows the base theme's.
+
+## New moves & machines (`src/sim/mech.js`; each has a tiny proven room in `node tools/mech.mjs`)
+| char | entity | rules |
+|---|---|---|
+| `e` | `hook{r:80}` | **swing hook.** In the air within 80 px (5 tiles) and below it: press Dash to latch. Left/Right pump, Up/Down shorten/lengthen, Jump lets go with a boost (about 9-10 tiles of travel, or straight to the next hook), Dash lets go and dashes. Put hooks 4-6 tiles above the ground line, 7-9 tiles apart |
+| `_` `]` `[` | `rail` | **grind rail**, drawn along the bottom of the cells: `_` flat, `]` rising one tile per column, `[` falling. Neighbouring pieces join. Fall onto it to grind at 205 px/s (faster downhill, slower while holding back), Jump leaps, Dash boosts to 335 and kills, Down drops through. Also `['rail',{pts:[[0,0],[6,-3],…]}]` free polyline in tiles from the cell's bottom-left, x strictly increasing. Body needs 1 free tile above it |
+| `E` | `portal{name,to,d}` | pairs. `d` = the way it faces: `R L` (stands on the wall behind it, 14×28), `U D` (lies in floor/ceiling, 28×14), or none (free-standing, you fly on as you came). Speed is kept and turned to the exit's direction (at least 330 out of a `U`) |
+| `;` `:` | flow | **weak gravity** (jump 10 tiles high, float) · **upside-down gravity** (you, grubs, burrs and hoppers walk on the ceiling; controls stay as seen on screen). Whole room: `grav:'low'` or `'anti'` on the stage or room. Make zone borders vertical: full columns from floor to ceiling |
+| `~` | quicksand | you sink slowly; every Jump press is a hop of ~1.5 tiles, from the surface a full jump; fully under for 1.3 s = a heart |
+| `r` | `balloon{dx,per,back:3}` | pops under you: bounce (300, or 385 with Jump held = 4 tiles), refreshes the dash, comes back after 3 s |
+| `y` | `barrel{a,sw,sp,v:400,ft:.16,auto,dx,dy,per}` | climb in, Jump/Dash fires. `a` degrees clockwise from straight up, `sw` sweeps ± that much, `ft` seconds of straight flight. Fires itself after 2.8 s |
+| `>` `<` | `boost{v:315}` | booster pad on the floor (its cell is the air tile above the ground) |
+| `n` `U` | `key`, lock tile | any key opens any connected group of `U` tiles by touch; both stay done after a fall |
+| `t` `'` | `brazier{g:0,dur}`, `bars{g:0}` | light every brazier of group g (dash through, pound, plasma, volt, terra) and its bars sink for good. `dur` = burns out again after that many seconds unless all are lit |
+| keys only | `seal` | stage `phase:'seal'`: dash/stomp/pound/shoot a seal to swap phase blocks `1`/`2` |
+| `3` `4` `0` `"` | boxes | the new powers **volt** (chain lightning to 3 targets, also lights braziers/seals), **terra** (boulder roll .85 s: kills, breaks bricks, rolls over spikes), **tide** (bubble: swallows a foe, or a stepping bounce under your feet, one per flight), **echo** (leave an afterimage, press again within 5 s to snap back). Stage `power:` accepts them too, and so does a relic's `gate:'volt'` |
+Rooms are the **sublevels**: `rooms:{b1:{name:'The Larder',theme?,dark?,grav?,fill?,stack?,h?,main:[…]}}`; the name is shown on entry. Rooms can lead to deeper rooms. `theme` may be any theme key.
+`rise.kind` also `'sand'`. Letters E·M·B·E·R are placed automatically along the proven route: do not place them.
+`tools/solve.mjs` plans keys, locks, braziers and bars by itself, knows portals, hooks, rails, barrels and gravity.
+
+New player fields: `grav (1|-1) low sand hook hx hy hl ha hw rail rv roll fly et ex ey` · state `st:'barrel'` · world: `keys kg br brn glyphs ch(charms) mods`. Walkers on a ceiling have `e.up=1`.
+New events: `grav{g} hook grind{d} grindOff portal{fx,fy,far} pop{c,hi,b:bubble} boost{d} key{n} unlock{cells} light{n,all} snuff barsOpen{cells} letter{i,all} zap{pts:[x,y,…],n} roll{d} echoSet echo{fx,fy} wind2`,
+`phase{seal:1}`, `splash{sand:1}`, `dash{rail:1}`, `jump{swing|rail|sand}`, `load/launch{barrel:1}`, `shoot{k:'tide'}`, combo kinds `swing grind barrel pop key unlock light letter zap bubble echo over`.
+
+**Foes with their own files.** Follow `entities.js`: flat objects, `kind:'foe'`, flags `stomp dash fire frz pts big walker`, `contact(W,e,how,P)` with how ∈ touch stomp pound dash over. Use `foeT(W,e)` for clocks so frozen foes stay put.
+Set `dyn:1` when the foe moves on a clock (tells the solver that time matters). A foe must be readable half a second before it hurts, beatable or avoidable with plain run+jump, and different in *kind* from every existing one. Optional `shot(W,e,shot,P)`→1 swallows a shot.
+**Bosses**: see `bosses.js` header; every hit must be earned by reading a tell, no attack may be undodgeable, `node tools/bossbot.mjs <type> --theme x --k 26` must win in 25-110 s with ≤ 2 hits for at least 3 of 4 seeds.
+
+## What makes a good stage here (level authors)
+* **One idea per stage** (listed below), taught safely → varied → combined → twisted at the end. If the idea could be cut without anyone noticing, the stage is wrong.
+* Main path 130-260 columns (or a 90-150 row stack), expert time 22-60 s, plus **at least two sublevels** that matter: each 25-90 columns, its own name and look or rule, at least one of them ON the main road (enter by pipe/door/portal, come out further on). A few stages go two levels deep.
+* 3 relics: one a careful player finds, one that needs skill, one that needs curiosity. A real secret in every stage (fake wall, hidden boxes, high road).
+* Checkpoint every 60-90 columns and before anything nasty. No blind jumps: whatever you must land on is visible (30×13 tiles, hero at 45% of the width) before you leave the ground. No enemy within 6 tiles of a landing you cannot see.
+* Coins draw the line to follow. Rows of foes set up combos. Fun first: speed, flow and little surprises rather than precision spikes. Difficulty rises slowly over worlds 9-16; the Depths are a notch harder than their surface world, never cruel.
+* Margins: every required jump works with 6% less jump and with inputs changed only every 150 ms (`prove.mjs --only solve,jump,slow`).
+* Use the land's new foes, but also old friends; at least 4 kinds of foe per stage.
+
+## Campaign list
+### The Depths
+1 root *The Underroot* — 1-5 Rootfall (first swing hooks over the dark; Worm Gallery, Dew Cistern) · 1-6 The Larder Below (light braziers to open the badgers' stores; Seed Vault, Honey Cellar; secret→3-5) · 1-7 Taproot Climb (stacked climb around one giant root: hooks, crumble, updraft; Hollow Knot, Sap Works) · 1-8 ★bossBramble2 *Bramblehorn, Rootbound*
+2 geode *Geode Heart* — 2-5 Amethyst Throat (first keys and locks; Shard Closet, Facet Hall) · 2-6 Resonance (seals flip the crystal bridges, `phase:'seal'`; Tuning Room, Overtone Well) · 2-7 The Hollow Star (weak gravity in the geode's core; Star Chamber, Splinter Orbit) · 2-8 ★bossGeodon2 *Geodon Prime*
+3 storm *Eye of the Storm* — 3-5 Under the Thunderhead (balloons between gusts; Rain Barrel, Static Loft) · 3-6 Lightning Rods (rails strung between timed lasers; Capacitor, Whistling Shaft; secret→5-5) · 3-7 The Still Point (gravity turns over inside the eye; Upturned Garden, Weathervane) · 3-8 ★bossRoc2 *Rocstorm, the Eyewall*
+4 magma *Magma Heart* — 4-5 Mortar Row (aimed mortars over lava; Powder Room, Shell Store) · 4-6 The Slag Railway (ore-cart rails; Switchyard, Tally House) · 4-7 Core Breach (magma climb with barrels and crumbling ledges; Vent Seven, Heat Exchanger) · 4-8 ★bossSlag2 *Slagmaw Unbound*
+5 trench *Midnight Trench* — 5-5 The Drop-Off (stacked dive through crossing currents; Whale Fall, Bubble Garden) · 5-6 Angler's Dark (swim in the dark, wake lumen pods = braziers; Lure Hall, Glass Squid Grotto; secret→7-5) · 5-7 The Drowned Locks (keys behind one-way currents; Lockmaster's Cabin, Sluice) · 5-8 ★bossLumen2 *Lady Lumen's Shadow*
+6 cellar *Belowstairs* — 6-5 The Servants' Stair (a house of doors that lead where they should not; Pantry, Linen Loft, Coal Hole) · 6-6 Boiler Midnight (steam updrafts on a clock between crushers; Boiler Heart, Pipe Organ) · 6-7 The Wine-Dark Vault (shades as stepping stones, keys in the dark; Cask Row, Confessional) · 6-8 ★bossChron2 *The Chronarch Unwound*
+7 glacier *Glacier's Belly* — 7-5 Meltwater Run (ice slides and frozen rails at speed; Drip Hall, Sledge Shed) · 7-6 The Blue Cathedral (hooks under falling icicles; Choir Loft, Crypt of Light) · 7-7 Crevasse (stacked descent, one wall at a time; Echo Shelf, Mammoth's Rest) · 7-8 ★bossHoar2 *Hoarfang the Elder*
+8 nul *The Null* — 8-5 Static (upside-down gravity meets jump-swap blocks; Dead Channel, White Noise) · 8-6 The Fold (free-standing and wall portals, space that does not add up; Inside Out, Nowhere) · 8-7 Event Horizon (the devouring dark chases you through flipping gravity; Last Light, Tidal Room) · 8-8 ★bossKing2 *The Hollow Court*
+### Worlds 9-16
+9 dune *Sunken Sands* — 9-1 Mirage Road (quicksand pools and boosters; Dry Well, Merchant's Cellar) · 9-2 The Buried City (pound your way down through streets; Bath House, Observatory, Lost Archive) · 9-3 Hourglass Halls (rooms that fill with sand, `rise.kind:'sand'`; Upper Bulb, Lower Bulb) · 9-4 ★capKhepra *Khepra, the Sunroller* · 9-5 Caravan in the Air (hooks under flying carpets; Rug Loft, Djinn's Bottle; secret→11-1) · 9-6 Tomb of Four Flames (hub with four trials, a brazier at the end of each; four wings) · 9-7 Sandstorm (run before the storm wall; Lee Shelter, Oasis) · 9-8 ★bossSekhara *Sekhara, the Dune Wyrm*
+10 bog *Gloamcap Marsh* — 10-1 Lily Steps (sinking pads, bouncing caps; Tadpole Nursery, Reed House) · 10-2 Vineway (long swings from vine to vine; Heron's Nest, Rope Walk) · 10-3 Spore Loft (stacked climb on spore balloons and breaths of air; Gill Gallery, Dust Room) · 10-4 ★capGulp *Old Gulp* · 10-5 The Bog Below (mud, water and air in layers; Sunken Chapel, Eel Kitchen) · 10-6 Firefly Census (dark wood, wake the lantern stumps in order; Moth Attic, Glowworm Deep) · 10-7 Thornmaze (keys in a living hedge; Gardener's Shed, Rose Trap) · 10-8 ★bossMire *Mother Mire*
+11 volt *Neon Arcology* — 11-1 Rooftop Express (grind rails over the city; Vent Shaft, Penthouse) · 11-2 Dynamo Block (timed dynamos = braziers with `dur`; Coil Room, Substation) · 11-3 The Freight Line (boosters, conveyors, drones; Sorting Hall, Cold Storage) · 11-4 ★capOhm *Warden Ohm* · 11-5 Maglev (one enormous rail ride with choices; Control Car, Depot) · 11-6 Server Stack (stacked climb between scanning lasers; Cooling Loop, Root Access; secret→13-1) · 11-7 Blackout (lights out: volt power shows the way; Emergency Bunker, Fuse Box) · 11-8 ★bossOracle *O.R.A.C.L.E.*
+12 fair *Midnight Carnival* — 12-1 Balloon Parade (pop your way across the crowd; Ticket Booth, Float Workshop) · 12-2 Cannonball Alley (barrels that sweep, move and relay; Powder Keg, Trick Shot) · 12-3 The Ferris Climb (wheels within wheels; Gondola Nine, Engine House) · 12-4 ★capPip *Pip & Pop* · 12-5 House of Doors (funhouse of doors, wrong turns are fun; Hall of Tiny, Hall of Tilt, Backstage) · 12-6 The Coaster (rail roller coaster with drops; Loading Bay, Tunnel of Dark) · 12-7 Strongman's Stair (springs, pounds and falling weights; High Striker, Dumbbell Den) · 12-8 ★bossMirth *Maestro Mirth*
+13 ink *Inkwell Library* — 13-1 First Edition (seals as stamps swap the sentences you stand on; Card Catalogue, Bindery) · 13-2 The Stacks (stacked climb on sliding shelves; Reading Nook, Dumbwaiter) · 13-3 Footnotes (a short text with six doors to tiny footnote rooms, three of them needed) · 13-4 ★capRedact *The Redactor* · 13-5 Invisible Ink (hidden boxes, fake walls and coin hints; Margin, Lemon Room; secret→15-1) · 13-6 Page Turner (jump-swap pages with rhythm; Chapter Two, Appendix) · 13-7 The Restricted Section (keys, shades and silence in the dark; Chained Books, Censor's Office) · 13-8 ★bossUnwritten *The Unwritten*
+14 astral *Astral Sea* — 14-1 Moonfall Steps (weak gravity, giant leaps; Crater Cabin, Dust Sea) · 14-2 Upside Downs (floor and ceiling trade places; Attic of Gravity, Antipode) · 14-3 Comet Rail (rails between moons in weak gravity; Tail Dust, Perihelion) · 14-4 ★capSyzygy *Syzygy* · 14-5 The Orrery (ride circling planets, change gravity on the way; Mercury Room, Clockwork Sun) · 14-6 Zero Hour (weak gravity and ticking phase blocks; Airlock, Station Garden) · 14-7 The Long Fall (stacked descent where down keeps changing; Ledge of Stars, Quiet Room) · 14-8 ★bossUmbra *Umbra, the Eclipse*
+15 mirror *Prism Palace* — 15-1 Through the Glass (first palace portals; Looking Room, Silver Cellar) · 15-2 Twin Halls (every hall has its upside-down twin; Hall Above, Hall Below) · 15-3 Momentum (fall in, fly out: portal flings; Drop Tower, Slingshot) · 15-4 ★capReflect *The Reflection* · 15-5 Kaleidoscope (lasers and seals; Red Facet, Blue Facet) · 15-6 Nine Mirrors (hub of nine glasses, keys and a way through; at least four rooms) · 15-7 Shatterpoint (the palace breaks behind you: crumble run, chase; Vanity, Splinter Way) · 15-8 ★bossVitrea *Queen Vitrea*
+16 sun *The First Flame* — 16-1 Ember Road (hooks into rails into barrels; Cinder's Hearth, Ash Garden) · 16-2 The Kiln (rising fire, mortars and crushers; Flue, Glaze Room) · 16-3 Solar Wind (gusts, balloons and weak gravity; Sunspot, Chromosphere) · 16-4 ★capRegent *The Ash Regent* · 16-5 Corona (rails that cross from floor to ceiling; Upper Arc, Lower Arc) · 16-6 Every Lantern (four rooms from four old worlds, a brazier in each) · 16-7 The Last Mile (everything, at a run; two short breathers as rooms) · 16-8 ★bossCinderless *Cinderless, the Fire That Forgot*

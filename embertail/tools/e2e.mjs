@@ -2,10 +2,10 @@
 // the next stage unlocks and progress survives a reload.   node tools/e2e.mjs [ids…] [--html embertail.html] [--ms 50 = frame length; 16.67 for real-time pacing] [--q .25 = render scale]
 import { createRequire } from 'module'; import fs from 'fs'; import path from 'path'; import { ROOT } from './load.mjs';
 const require = createRequire(import.meta.url); const { chromium } = require('playwright'); const av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; };
-const html = path.resolve(val('html', path.join(ROOT, 'embertail.html'))), dir = path.join(ROOT, 'test/tapes'); let ids = av.filter(a => /^\d-\d$/.test(a)); if (!ids.length) ids = fs.readdirSync(dir).filter(f => /^\d-\d\.json$/.test(f)).map(f => f.slice(0, 3)).sort();
+const html = path.resolve(val('html', path.join(ROOT, 'embertail.html'))), dir = path.join(ROOT, 'test/tapes'); let ids = av.filter(a => /^\d+-\d+$/.test(a)); if (!ids.length) ids = fs.readdirSync(dir).filter(f => /^\d+-\d+\.json$/.test(f)).map(f => f.slice(0, -5)).sort();
 const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 997, height: 448 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }), p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
 await p.addInitScript(() => { window.__raf = []; window.requestAnimationFrame = f => { window.__raf.push(f); return 1; }; window.__now = 1000; window.__step = (n, ms) => { for (let i = 0; i < n; i++) { window.__now += ms; const q = window.__raf; window.__raf = []; for (const f of q) f(window.__now); } }; });
-await p.goto('file://' + html); await p.evaluate(() => __step(4, 16.67)); let bad = 0; const EMBER_BOSS = id => id[2] === '4';   // a bot may trade a heart with a boss
+await p.goto('file://' + html); await p.evaluate(() => __step(4, 16.67)); let bad = 0; const EMBER_BOSS = id => fs.existsSync(path.join(dir, id + '.full.json'));   // a bot may trade a heart with a boss
  const ms = +val('ms', 50), q = +val('q', .25);
 for (const id of ids) {
   const tape = JSON.parse(fs.readFileSync([id + '.full.json', id + '.json'].map(f => path.join(dir, f)).find(f => fs.existsSync(f)), 'utf8')).flatMap(([b, n]) => Array(n).fill(b));

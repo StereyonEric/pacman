@@ -2,7 +2,7 @@
 //   node tools/prove.mjs [ids…] [--jobs 4] [--only solve,jump,slow,fuzz,softlock,boss,walk] [--secs 40]
 // solve = finish + 3 relics there and back + secret exit, no damage · jump = still possible with 6% less jump · slow = inputs change only every 150 ms · softlock = no traps · boss = bot wins
 import { spawn } from 'child_process'; import fs from 'fs'; import path from 'path'; import { ROOT, loadSim } from './load.mjs';
-const S = loadSim(), av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; }, only = val('only', 'solve,jump,slow,fuzz,softlock,boss').split(','), secs = val('secs', '40'); let ids = av.filter(a => /^\d-\d$/.test(a)); if (!ids.length) ids = S.STAGE_IDS.filter(i => S.STAGES[i]);
+const S = loadSim(), av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; }, only = val('only', 'solve,jump,slow,fuzz,softlock,boss').split(','), secs = val('secs', '40'); let ids = av.filter(a => /^\d+-\d+$/.test(a)); if (!ids.length) ids = S.STAGE_IDS.filter(i => S.STAGES[i]);
 const dir = path.join(ROOT, 'test/tapes'); fs.mkdirSync(dir, { recursive: true }); const bt = path.join(ROOT, 'test/boss_times.json'), T = fs.existsSync(bt) ? JSON.parse(fs.readFileSync(bt, 'utf8')) : {}, bad = [];
 const run = (kind, id, args) => new Promise(r => { const t0 = Date.now(), p = spawn('node', [path.join(ROOT, 'tools', args[0]), ...args.slice(1)]); let o = ''; p.stdout.on('data', d => o += d); p.stderr.on('data', d => o += d); const k = setTimeout(() => { o += '\nTIME LIMIT'; p.kill(); }, 280000); p.on('close', c => { clearTimeout(k); r({ kind, id, c, o: o.trim(), s: ((Date.now() - t0) / 1000).toFixed(0) }); }); });
 const judge = R => {

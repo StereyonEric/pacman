@@ -38,7 +38,7 @@ const Tiles = (() => {
 
   // ------------------------------------------------------------ per-level info (rebuilt when the level changes)
   let I = null, dry = 0;                            // dry: rehearsal with the no-op painter, only sprites matter
-  const tt = (W, c, r) => { if (r >= W.h) { const t = tAt(W, c, W.h - 1); return t === WATER || t === LAVA ? t : TF[t] & (F_SOL | F_SLOPE) || t === FAKE ? SOLID : AIR; } return tAt(W, c, r); };
+  const tt = (W, c, r) => { if (r >= W.h) { const t = tAt(W, c, W.h - 1); return t === WATER || t === LAVA || t === QSAND ? t : TF[t] & (F_SOL | F_SLOPE) || t === FAKE ? SOLID : AIR; } return tAt(W, c, r); };
   const mass = t => t === SOLID || t === FAKE ? 1 : t === SLR ? 2 : t === SLL ? 3 : 0;
   function info(W) {
     if (I && I.L === W.L) return I;
@@ -583,7 +583,6 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
   LEDGE.slab = (g, th, R, l, r) => { const x0 = l ? -7.4 : -9, x1 = r ? 7.4 : 9, sh = (e, c) => { g.beginPath(); g.moveTo(x0 - (l ? e : 0), -e); g.lineTo(x1 + (r ? e : 0), -e); g.lineTo(x1 + (r ? e : 0), 2.4); g.lineTo(r ? x1 - 2.4 : x1, 5 + e); g.lineTo(3, 6 + e); g.lineTo(0, 8.4 + e * 1.4); g.lineTo(-3.4, 5.6 + e); g.lineTo(l ? x0 + 2.4 : x0, 5 + e); g.lineTo(x0 - (l ? e : 0), 2.4); g.closePath(); F(g, c); }; sh(1, th.edge); sh(0, lg(g, 0, 0, 0, 8, '#6a42a8', '#34204f', '#1a0f2a')); poly(g, 'rgba(160,102,240,.4)', x0 + 1, 1.4, -1, 1.4, -3.4, 5); g.fillStyle = '#8a3cff'; g.fillRect(x0, 0, x1 - x0, 1.6); g.fillStyle = '#f0dcff'; g.fillRect(x0, -.2, x1 - x0, .9); dot(g, '#c77dff', 0, 4.2, .9); };
   PIPE_.obel = { sh(g, th, R, v) { g.fillStyle = lg(g, -15, 0, 15, 0, '#160a26', '#4a2f72', '#7a56b0', '#3a2456', '#120a1e'); g.fillRect(-15, -1, 30, 18); poly(g, 'rgba(5,2,8,.35)', -15, 6, -2, 9 + v, 15, 4, 15, 8, -2, 13 + v, -15, 10); g.save(); g.translate(1, 8); g.scale(.7, .7); if (v !== 1) EMB[v ? 'gem' : 'rune'](g, '#c890ff', 1.4); g.restore(); for (const x of [-11.6, 11.6]) line(g, '#8a3cff', .8, x, -1, x, 17); }, lip(g, th) { poly(g, th.edge, -18.6, .6, -16, -1, 16, -1, 18.6, .6, 18.6, 7, 15.6, 10, -15.6, 10, -18.6, 7); poly(g, lg(g, -17, 0, 17, 0, '#34204f', '#7a56b0', '#b08ae8', '#5a3a8a', '#241639'), -17.5, 1, -15.6, 0, 15.6, 0, 17.5, 1, 17.5, 6.6, 15.2, 9, -15.2, 9, -17.5, 6.6); dot(g, '#d29cff', 0, 2, 15.4, 2.5); dot(g, '#5a1f9a', 0, 2.3, 13.4, 1.9); dot(g, '#050208', 0, 2.6, 11.8, 1.5); for (let i = 0; i < 5; i++) poly(g, '#c77dff', -12 + i * 6, 5, -10.8 + i * 6, 6.6, -12 + i * 6, 8.2, -13.2 + i * 6, 6.6); } };
   ST.forge.wet = [['boltp', 3], ['valve', 2]]; ST.clock.wet = [['gearF', 2], ['urn', 1], ['weed', 1]]; ST.frost.wet = [['icec', 2], ['weed', 1.4], ['stones', 1]]; ST.void.wet = [['voidl', 2], ['shardF', 1.4], ['pillar', 1]];
-  for (const k in THEMES) if (!ST[k]) ST[k] = ST.vale;
 
   // ============================================================ BLOCKS (painted into chunks)
   A.hard = [18, 9, 9, (g, th, R, v, on, st) => {
@@ -892,5 +891,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     warm(W, c0, r0, n) { dry = 1; try { this.chunk(NOG, W, c0, r0, n); } finally { dry = 0; } },
     veil, lost() { I = null; },                       // canvases were wiped: rebuild the level's pictures
     each: each2,
+    // for the land files: Tiles.kit.ST.dune = {...}, Tiles.kit.A.palm = [...], and the painting helpers
+    kit: { ST, A, EMB, LEDGE, PIPE_, INDOOR, P, M, rng, F, S, dot, pth, poly, line, curve, rr, lg, rg, blob, gem, shard, segs, each, wrap, lobes, spk, mottle, strata, pebble, petal, blade, leaf, turf, turfEnd, art, artS },
   };
 })();

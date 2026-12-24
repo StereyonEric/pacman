@@ -21,11 +21,12 @@ function viewProbe() { VPB = mkCanvas(160, 160); const g = VPB.getContext('2d');
 const viewAlive = () => { try { return VPB.getContext('2d').getImageData(80, 80, 1, 1).data[3] > 0; } catch (e) { return false; } };
 function viewLost() { V.lost = 0; viewProbe(); clearCaches(); CHP.length = 0; LB = LC = null; SKY.sets.clear(); skyNz = null; Tiles.lost(); HUDV.c.clear(); uiM.spr.clear(); hudMg = objSignG = null; V.g.imageSmoothingQuality = 'medium'; }
 function resizeView() {
-  const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight), dpr = Math.max(1, Math.min(devicePixelRatio || 1, 3) * V.q);
+  const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight), dpr = Math.max(1, Math.min(devicePixelRatio || 1, 3, V.big || Math.max(1, Math.sqrt(4.6e6 / (cw * ch)))) * V.q);        // never more pixels than a phone paints, however large the window
   const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
   if (V.cv.width !== w || V.cv.height !== h) { V.cv.width = w; V.cv.height = h; }
   V.cw = cw; V.ch = ch; V.dpr = dpr;
-  V.vh = VIEW_H; V.vw = VIEW_H * cw / ch; if (V.vw < 260) { V.vw = 260; V.vh = 260 * ch / cw; }
+  V.vh = VIEW_H; V.vw = VIEW_H * cw / ch; if (V.vw < 432) { V.vw = 432; V.vh = Math.min(432 * ch / cw, 300); V.vw = V.vh * cw / ch; } if (V.vw < 260) { V.vw = 260; V.vh = 260 * ch / cw; }      // a squarer window (laptop, tablet) sees as far ahead as a phone, and more sky above
+  if (V.vw > 560) { V.vw = 560; V.vh = 560 * ch / cw; }
   const s = w / V.vw; if (Math.abs(s - V.s) > 1e-6) { V.s = s; clearCaches(); }
   V.g.imageSmoothingQuality = 'medium';
 }

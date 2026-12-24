@@ -2,7 +2,8 @@
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url'; import { simFiles } from './tools/load.mjs';
 const R = path.dirname(fileURLToPath(import.meta.url)), rd = f => fs.readFileSync(path.join(R, f), 'utf8');
 const out = process.argv[2] ? path.resolve(process.argv[2]) : path.join(R, 'embertail.html');
-export const FILES = [...simFiles(), 'src/save.js', ...['themes', 'view', 'sky', 'tiles', 'objects', 'foes', 'bossart_a', 'bossart_b', 'hero', 'fx'].map(f => `src/gfx/${f}.js`), 'src/audio/audio.js', 'src/ui/input.js', 'src/ui/hud.js', 'src/ui/screens.js', 'src/main.js'];
+const land = (d, re) => fs.readdirSync(path.join(R, 'src', d)).filter(f => re.test(f)).sort().map(f => `src/${d}/${f}`);
+export const FILES = [...simFiles(), 'src/save.js', ...['themes', 'view', 'sky', 'tiles', 'objects', 'foes', 'bossart_a', 'bossart_b', 'hero', 'fx'].map(f => `src/gfx/${f}.js`), ...land('gfx', /^(land_|mechart|foes_|boss_).*\.js$/), 'src/audio/audio.js', ...land('audio', /^songs_.*\.js$/), 'src/ui/input.js', 'src/ui/hud.js', 'src/ui/screens.js', ...land('ui', /^x_.*\.js$/), 'src/main.js'];
 const js = "'use strict';\n(() => {\n" + FILES.map(f => `// ======== ${f}\n` + rd(f)).join('\n') + '\n})();';
 try { new Function(js); } catch (e) { console.error('SYNTAX:', e.message); fs.writeFileSync('/tmp/embertail_bad.js', js); process.exitCode = 1; }
 if (/<\/script/i.test(js)) { console.error('contains </script'); process.exit(1); }
