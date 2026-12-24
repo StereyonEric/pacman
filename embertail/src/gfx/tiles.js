@@ -70,6 +70,7 @@ const Tiles = (() => {
     for (let r = 0; r <= h; r++) { const now = new Map(); if (r < h) for (let c = 0, e; c < w; c = e) { const f = on(c, r); e = c + 1; if (!f) continue; while (e < w && on(e, r) === f) e++; const k = f + ',' + c + ',' + e, z = open.get(k); if (z) { z.n++; now.set(k, z); } else { const q = { f, c, e, r, n: 1 }; I.zone.push(q); now.set(k, q); } } open.clear(); for (const [k, z] of now) open.set(k, z); }
     const rock = (c, r) => c < 0 || c >= w || TF[tl[r * w + c]] & F_SOL || tl[r * w + c] === FAKE;
     for (let c = 0; c <= w; c++) for (let r = 0; r < h; r++) { const a = on(c - 1, r), b = on(c, r); if (a === b || rock(c - 1, r) || rock(c, r)) continue; const f = b || a, l = I.zedge[I.zedge.length - 1]; if (l && l.c === c && l.r + l.n === r && l.f === f && l.d === (b ? 1 : -1)) l.n++; else I.zedge.push({ c, r, n: 1, f, d: b ? 1 : -1 }); }
+    I.zlev = []; for (let r = 1; r < h; r++) for (let c = 0; c < w; c++) { const a = on(c, r - 1), b = on(c, r); if (a === b || TF[tl[(r - 1) * w + c]] & F_SOL || TF[tl[r * w + c]] & F_SOL || tl[(r - 1) * w + c] === FAKE || tl[r * w + c] === FAKE) continue; const f = b || a, d = b ? 1 : -1, l = I.zlev[I.zlev.length - 1]; if (l && l.r === r && l.c + l.n === c && l.f === f && l.d === d) l.n++; else I.zlev.push({ c, r, n: 1, f, d }); }
   }
   // doors with locks and barred gates: connected cells act (and vanish) as one
   function gates(I) {
@@ -754,6 +755,11 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       if (low) { const W1 = 40, H1 = 38; for (let c = Math.floor(lx / W1); c * W1 < rx; c++) for (let r = Math.floor(ty / H1); r * H1 < by; r++) { const h = hash2(c, r * 3 + 1), k = hash2(r, c * 5 + 2), v = h < .3 ? 2 : h < .68 ? 1 : 0; if (V.fx < 2 && v === 0) continue; const x = c * W1 + k * W1 + Math.sin(t * (.3 + h * .3) + h * 9) * 13, y = r * H1 + h * H1 + Math.sin(t * (.42 + k * .3) + k * 9) * 11, s = v === 2 ? .55 + k * .65 : .8 + k * .6; if (at(x, y) !== FL_LOW) continue; g.globalAlpha = (v === 2 ? .7 : .85) * (.75 + .25 * Math.sin(t * 1.4 + h * 20)); putC(g, zMote(v), x, y, s); } }
       g.globalAlpha = 1; return;
     }
+    // a level border (upside-down air under normal air): a calm surface line with a soft veil on the inside
+    for (const e of I.zlev) {
+      const y = e.r * T, a = Math.max(e.c * T, x0 - 8), b = Math.min((e.c + e.n) * T, x1 + 8); if (y < y0 - 24 || y > y1 + 24 || a >= b) continue; const E = zEdge(e.f); g.save(); g.translate(0, y); g.scale(1, e.d); g.transform(0, 1, 1, 0, 0, 0); g.globalAlpha = .7 + .2 * Math.sin(t * 2.2); g.drawImage(E.cv, 0, 1, E.cv.width, 1, 0, a, 20, b - a); g.restore(); g.globalAlpha = 1;
+      g.beginPath(); for (let x = a; ; x = Math.min(b, x + 8)) { const Y = y + Math.sin(x * .07 + t * 1.7) * 1.2; x === a ? g.moveTo(x, Y) : g.lineTo(x, Y); if (x >= b) break; } g.strokeStyle = rgba(ZC[e.f][2], .5); g.lineWidth = 3; g.stroke(); g.strokeStyle = ZC[e.f][1]; g.lineWidth = 1.2; g.stroke();
+    }
     // borders: a bright standing line with a soft veil on the inside; beads climb it (upside down) or hang in it (weak)
     for (const e of I.zedge) {
       const x = e.c * T, a = Math.max(e.r * T, y0 - 8), b = Math.min((e.r + e.n) * T, y1 + 8); if (x < x0 - 24 || x > x1 + 24 || a >= b) continue; const E = zEdge(e.f), up = e.f === FL_ANTI; g.save(); g.translate(x, 0); g.scale(e.d, 1); g.globalAlpha = .8 + .2 * Math.sin(t * 2.2); g.drawImage(E.cv, 0, 1, E.cv.width, 1, 0, a, 20, b - a); g.restore(); g.globalAlpha = 1;
@@ -799,7 +805,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       if (!d.live || d.fg || d.x < x0 - 10 || d.x > x1 + 10 || d.y < y0 - 10 || d.y > y1 + 30 || !rooted(W, d)) continue; decorLive(g, W, d, t, P0);
     }
     zoneDraw(g, I, t, 0); flows(g, I, t, false);
-    const per = D.phase && D.phase !== 'jump' ? D.phase.period || 2 : 0, left = per ? per - W.t % per : 9, warn = left < .5 ? Math.floor(left / .125) % 2 : -1, pop = clamp((t - seen.pt) / .16, 0, 1);
+    const per = D.phase && D.phase.period || 0, left = per ? per - W.t % per : 9, warn = left < .5 ? Math.floor(left / .125) % 2 : -1, pop = clamp((t - seen.pt) / .16, 0, 1);
     each2(W, (q, c, r, i) => {
       const x = c * T, y = r * T;
       if (q === BOX || q === USED) {

@@ -156,7 +156,7 @@ function compileStage(id) {
       if (s.keys.arena) L.arena = { x0: (ox + sx) * T, x1: (ox + sx + s.w) * T, y0: Math.max(top, 0) * T, y1: H * T };
       if (A.stack) sy += s.h; else sx += s.w;
     }
-    const gv = A.def.grav || (A.name === 'main' ? D.grav : 0); if (gv) for (let r = oy; r < H; r++) for (let c = 0; c < A.w; c++) { const i = r * Wd + ox + c; if (!L.flow[i]) L.flow[i] = gv === 'anti' ? FL_ANTI : FL_LOW; }   // a whole room of odd gravity
+    const gv = A.def.grav || (A.name === 'main' ? D.grav : 0); if (gv) for (let r = 0; r < H; r++) for (let c = 0; c < A.w; c++) { const i = r * Wd + ox + c; if (!L.flow[i]) L.flow[i] = gv === 'anti' ? FL_ANTI : FL_LOW; }   // a whole room of odd gravity
     ox += A.w;
     const gp = gaps[blocks.indexOf(A)]; for (let r = 0; r < H; r++) for (let c = 0; c < gp; c++) L.tiles[r * Wd + ox + c] = SOLID;
     ox += gp; area.r = gp ? (ox - gp / 2) * T : 1e9; area.l = L.areas.length > 1 ? L.areas[L.areas.length - 2].r : -1e9;   // which area owns a column
@@ -165,6 +165,7 @@ function compileStage(id) {
   // cells holding coins/entities/flow inherit water or lava when surrounded by it
   for (const LQ of [WATER, LAVA, QSAND]) for (let go = 1; go;) { go = 0; for (const i of soak) if (L.tiles[i] === AIR) { let n = 0; for (const d of [-1, 1, -Wd, Wd]) if (L.tiles[i + d] === LQ) n++; if (n >= 2) { L.tiles[i] = LQ; go = 1; } } }
   for (const G of [FL_LOW, FL_ANTI]) for (let go = 1; go;) { go = 0; for (const i of soak) if (!L.flow[i]) { let n = 0; for (const d of [-1, 1, -Wd, Wd]) if (L.flow[i + d] === G) n++; if (n >= 2) { L.flow[i] = G; go = 1; } } }   // …and odd gravity likewise
+  { const thin = []; for (let i = Wd; i < Wd * (H - 1); i++) if (!L.flow[i] && (L.tiles[i] === ONEWAY || L.tiles[i] === LEAF || isSlope(L.tiles[i]))) thin.push(i); for (const G of [FL_LOW, FL_ANTI]) for (let go = 1; go;) { go = 0; for (const i of thin) if (!L.flow[i]) { let n = 0; for (const d of [-1, 1, -Wd, Wd]) if (L.flow[i + d] === G) n++; if (n >= 2) { L.flow[i] = G; go = 1; } } } }   // thin ledges and slopes in the middle of it, too
   // a small pocket whose only openings are false walls becomes part of them, so what it hides stays hidden (FAKE behaves like air)
   const seenP = new Uint8Array(Wd * H), keep = new Set(L.ents.filter(e => ['start', 'pipe', 'door', 'goal', 'portal'].includes(e.t)).flatMap(e => [Math.floor((e.y + e.h / 2) / T) * Wd + Math.floor((e.x + e.w / 2) / T), (Math.floor(e.y / T) - 1) * Wd + Math.floor((e.x + e.w / 2) / T)]));
   for (let s = 0; s < Wd * H; s++) if (L.tiles[s] === AIR && !seenP[s]) { const q = [s], cells = []; let fk = 0, open = 0; seenP[s] = 1; while (q.length) { const i = q.pop(), c = i % Wd, r = (i / Wd) | 0; cells.push(i); if (keep.has(i) || r === 0 || r === H - 1) open = 1; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const C = c + a, R = r + b; if (C < 0 || R < 0 || C >= Wd || R >= H) { open = 1; continue; } const j = R * Wd + C, t = L.tiles[j]; if (t === FAKE) fk = 1; else if (t === AIR) { if (!seenP[j]) { seenP[j] = 1; q.push(j); } } else if (!(TF[t] & F_SOL)) open = 1; } } if (fk && !open && cells.length <= 60) for (const i of cells) L.tiles[i] = FAKE; }

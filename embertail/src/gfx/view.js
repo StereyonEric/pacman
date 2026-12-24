@@ -138,9 +138,11 @@ function drawWorld(W, a, dt) {
   for (const e of W.ents) if (e.x + e.w > x0 && e.x < x1 && e.y + e.h > y0 && e.y < y1 || EN[e.t].kind === 'boss' || e.t === 'gear' || e.t === 'pendulum' || e.t === 'laser' || e.t === 'goal' || e.t === 'saw') vis.push(e);
   vis.sort((p, q) => ORDER[EN[p.t].kind] - ORDER[EN[q.t].kind]);
   const de = e => { const d = DRAW[e.t]; if (!d) return; const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' || e.t === 'item' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
-  let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) de(vis[i]);
+  const tent = W.L.def.theme === 'fair';             // painted canvas walls are part of the tiles there: lanterns hang in front of them
+  let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) if (!tent || vis[i].t !== 'lamp') de(vis[i]);
   for (const e of vis) if (e.t === 'snap') de(e);  // plants sit behind their pipes
-  drawChunks(g, W); Tiles.dynamic(g, W, th);
+  drawChunks(g, W); if (tent) for (let k = 0; k < i; k++) if (vis[k].t === 'lamp') de(vis[k]);
+  Tiles.dynamic(g, W, th);
   for (; i < vis.length; i++) if (vis[i].t !== 'snap') de(vis[i]);
   FX.draw(g, 0);
   Hero.draw(g, W, lerp(W.P.px, W.P.x, a), lerp(W.P.py, W.P.y, a), dt);

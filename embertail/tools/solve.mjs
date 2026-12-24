@@ -39,7 +39,7 @@ function macro(W, [bits, fresh], tape) {
   }
   for (let k = 0; k < 200 && W.state === 'play' && (W.P.st === 'pipe' || W.P.st === 'launch' || W.P.st === 'barrel' && W.P.sT < .13); k++) { tape.push(0); S.stepWorld(W, 0); }   // ride out transitions
 }
-const dynamicStage = W => W.L.def.phase || W.L.ents.some(e => ['plat', 'chain', 'pendulum', 'saw', 'skipper', 'laser', 'gear', 'crusher', 'cannon', 'jelly', 'barrel', 'balloon'].includes(e.t) || e.t === 'brazier' && e.dur || S.EN[e.t].dyn);
+const dynamicStage = W => W.L.def.phase && W.L.def.phase.period || W.L.ents.some(e => !(e.t === 'laser' && e.on >= e.per) && ['plat', 'chain', 'pendulum', 'saw', 'skipper', 'laser', 'gear', 'crusher', 'cannon', 'jelly', 'barrel', 'balloon'].includes(e.t) || e.t === 'brazier' && e.dur || S.EN[e.t].dyn);
 // goal test receives world; heuristics from distance field
 export function search(W0, D, done, { nodes = 120000, acts = 'full', weight = 2.2, secs = 25 } = {}) {
   const cpu = () => process.cpuUsage().user / 1000, tEnd = cpu() + secs * 1000, wEnd = Date.now() + secs * 6000;   // CPU budget: a busy machine must not look like an unsolvable stage
