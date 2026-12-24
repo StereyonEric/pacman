@@ -45,6 +45,7 @@ const Game = {
     const nx = Save.next(id), un = []; for (const n of nextOf(id).slice().reverse()) if (Save.unlock(n)) un.push(n); if (W.glyphs === 31) s.g = 1; let sec = null; if (W.out.secret) { sec = W.L.def.secretTo || null; Save.d.secrets[id] = 1; if (sec && Save.unlock(sec)) un.push(sec); }
     if (un.length) Save.d.last = un[un.length - 1]; if (id === '8-4') Save.d.done = Math.max(1, Save.d.done); if (id === '16-8') Save.d.done = 2; const medal = timed ? Save.medal(id, ms) : 0, bonus = (first ? 25 : 0) + (medal > old.medal ? [0, 10, 25, 50][medal] : 0); W.coinsGot += bonus; const got = W.relics; this.bank();
     const r = { id, name: W.L.def.name, ms, best, timed, old, medal, score: W.score, combo: W.best, fever: this.fv, coins: W.coinsGot, bonus, relics: s.r, newRelics: got & ~old.r, deaths: W.deaths, first, unlocked: un, secret: sec, next: W.out.secret && sec ? sec : nx, timeBonus, par: PAR[id] };
+    if (typeof Feats !== 'undefined') r.feats = Feats.finish(r, W);
     this.W = null; Input.show(false); UI.results(r);
   },
   frame(ts) {
@@ -83,6 +84,7 @@ const Game = {
     if (e.t === 'bossStart' || e.t === 'bossDead') AU.music(e.t === 'bossStart' ? this.track() : 'none');
     if (e.t === 'relic' || e.t === 'check' || e.t === 'letter' && e.all) { if (W.glyphs === 31) Save.st(this.id).g = 1; }
     if (e.t === 'relic' || e.t === 'check') this.bank(); if (e.t === 'fever' && e.on) { this.fv++; Save.d.stats.fever++; }
+    if (typeof Feats !== 'undefined') Feats.event(e, W);
     FX.event(e, W); Hero.event(e, W); HUD.event(e, W); AU.event(e, W); if (Save.d.opts.haptic) Input.haptic(e);
   },
   drawGhost(W) { const G = this.ghost, i = Math.floor(W.time * 10); if (!G || !W.moved || W.state !== 'play' || i * 2 + 3 >= G.length) return; const f = W.time * 10 - i, x = lerp(G[i * 2], G[i * 2 + 2], f), y = lerp(G[i * 2 + 1], G[i * 2 + 3], f); worldXf(V.g); if (Hero.ghost) Hero.ghost(V.g, x, y); },

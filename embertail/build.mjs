@@ -7,5 +7,5 @@ export const FILES = [...simFiles(), 'src/save.js', ...['themes', 'view', 'sky',
 const js = "'use strict';\n(() => {\n" + FILES.map(f => `// ======== ${f}\n` + rd(f)).join('\n') + '\n})();';
 try { new Function(js); } catch (e) { console.error('SYNTAX:', e.message); fs.writeFileSync('/tmp/embertail_bad.js', js); process.exitCode = 1; }
 if (/<\/script/i.test(js)) { console.error('contains </script'); process.exit(1); }
-const html = rd('src/shell.html').replace('/*CSS*/', () => rd('src/ui/style.css')).replace('/*JS*/', () => js);
+const html = rd('src/shell.html').replace('/*CSS*/', () => ['src/ui/style.css', ...land('ui', /^x_.*\.css$/)].map(rd).join('\n')).replace('/*JS*/', () => js);
 fs.writeFileSync(out, html); console.log('built', out, (html.length / 1024).toFixed(0) + ' KB');

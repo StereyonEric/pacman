@@ -1,6 +1,6 @@
 // Screenshots of the real game in emulated Pixel 8 Pro landscape Chromium.
 //   node tools/shot.mjs out.png [--stage 1-1] [--at x,y (tiles)] [--t secs] [--keys "R:1,R+J:.4,R:.5"] [--tape f.json] [--pow plasma]
-//        [--eval "js expression run before the shot"] [--dpr 1.5] [--w 997 --h 448] [--fever] [--god] [--build] [--html path] [--sink = test/sink.js stage] [--arena bossX --theme cave = boss room only] [--seq n,dt]
+//        [--eval "js expression run before the shot"] [--dpr 1.5] [--w 997 --h 448] [--fever] [--god] [--build] [--html path] [--as dune = show that stage in another land's art] [--sink = test/sink.js stage] [--arena bossX --theme cave = boss room only] [--seq n,dt]
 // Prints console errors. --seq 4,.15 writes out-0.png… for animation checks.
 import { createRequire } from 'module'; import path from 'path'; import fs from 'fs'; import { execSync } from 'child_process'; import { ROOT } from './load.mjs';
 const require = createRequire(import.meta.url); const { chromium } = require('playwright');
@@ -14,7 +14,7 @@ const step = n => p.evaluate(n => __step(n), Math.max(0, Math.round(n)));
 await step(3); let st = val('stage');
 if (flag('sink')) { st = '99-1'; await p.evaluate(src => { new Function('stage', src)((id, d) => { d.id = id; d.world = 99; d.num = 1; EMBER.STAGES[id] = d; }); }, fs.readFileSync(path.join(ROOT, 'test/sink.js'), 'utf8')); }
 if (val('arena')) { st = '99-2'; await p.evaluate(([b, th]) => { EMBER.STAGES['99-2'] = { id: '99-2', world: 99, num: 2, name: b, theme: th, boss: b, main: [EMBER._.ARENAS[b][0].trim().split('\n').map((r, i, a) => i < a.length - 3 ? (i === a.length - 4 ? '.@....' : '......') : '######').join('\n'), EMBER._.ARENAS[b]] }; }, [val('arena'), val('theme', 'vale')]); }
-if (st) { await p.evaluate(([st, at, pow]) => { EMBER.Game.start(st); const W = EMBER.W; if (at) { const [x, y] = at.split(',').map(Number); W.P.x = x * 16; W.P.y = y * 16; W.cp.x = W.P.x; W.cp.y = W.P.y; } if (pow) EMBER.givePower(W, pow); }, [st, val('at'), val('pow')]); }
+if (st) { await p.evaluate(([st, at, pow, as]) => { if (as) { const D = EMBER.STAGES[st]; D.theme = as; for (const k in D.rooms || {}) if (D.rooms[k].theme) D.rooms[k].theme = as; } EMBER.Game.start(st); const W = EMBER.W; if (at) { const [x, y] = at.split(',').map(Number); W.P.x = x * 16; W.P.y = y * 16; W.cp.x = W.P.x; W.cp.y = W.P.y; } if (pow) EMBER.givePower(W, pow); }, [st, val('at'), val('pow'), val('as')]); }
 if (flag('god')) await p.evaluate(() => { EMBER.W.P.inv = 1e9; }); if (flag('fever')) await p.evaluate(() => { EMBER.W.fever = 8; });
 if (val('tape')) { const tp = JSON.parse(fs.readFileSync(val('tape'), 'utf8')).flatMap(([b, n]) => Array(n).fill(b)); await p.evaluate(t => { EMBER.Game.tape = t; }, tp); }
 if (val('keys')) for (const s of val('keys').split(',')) { const [k, d] = s.split(':'); await p.evaluate(k => { let b = 0; for (const c of k.split('+')) b |= EMBER.IN[c] || 0; EMBER.Input.down = b; EMBER.Input.latch = b; }, k); await step(+d * 60); }
