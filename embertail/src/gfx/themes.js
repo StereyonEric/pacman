@@ -37,7 +37,7 @@ const DEEP_THEME = [null, 'root', 'geode', 'storm', 'magma', 'trench', 'cellar',
 const WORLD_NAMES = [null, ...WORLD_THEME.slice(1).map(k => THEMES[k].name)], DEEP_NAMES = [null, ...DEEP_THEME.slice(1).map(k => THEMES[k].name)];
 const landOf = id => isDeep(id) ? DEEP_THEME[wOf(id)] : WORLD_THEME[wOf(id)];          // theme key of a stage's land
 // lands without art of their own borrow it from their base theme (called once at boot, after every land file has registered)
-function landDefaults() { for (const k in THEMES) { const b = THEMES[k].base; if (!b) continue; for (const R of [SKYD, SKYF, SKYN, SKYV, Tiles.kit.ST, Tiles.kit.INDOOR]) if (!R[k] && R[b]) R[k] = R[b]; if (!AUD[THEMES[k].music]) THEMES[k].music = THEMES[b].music; } }
+function landDefaults() { for (const k in THEMES) { const b = THEMES[k].base; if (!b) continue; for (const R of [SKYD, SKYF, SKYN, SKYV, Tiles.kit.ST, Tiles.kit.INDOOR]) if (!(k in R) && R[b]) R[k] = R[b]; if (!AUD[THEMES[k].music]) THEMES[k].music = THEMES[b].music; } }
 const themeOf = W => { const a = areaAt(W, W.P.x); return THEMES[a.def.theme || W.L.def.theme] || THEMES.vale; };
 const themeKey = W => { const a = areaAt(W, W.P.x); return a.def.theme || W.L.def.theme || 'vale'; };
 // colour helpers

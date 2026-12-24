@@ -22,7 +22,7 @@ function stepEnts(W, platPass) {
     PL = []; RL = []; HK = [];
     for (let i = 0; i < E.length; i++) {
       let e = E[i]; const d = Math.abs(e.x + e.w / 2 - P.x), df = EN[e.t];
-      if (!e.aw) { if (d > (e.wake || WAKE) || Math.abs(e.y - P.y) > 24 * T) continue; e = E[i] = { fz: 0, ...e, aw: 1 }; if (df.init) df.init(W, e, P); }
+      if (!e.aw) { if (d > (e.wake || WAKE) || Math.abs(e.y - P.y) > 24 * T + (e.t === 'rail' ? e.h : 0)) continue; e = E[i] = { fz: 0, ...e, aw: 1 }; if (df.init) df.init(W, e, P); }
       else if (d > SLEEP + (e.w > 400 ? e.w : 0) && df.kind !== 'boss' && e.t !== 'core') { e.aw = 0; continue; }
       e.px = e.x; e.py = e.y; if (e.t === 'rail') RL.push(e); else if (e.t === 'hook') HK.push(e);
       if (df.kind === 'plat') {
@@ -105,6 +105,7 @@ function walk(W, e, sp, edge) {
 function fallE(W, e, dx) {
   if (e.gr && e.vy >= 0 && glue(W, e, dx || 0)) { e.vy = 0; return; }
   const inW = liqAt(W, e.x + e.w / 2, e.y + e.h / 2) === WATER; e.vy = Math.min(e.vy + (inW ? 260 : 950) * DT, inW ? 70 : 340);
+  if (!inW && tAt(W, Math.floor((e.x + e.w / 2) / T), Math.floor((e.y + e.h - 4) / T)) === QSAND) { e.vy = Math.min(e.vy, 24); if (tAt(W, Math.floor((e.x + e.w / 2) / T), Math.floor((e.y - 2) / T)) === QSAND) { e.dead = 1; emit(W, 'splash', e.x + e.w / 2, e.y, { sand: 1, v: 60 }); return; } }      // walkers sink into quicksand and are gone
   const r = moveY(W, e, e.vy * DT); e.gr = r > 0 ? 1 : 0; if (r) e.vy = 0;
   if (liqAt(W, e.x + e.w / 2, e.y + e.h - 3) === LAVA) { e.dead = 1; emit(W, 'splash', e.x + e.w / 2, e.y + e.h, { lava: 1, v: 100 }); }
 }

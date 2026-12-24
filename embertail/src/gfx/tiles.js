@@ -61,8 +61,20 @@ const Tiles = (() => {
     for (let i = 0; i < w * h; i++) if (L.tiles[i] === FAKE && I.fid[i] < 0) { const id = I.fakes.length, A = { c0: 1e9, r0: 1e9, c1: 0, r1: 0, cells: [], a: 1, S: null }; const q = [i]; I.fid[i] = id; while (q.length) { const j = q.pop(), c = j % w, r = j / w | 0; A.cells.push(c, r); A.c0 = Math.min(A.c0, c); A.c1 = Math.max(A.c1, c); A.r0 = Math.min(A.r0, r); A.r1 = Math.max(A.r1, r); for (const [x, y] of [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]) if (x >= 0 && y >= 0 && x < w && y < h && L.tiles[y * w + x] === FAKE && I.fid[y * w + x] < 0) { I.fid[y * w + x] = id; q.push(y * w + x); } } I.fakes.push(A); }
     I.S0 = S0; buildLiq(I, L.tiles);
     // wind / current runs along their direction
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const f = L.flow[r * w + c]; if (!f) continue; const v = f === FL_UP || f === FL_DOWN, pr = v ? (r ? L.flow[(r - 1) * w + c] : 0) : (c ? L.flow[r * w + c - 1] : 0); if (pr === f) continue; let n = 1; while (v ? r + n < h && L.flow[(r + n) * w + c] === f : c + n < w && L.flow[r * w + c + n] === f) n++; I.flow.push({ f, c, r, n, v, wet: L.tiles[r * w + c] === WATER }); }
-    placeDecor(W); return I;
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const f = L.flow[r * w + c]; if (!f || f > FL_DOWN) continue; const v = f === FL_UP || f === FL_DOWN, pr = v ? (r ? L.flow[(r - 1) * w + c] : 0) : (c ? L.flow[r * w + c - 1] : 0); if (pr === f) continue; let n = 1; while (v ? r + n < h && L.flow[(r + n) * w + c] === f : c + n < w && L.flow[r * w + c + n] === f) n++; I.flow.push({ f, c, r, n, v, wet: L.tiles[r * w + c] === WATER }); }
+    zones(I); gates(I); placeDecor(W); return I;
+  }
+  // odd gravity: open cells merged into rectangles, plus the upright borders where it begins and ends
+  function zones(I) {
+    const { w, h } = I, { flow: fl, tiles: tl } = I.L, on = (c, r) => { if (c < 0 || r < 0 || c >= w || r >= h) return 0; const i = r * w + c, f = fl[i]; return f > FL_DOWN && !(TF[tl[i]] & F_SOL) && tl[i] !== FAKE ? f : 0; }, open = new Map(); I.zone = []; I.zedge = [];
+    for (let r = 0; r <= h; r++) { const now = new Map(); if (r < h) for (let c = 0, e; c < w; c = e) { const f = on(c, r); e = c + 1; if (!f) continue; while (e < w && on(e, r) === f) e++; const k = f + ',' + c + ',' + e, z = open.get(k); if (z) { z.n++; now.set(k, z); } else { const q = { f, c, e, r, n: 1 }; I.zone.push(q); now.set(k, q); } } open.clear(); for (const [k, z] of now) open.set(k, z); }
+    const rock = (c, r) => c < 0 || c >= w || TF[tl[r * w + c]] & F_SOL || tl[r * w + c] === FAKE;
+    for (let c = 0; c <= w; c++) for (let r = 0; r < h; r++) { const a = on(c - 1, r), b = on(c, r); if (a === b || rock(c - 1, r) || rock(c, r)) continue; const f = b || a, l = I.zedge[I.zedge.length - 1]; if (l && l.c === c && l.r + l.n === r && l.f === f && l.d === (b ? 1 : -1)) l.n++; else I.zedge.push({ c, r, n: 1, f, d: b ? 1 : -1 }); }
+  }
+  // doors with locks and barred gates: connected cells act (and vanish) as one
+  function gates(I) {
+    const { w, h } = I, tl = I.L.tiles, seen = new Uint8Array(w * h), gOf = {}, bars = I.L.bars || {}; I.gate = []; for (const g in bars) for (const i of bars[g]) gOf[i] = +g;
+    for (let s0 = 0; s0 < w * h; s0++) { const t = tl[s0]; if (t !== LOCK && t !== BARS || seen[s0]) continue; const q = [s0], G = { t, cells: [], c0: 1e9, r0: 1e9, c1: 0, r1: 0, g: gOf[s0] || 0, off: -1, was: 0 }; seen[s0] = 1; while (q.length) { const i = q.pop(), c = i % w, r = i / w | 0; G.cells.push(i); G.c0 = Math.min(G.c0, c); G.c1 = Math.max(G.c1, c); G.r0 = Math.min(G.r0, r); G.r1 = Math.max(G.r1, r); for (const [j, ok] of [[i - 1, c > 0], [i + 1, c < w - 1], [i - w, r > 0], [i + w, r < h - 1]]) if (ok && tl[j] === t && !seen[j] && (t === LOCK || (gOf[j] || 0) === G.g)) { seen[j] = 1; q.push(j); } } I.gate.push(G); }
   }
   // liquid rows: runs per row with depth below the body's surface (rebuilt when a boss floods the arena)
   function buildLiq(I, tl) {
@@ -132,8 +144,8 @@ const Tiles = (() => {
   // ------------------------------------------------------------ the painter
   // paints window [c0..c1]×[r0..r1]; edges are exact ≥2 tiles inside the window. only: restrict to 'mass' (fake walls)
   const tex = key => spr(`tl:${key}:tex`, P + 2, P + 2, g => { g.translate(1, 1); ST[key].tex(g, THEMES[key], rng(7)); }, ST[key].tres || .7);
-  const strip = (key, k) => spr(`tl:${key}:cap${k}`, P + 2 * M, 34, g => { g.translate(M, 14); (k === 'I' ? iceCap : k === 'h' ? hotCap : ST[key].cap)(g, THEMES[key], rng(k === 'w' ? 5 : 3), k); });
-  const endS = (key, k) => spr(`tl:${key}:end${k}`, 22, 30, g => { g.translate(8, 12); (k === 'I' ? iceEnd : k === 'h' ? hotEnd : ST[key].end)(g, THEMES[key], rng(9), k); });
+  const strip = (key, k) => spr(`tl:${key}:cap${k}`, P + 2 * M, 34, g => { g.translate(M, 14); (k === 'I' ? iceCap : k === 'h' ? hotCap : k === 'q' ? () => {} : ST[key].cap)(g, THEMES[key], rng(k === 'w' ? 5 : 3), k); });
+  const endS = (key, k) => spr(`tl:${key}:end${k}`, 22, 30, g => { g.translate(8, 12); (k === 'I' ? iceEnd : k === 'h' ? hotEnd : k === 'q' ? () => {} : ST[key].end)(g, THEMES[key], rng(9), k); });
   // copy [sx,sx+w) of a periodic strip so that its surface lies at y
   function slice(g, Sp, sx, w, x, y) { sx = ((sx % P) + P) % P; while (w > 0) { const n = Math.min(w, P - sx), k = Sp.cv.width / Sp.w; g.drawImage(Sp.cv, (sx + M - .3) * k, 0, (n + .6) * k, Sp.cv.height, x - .3, y - 14, n + .6, Sp.h); x += n; w -= n; sx = 0; } }
   const INDOOR = { vale: ['#5a3826', '#2c1a18', '#7a5236', '#1c1012'], frost: ['#34548c', '#16284e', '#5f8cc4', '#0c1836'] };   // near daylight, deep, highlight, shadow
@@ -185,13 +197,13 @@ const Tiles = (() => {
     // growths on walls and undersides
     if (nm) for (let r = r0 + 1; r < r1; r++) for (let c = c0 + 1; c < c1; c++) {
       if (mg(c, r) !== 1) continue; const x = c * T, y = r * T, h = hash2(c * 5 + 3, r * 7 + 1);
-      for (const s of [-1, 1]) { const n = mg(c + s, r); if (n === 1 || n === (s < 0 ? 2 : 3) || cg(c + s, r) || !st.side) continue; const v = hash2(c * 3 + s, r * 11 + 5); if (v < (st.sideP || .6) && !(st.side[Math.floor(v * 97) % st.side.length] === 'sconce' && r % 5)) { const [aw, ah] = A[st.side[Math.floor(v * 97) % st.side.length]]; g.save(); g.translate(s < 0 ? x : x + T, y + 8 + (h - .5) * 6); g.scale(-s, 1); art(g, st.side[Math.floor(v * 97) % st.side.length], key, Math.floor(h * 3)); g.restore(); } }
+      for (const s of [-1, 1]) { const n = mg(c + s, r); if (n === 1 || n === (s < 0 ? 2 : 3) || cg(c + s, r) || !st.side || tt(W, c + s, r) === QSAND) continue; const v = hash2(c * 3 + s, r * 11 + 5); if (v < (st.sideP || .6) && !(st.side[Math.floor(v * 97) % st.side.length] === 'sconce' && r % 5)) { const [aw, ah] = A[st.side[Math.floor(v * 97) % st.side.length]]; g.save(); g.translate(s < 0 ? x : x + T, y + 8 + (h - .5) * 6); g.scale(-s, 1); art(g, st.side[Math.floor(v * 97) % st.side.length], key, Math.floor(h * 3)); g.restore(); } }
       if (!mg(c, r + 1) && !cg(c, r + 1) && st.under && tt(W, c, r + 1) !== SPIKED && h < (st.underP || .6)) { g.save(); g.translate(x + 8 + (hash2(r, c) - .5) * 6, y + T); art(g, st.under[Math.floor(h * 91) % st.under.length], key, Math.floor(h * 7) % 3); g.restore(); }
     }
     caps(g, W, m, cov, c0, r0, nw, nh, key, mg, cg, 0); if (ni) caps(g, W, ice, cov, c0, r0, nw, nh, key, (c, r) => ice[clamp(r - r0, 0, nh - 1) * nw + clamp(c - c0, 0, nw - 1)], (c, r) => { const i = clamp(r - r0, 0, nh - 1) * nw + clamp(c - c0, 0, nw - 1); return !ice[i] && (cov[i] || m[i]); }, 1);
     if (only) return;
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const t = tt(W, c, r); if (t === ONEWAY) ledge(g, W, c, r, key); else if (t === PIPE) block(g, W, c, r, t, key); }
-    for (const d of I.decor) if (!d.live && !d.back && d.c >= c0 && d.c <= c1 && d.r >= r0 && d.r <= r1) { g.save(); g.translate(d.x, d.y); if (d.fl) g.scale(-1, 1); art(g, d.k, d.key, d.v); g.restore(); }
+    for (const d of I.decor) if (!d.live && !d.back && d.c >= c0 - 2 && d.c <= c1 + 2 && d.r >= r0 - (d.ce ? 3 : 0) && d.r <= r1 + (d.ce ? 0 : 3) && rooted(W, d)) { g.save(); g.translate(d.x, d.y); if (d.fl) g.scale(-1, 1); art(g, d.k, d.key, d.v); g.restore(); }
     // hollow behind fake walls (visible once the wall has faded)
     if (I.fakes.length && Pm) { g.save(); g.clip(Pm); for (const Fk of I.fakes) { if (Fk.c1 < c0 || Fk.c0 > c1 || Fk.r1 < r0 || Fk.r0 > r1) continue; g.fillStyle = rgba(mix(th.edge, st.deep, .35), .86); g.beginPath(); for (let i = 0; i < Fk.cells.length; i += 2) { const c = Fk.cells[i], r = Fk.cells[i + 1], q = (a, b) => tt(W, a, b) === FAKE || !(TF[tt(W, a, b)] & (F_SOL | F_SLOPE)) ? .2 : -1, l = q(c - 1, r), u = q(c, r - 1); g.rect(c * T - l, r * T - u, T + l + q(c + 1, r), T + u + q(c, r + 1)); } g.fill(); } g.restore(); }
   }
@@ -209,7 +221,7 @@ const Tiles = (() => {
   }
   // walkable surfaces: flat runs copy the strip, slopes shear it, open ends get a curl
   function caps(g, W, m, cov, c0, r0, nw, nh, key, mg, cg, isIce) {
-    const st = ST[key], slick = W.L.def.iceSlopes, open = (c, r) => { const t = tt(W, c, r - 1); return !(TF[t] & F_SOL) && !mass(t); }, kind = (c, r) => { if (isIce) return 'I'; const t = tt(I.S0, c, r - 1); return t === LAVA ? 'h' : t === WATER && !st.wetOk ? 'w' : t === SPIKE ? 's' : ''; };
+    const st = ST[key], slick = W.L.def.iceSlopes, open = (c, r) => { const t = tt(W, c, r - 1); return !(TF[t] & F_SOL) && !mass(t); }, kind = (c, r) => { if (isIce) return 'I'; const t = tt(I.S0, c, r - 1); return t === LAVA ? 'h' : t === QSAND ? 'q' : t === WATER && !st.wetOk ? 'w' : t === SPIKE ? 's' : ''; };
     const top = (c, r) => mg(c, r) === 1 && open(c, r), eL = [], jl = (x, y) => top(x - 1, y) || mg(x - 1, y) === 2 || mg(x - 1, y - 1) === 3, jr = (x, y) => top(x, y) || mg(x, y) === 3 || mg(x, y - 1) === 2;
     const wallL = (x, y) => cg(x - 1, y - 1) || cg(x - 1, y) || [1, 2].includes(mg(x - 1, y - 1)) || !isIce && [1, 2].includes(mass(tt(W, x - 1, y - 1))), wallR = (x, y) => cg(x, y - 1) || cg(x, y) || [1, 3].includes(mg(x, y - 1)) || !isIce && [1, 3].includes(mass(tt(W, x, y - 1)));
     const end = (x, y, s, k, sh = 0) => { if (s < 0 ? jl(x, y) : jr(x, y)) return 0; const b = s < 0 ? wallL(x, y) : wallR(x, y); if (b && (st.noButt || (s < 0 ? cg(x - 1, y - 1) || cg(x - 1, y) : cg(x, y - 1) || cg(x, y)))) return 0; eL.push(x, y, s, k, sh); return 1; };
@@ -629,12 +641,23 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     if (t !== PIPE && t < 16 && TF[t] & F_SOL && t !== ICE && mass(tt(W, c, r + 1)) === 1) { g.fillStyle = THEMES[key].edge; g.fillRect(x - 8, y + 4, 16, 4.6); }
     if (t === HARD) { const q = (a, b) => tt(W, a, b) === HARD ? 1 : 0; if (q(c - 1, r) + q(c + 1, r) + q(c, r - 1) + q(c, r + 1) > 2) v = hash2(c * 7 + 3, r * 11 + 6) < .18 ? 0 : v > 1 ? 2 : 3; }   // big walls: few emblems, mostly calm faces
     if (t === HARD || t === BRICK || t === CRACK) { const sq = (a, b) => { const z = tt(W, a, b); return z === HARD || z === BRICK; }; if (t !== CRACK && sq(c + 1, r) && sq(c, r + 1) && sq(c + 1, r + 1)) { g.fillStyle = THEMES[key].edge; g.fillRect(x + 5, y + 5, 6, 6); } const cl = t === CRACK, o = (a, b) => { const z = tt(W, a, b); return z === CRACK || mass(z) === 1 || z === HARD ? 0 : 1; }; g.save(); g.translate(x, y); art(g, t === HARD ? 'hard' : cl ? 'crack' : 'brick', key, cl ? o(c - 1, r) | o(c + 1, r) << 1 | o(c, r - 1) << 2 | o(c, r + 1) << 3 | v << 4 : v); g.restore(); }
+    else if (t === LOCK) { const o = (a, b) => tt(W, a, b) === LOCK ? 0 : 1; g.save(); g.translate(x, y); art(g, 'lock', key, o(c - 1, r) | o(c + 1, r) << 1 | o(c, r - 1) << 2 | o(c, r + 1) << 3 | ((c + r) & 1) << 4); g.restore(); }
     else if (t === CONVL || t === CONVR) { g.save(); g.translate(x, y); art(g, 'belt', key, (tAt(W, c - 1, r) === t ? 0 : 1) | (tAt(W, c + 1, r) === t ? 0 : 2)); g.restore(); }
     else if (t === PIPE) {
       let a = c; while (tAt(W, a - 1, r) === PIPE && a > c - 24) a--; if ((c - a) & 1) { if (c > 0) return; } g.save(); g.translate(c * T + T, r * T); art(g, 'shaft', key, v);
       const up = tt(W, c, r - 1), dn = tt(W, c, r + 1); if (up !== PIPE && !(TF[up] & F_SOL) && r > 0) art(g, 'lip', key, 0); if (dn !== PIPE && !(TF[dn] & F_SOL) && !mass(dn)) { g.translate(0, T); g.scale(1, -1); art(g, 'lip', key, 0); } g.restore();
     }
   }
+  // one cell of a locked door: planks of the land bound in gold. v = open sides (L1 R2 U4 D8) | plank offset 16
+  A.lock = [20, 10, 10, (g, th, R, v) => {
+    const l = v & 1, r = v & 2, u = v & 4, d = v & 8, x0 = l ? -7.6 : -8.2, x1 = r ? 7.6 : 8.2, y0 = u ? -7.6 : -8.2, y1 = d ? 7.6 : 8.2, q = (a, b, k) => a && b ? k : 0, wood = mix(th.body, '#8a4a2a', .45), hi = mix(wood, '#ffd8a0', .35), lo = mix(wood, th.edge, .55);
+    rr(g, mix(th.edge, '#1a0c10', .4), x0 - (l ? 1 : 0), y0 - (u ? 1 : 0), x1 - x0 + (l ? 1 : 0) + (r ? 1 : 0), y1 - y0 + (u ? 1 : 0) + (d ? 1 : 0), [q(l, u, 3), q(r, u, 3), q(r, d, 3), q(l, d, 3)]);
+    g.save(); rr(g, lg(g, 0, y0, 0, y1, mix(wood, hi, .3), wood, mix(wood, lo, .4)), x0, y0, x1 - x0, y1 - y0, [q(l, u, 2.2), q(r, u, 2.2), q(r, d, 2.2), q(l, d, 2.2)]); g.clip();
+    for (const x of [-2.7, 2.7]) { line(g, rgba(lo, .9), 1, x, -9, x, 9); line(g, rgba(hi, .6), .6, x + .9, -9, x + .9, 9); } for (let i = 0; i < 4; i++) { const x = -6 + R() * 11, y = -7 + R() * 12; line(g, rgba(lo, .5), .6, x, y, x + .3, y + 2 + R() * 3); }
+    const gold = (x, y, w, h) => { rr(g, '#6a3a0c', x - .7, y - .7, w + 1.4, h + 1.4, 1); rr(g, lg(g, x, y, x + (w < h ? w : 0), y + (w < h ? 0 : h), '#fff0a0', '#f0b63a', '#a8681c'), x, y, w, h, .6); };
+    if (v & 16) gold(-9, -1.4, 18, 2.8); if (l) gold(x0, -9, 2.6, 18); if (r) gold(x1 - 2.6, -9, 2.6, 18); if (u) gold(-9, y0, 18, 2.6); if (d) gold(-9, y1 - 2.6, 18, 2.6); for (const [a, b, x, y] of [[l, u, x0 + 1.3, y0 + 1.3], [r, u, x1 - 1.3, y0 + 1.3], [l, d, x0 + 1.3, y1 - 1.3], [r, d, x1 - 1.3, y1 - 1.3]]) if (a && b) { dot(g, '#6a3a0c', x, y, 1.8); dot(g, '#fff6c8', x - .2, y - .2, 1.1); }
+    g.restore();
+  }];
   A.belt = [18, 9, 9, (g, th, R, v) => { const l = v & 1, r = v & 2; rr(g, th.edge, l ? -8.4 : -9, -8.4, (l ? 8.4 : 9) + (r ? 8.4 : 9), 16.8, [l ? 7 : 0, r ? 7 : 0, 0, 0]); rr(g, lg(g, 0, -8, 0, 8, '#7a7f92', '#4a4e62', '#2a2c3c'), l ? -7.4 : -9, -7.4, (l ? 7.4 : 9) + (r ? 7.4 : 9), 14.8, [l ? 6 : 0, r ? 6 : 0, 0, 0]); dot(g, '#1a1c28', 0, 2.2, 4.4); dot(g, '#8d93aa', 0, 2.2, 3.4); dot(g, '#565b72', .3, 2.6, 2.6); dot(g, '#c9cfe2', -.8, 1.2, .9); }];
   // slick ice mass
   function iceFill(g, I, Pt, Ps, Po, c0, r0, nw, nh, key) {
@@ -661,14 +684,14 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       if (st.ceil && r < h - 1 && air(c, r + 1) && air(c, r + 2) && !occ.has((r + 1) * w + c) && hash2(c * 17 + 3, r * 5 + 1) < st.cd && (r > 0 || 1)) { const k = pick(tl(c, r + 1) === WATER && st.wetCeil ? st.wetCeil : st.ceil, hash2(c * 3 + 7, r * 23 + 5)), o = A[k][4] || {}; if (!(A[k][2] > 24 && !air(c, r + 3)) && !(o.wide && !(tl(c - 1, r) === SOLID && tl(c + 1, r) === SOLID && air(c - 1, r + 1) && air(c + 1, r + 1)))) put1(k, (r + 1) * T, 1, tl(c, r + 1) === WATER); }
     } }
   }
-  function backDecor(g, W, I, c0, r0, c1, r1, key) { for (const d of I.decor) if (d.back && d.c >= c0 - 1 && d.c <= c1 + 1 && d.r >= r0 && d.r <= r1 + 1) { g.save(); g.translate(d.x, d.y); if (d.fl) g.scale(-1, 1); art(g, d.k, d.key, d.v); g.restore(); } }
+  const rooted = (W, d) => TF[tt(W, d.c, d.r)] & F_SOL;      // nothing keeps growing on ground that has been torn out
+  function backDecor(g, W, I, c0, r0, c1, r1, key) { for (const d of I.decor) if (d.back && d.c >= c0 - 5 && d.c <= c1 + 5 && d.r >= r0 && d.r <= r1 + 6 && rooted(W, d)) { g.save(); g.translate(d.x, d.y); if (d.fl) g.scale(-1, 1); art(g, d.k, d.key, d.v); g.restore(); } }
 
   // ============================================================ DYNAMIC TILES (every frame, cached sprites only)
-  const POW = { plasma: '#ff6cf0', frost: '#7fe6ff', cloak: '#6cf59a', over: '#fff2c0', berry: '#ff6a8a' };
   const flame = (g, c, x, y, s) => { g.beginPath(); g.moveTo(x, y - 4.6 * s); g.quadraticCurveTo(x + 3.6 * s, y - 1 * s, x + 2.7 * s, y + 2 * s); g.quadraticCurveTo(x + 1.6 * s, y + 4 * s, x, y + 3.9 * s); g.quadraticCurveTo(x - 1.9 * s, y + 4 * s, x - 2.7 * s, y + 1.7 * s); g.quadraticCurveTo(x - 2.6 * s, y - .2 * s, x - 1.3 * s, y - 1.6 * s); g.quadraticCurveTo(x - .9 * s, y - .3 * s, x - .2 * s, y - .6 * s); g.quadraticCurveTo(x - .9 * s, y - 2.8 * s, x, y - 4.6 * s); F(g, c); };
   const coinFace = (g, x, y, r, k = 1) => { dot(g, '#7a3a08', x, y, (r + .9) * k, r + .9); dot(g, lg(g, x - r, y - r, x + r, y + r, '#fff3a8', '#ffd23f', '#f59a1c'), x, y, r * k, r); g.beginPath(); g.ellipse(x, y, r * .74 * k, r * .74, 0, 0, TAU); S(g, 'rgba(190,96,10,.75)', .7); };
   // the wish lantern: paper-glass cube in a dark carved frame with an ember inside
-  const LKIND = { coin: ['#ffd98a', '#ffab3c', '#d96a12'], multi: ['#fff0b0', '#ffc02e', '#e07a10'], berry: ['#ffd0dc', '#ff6a8a', '#b82a5a'], plasma: ['#ffd9ff', '#f06cf0', '#8a2ab0'], frost: ['#e2fbff', '#6fd4ff', '#2a6ac8'], cloak: ['#dcffe4', '#5fe08c', '#1c8a5a'], over: ['#fff0ff', '#e79cff', '#6a3cf0'], used: ['#5a5560', '#403c48', '#2a2730'] };
+  const LKIND = { coin: ['#ffd98a', '#ffab3c', '#d96a12'], multi: ['#fff0b0', '#ffc02e', '#e07a10'], berry: ['#ffd0dc', '#ff6a8a', '#b82a5a'], plasma: ['#ffd9ff', '#f06cf0', '#8a2ab0'], frost: ['#e2fbff', '#6fd4ff', '#2a6ac8'], cloak: ['#dcffe4', '#5fe08c', '#1c8a5a'], over: ['#fff0ff', '#e79cff', '#6a3cf0'], volt: ['#fffde0', '#ffe83a', '#6a4ae0'], terra: ['#ffe6c8', '#e8965a', '#8a3f1c'], tide: ['#e0f4ff', '#4aa8ff', '#1c48c0'], echo: ['#f4eeff', '#b49aff', '#5a3cc0'], used: ['#5a5560', '#403c48', '#2a2730'] };
   const lantern = (k, n) => spr(`tl:x:box${k}${n}`, 24, 26, g => {
     g.translate(12, 13); const [a, b, c] = LKIND[k], off = k === 'used', fr = off ? ['#4a4148', '#2e272e', '#6a6068'] : ['#5a2f2a', '#33181c', '#a86a48'];
     rr(g, off ? '#17131a' : '#2a1014', -8.3, -8.3, 16.6, 16.6, 4); rr(g, off ? lg(g, 0, -7, 0, 7, a, c) : rg(g, 0, .5, 10.5, '#fffbe6', a, b, c), -7.3, -7.3, 14.6, 14.6, 3);
@@ -684,6 +707,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       if (k === 'plasma') { dot(g, ink, 0, 0, 3.9); dot(g, '#ff8cf8', 0, 0, 3); dot(g, '#fff', -.5, -.7, 1.4); g.save(); g.rotate(-.5); g.beginPath(); g.ellipse(0, 0, 5.3, 1.7, 0, 0, TAU); S(g, '#fff', .8); g.restore(); }
       if (k === 'frost') { EMB.flake(g, ink, 1.9); EMB.flake(g, '#fff', .9); }
       if (k === 'cloak') { for (const [cc, z] of [[ink, 1.18], ['#f2fff4', 1]]) { g.save(); g.scale(z, z); g.beginPath(); g.moveTo(-4, 3); g.quadraticCurveTo(-3.6, -3.4, 4, -3.6); g.quadraticCurveTo(3.8, -1.4, 1.8, -.8); g.quadraticCurveTo(2.2, .6, .2, .9); g.quadraticCurveTo(.4, 2.2, -1.6, 2); g.quadraticCurveTo(-2.4, 3, -4, 3); F(g, cc); g.restore(); } }
+      if (objIcon[k] && 'volt terra tide echo'.includes(k)) { g.save(); g.scale(.68, .68); objIcon[k](g); g.restore(); }
       if (k === 'over') { for (const [cc, z] of [['#3a1a8a', 5.8], ['#fff3b0', 4.4]]) { g.beginPath(); for (let i = 0; i < 10; i++) { const q = i / 10 * TAU - Math.PI / 2, l = i % 2 ? z * .46 : z; g.lineTo(Math.cos(q) * l, Math.sin(q) * l); } g.closePath(); F(g, cc); } }
     }
   });
@@ -712,6 +736,56 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
   const flowS = (wet) => spr('tl:x:flow' + wet, 40, 10, g => { g.translate(0, 5); const c = wet ? '#b8f6ff' : '#ffffff'; g.fillStyle = lg(g, 0, 0, 34, 0, rgba(c, 0), rgba(c, .5), rgba(c, .95)); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(20, -1.5, 34, -.9); g.lineTo(34, .9); g.quadraticCurveTo(20, 1.5, 0, 0); g.fill(); g.beginPath(); g.moveTo(30.4, -3.6); g.lineTo(35.6, 0); g.lineTo(30.4, 3.6); g.lineJoin = g.lineCap = 'round'; S(g, rgba(c, .95), 1.5); });
   const seen = { ph: 0, pt: -9, bl: 0, bp: 0, ar: 0, at: -9, L: null };
 
+  // ------------------------------------------------------------ odd gravity: weak = pale blue, soft motes that float; upside down = violet, everything streams upward
+  const ZC = { [FL_LOW]: ['#a4e2ff', '#e8fbff', '#2a6aa8'], [FL_ANTI]: ['#b884ff', '#f0dcff', '#4a1c9a'] };
+  const zChev = () => spr('tl:x:zchev', 18, 20, g => { g.translate(9, 5); g.lineCap = g.lineJoin = 'round'; for (const [c, w, a] of [[ZC[FL_ANTI][2], 4.4, .5], [ZC[FL_ANTI][1], 2, 1]]) for (let i = 0; i < 2; i++) { g.globalAlpha = a * (i ? .55 : 1); line(g, c, w, -5, 5 + i * 6, 0, i * 6, 5, 5 + i * 6); } }, 1);
+  const zStrk = () => spr('tl:x:zstrk', 4, 40, g => { g.fillStyle = lg(g, 0, 0, 0, 40, '#ffffff', rgba(ZC[FL_ANTI][0], .75), rgba(ZC[FL_ANTI][0], 0)); g.beginPath(); g.moveTo(2, 0); g.quadraticCurveTo(3.6, 6, 2.3, 40); g.lineTo(1.7, 40); g.quadraticCurveTo(.4, 6, 2, 0); g.fill(); }, .7);
+  const zMote = v => spr('tl:x:zmote' + v, 18, 18, g => { g.translate(9, 9); const c = ZC[FL_LOW]; if (v < 2) { g.fillStyle = rg(g, 0, 0, 8, rgba(c[0], .75), rgba(c[0], .3), rgba(c[0], 0)); g.fillRect(-9, -9, 18, 18); dot(g, rgba(c[2], .55), 0, 0, v ? 2 : 3); dot(g, '#ffffff', 0, 0, v ? 1.3 : 2.1); } else { dot(g, rgba(c[0], .28), 0, 0, 6.2); g.beginPath(); g.arc(0, 0, 6.2, 0, TAU); S(g, rgba(c[2], .5), 2.4); S(g, c[1], 1.1); g.beginPath(); g.arc(0, 0, 4, 3.5, 4.6); g.lineCap = 'round'; S(g, '#ffffff', 1.3); } }, .8);
+  const zEdge = f => spr('tl:x:zedge' + f, 20, 4, g => { g.fillStyle = lg(g, 0, 0, 20, 0, rgba(ZC[f][1], .62), rgba(ZC[f][0], .3), rgba(ZC[f][0], .1), rgba(ZC[f][0], 0)); g.fillRect(0, -1, 20, 6); }, .5);
+  function zoneDraw(g, I, t, front) {
+    if (!I.zone.length) return; const x0 = V.x, x1 = V.x + V.vw / V.zoom, y0 = V.y, y1 = V.y + V.vh / V.zoom, L = I.L; let low = 0, anti = 0, lx = 1e9, rx = -1e9, ty = 1e9, by = -1e9;
+    for (const z of I.zone) { const a = Math.max(z.c * T, x0), b = Math.min(z.e * T, x1), c = Math.max(z.r * T, y0), d = Math.min((z.r + z.n) * T, y1); if (a >= b || c >= d) continue; if (z.f === FL_LOW) low = 1; else anti = 1; lx = Math.min(lx, a); rx = Math.max(rx, b); ty = Math.min(ty, c); by = Math.max(by, d); if (!front) { g.fillStyle = rgba(ZC[z.f][0], z.f === FL_LOW ? .13 : .16); g.fillRect(a, c, b - a, d - c); } }
+    if (!low && !anti) return; const at = (x, y) => { const c = Math.floor(x / T), r = Math.floor(y / T); if (c < 0 || r < 0 || c >= I.w || r >= I.h) return 0; const i = r * I.w + c; return TF[L.tiles[i]] & F_SOL ? 0 : L.flow[i]; };
+    if (!front) {
+      if (anti) { const C = zChev(), K = zStrk(); for (let c = Math.floor(lx / 34); c * 34 < rx; c++) { const h = hash2(c, 53), x = c * 34 + 6 + h * 20, o = (t * (26 + h * 12) + h * 300) % 54; for (let y = Math.ceil((ty + o) / 54) * 54 - o; y < by; y += 54) if (at(x, y + 6) === FL_ANTI && at(x, y - 4) === FL_ANTI) { g.globalAlpha = .6; put(g, C, x - 9, y - 5); }
+          const q = (t * (74 + h * 40) + h * 700) % 128, X = x + 19; for (let y = Math.ceil((ty - 40 + q) / 128) * 128 - q; y < by; y += 128) if (at(X, y) === FL_ANTI && at(X, y + 38) === FL_ANTI) { g.globalAlpha = .6; put(g, K, X - 2, y); } } }
+      if (low) { const W1 = 40, H1 = 38; for (let c = Math.floor(lx / W1); c * W1 < rx; c++) for (let r = Math.floor(ty / H1); r * H1 < by; r++) { const h = hash2(c, r * 3 + 1), k = hash2(r, c * 5 + 2), v = h < .3 ? 2 : h < .68 ? 1 : 0; if (V.fx < 2 && v === 0) continue; const x = c * W1 + k * W1 + Math.sin(t * (.3 + h * .3) + h * 9) * 13, y = r * H1 + h * H1 + Math.sin(t * (.42 + k * .3) + k * 9) * 11, s = v === 2 ? .55 + k * .65 : .8 + k * .6; if (at(x, y) !== FL_LOW) continue; g.globalAlpha = (v === 2 ? .7 : .85) * (.75 + .25 * Math.sin(t * 1.4 + h * 20)); putC(g, zMote(v), x, y, s); } }
+      g.globalAlpha = 1; return;
+    }
+    // borders: a bright standing line with a soft veil on the inside; beads climb it (upside down) or hang in it (weak)
+    for (const e of I.zedge) {
+      const x = e.c * T, a = Math.max(e.r * T, y0 - 8), b = Math.min((e.r + e.n) * T, y1 + 8); if (x < x0 - 24 || x > x1 + 24 || a >= b) continue; const E = zEdge(e.f), up = e.f === FL_ANTI; g.save(); g.translate(x, 0); g.scale(e.d, 1); g.globalAlpha = .8 + .2 * Math.sin(t * 2.2); g.drawImage(E.cv, 0, 1, E.cv.width, 1, 0, a, 20, b - a); g.restore(); g.globalAlpha = 1;
+      g.lineCap = 'butt'; g.strokeStyle = rgba(ZC[e.f][2], .55); g.lineWidth = 3; g.beginPath(); g.moveTo(x, a); g.lineTo(x, b); g.stroke(); g.strokeStyle = ZC[e.f][1]; g.lineWidth = 1.3; g.stroke();
+      if (up) { const o = (t * 30) % 22, C = zChev(); for (let y = Math.ceil((a + o) / 22) * 22 - o; y < b - 6; y += 22) if (y > e.r * T) put(g, C, x - 6.3, y - 3, .7); }
+      else for (let y = Math.ceil(a / 18) * 18; y < b; y += 18) { const w = Math.sin(t * 1.6 + y * .09) * 2.4; dot(g, ZC[FL_LOW][2], x + w, y + 4, 2.5); dot(g, '#ffffff', x + w, y + 4, 1.6); }
+    }
+  }
+  // ------------------------------------------------------------ locked doors and barred gates
+  const barS = (key, gr) => spr(`tl:${key}:bars${gr}`, 18, 17, g => { const th = THEMES[key], m = mix(th.bodyHi, '#8d93b0', .6), hi = mix(m, '#ffffff', .6), lo = mix(m, th.edge, .6), c = objGrp(gr); for (const x of [4.6, 13.4]) { g.fillStyle = mix(th.edge, '#0a0612', .4); g.fillRect(x - 3.4, 0, 6.8, 17); g.fillStyle = lg(g, x - 2.4, 0, x + 2.4, 0, hi, m, lo); g.fillRect(x - 2.4, 0, 4.8, 17); g.fillStyle = c[1]; g.fillRect(x - .55, 0, 1.1, 17); } });
+  const barB = (key, gr) => spr(`tl:${key}:barb${gr}`, 20, 8, g => { const th = THEMES[key], m = mix(th.bodyHi, '#8d93b0', .6); rr(g, mix(th.edge, '#0a0612', .4), 0, .4, 20, 7.2, 2); rr(g, lg(g, 0, 1, 0, 7, mix(m, '#ffffff', .6), m, mix(m, th.edge, .55)), 1, 1.4, 18, 5.2, 1.4); for (const x of [5.6, 14.4]) { dot(g, objGrp(gr)[0], x, 4, 1.5); dot(g, objGrp(gr)[2], x, 4, .7); } });
+  // round plate that says what opens the way: a flame, ringed by one bead per brazier
+  const barE = (key, gr) => spr(`tl:${key}:bare${gr}`, 26, 26, g => { const th = THEMES[key], c = objGrp(gr); g.translate(13, 13); dot(g, mix(th.edge, '#0a0612', .4), 0, 0, 12); dot(g, lg(g, 0, -11, 0, 11, mix(th.bodyHi, '#e8ecff', .6), mix(th.bodyLo, '#50587a', .5)), 0, 0, 10.9); dot(g, '#170f22', 0, 0, 8.7); flame(g, c[0], 0, .8, 1.3); flame(g, c[1], 0, 1.7, .9); flame(g, c[2], 0, 2.6, .48); });
+  const lockE = () => spr('tl:x:locke', 24, 28, g => { g.translate(12, 16); g.lineCap = 'round'; g.beginPath(); g.moveTo(-5, -2); g.lineTo(-5, -6.4); g.arc(0, -6.4, 5, Math.PI, 0); g.lineTo(5, -2); S(g, '#5a2c08', 5.6); S(g, '#e8ecff', 3); g.beginPath(); g.arc(0, -6.4, 5, Math.PI * 1.1, Math.PI * 1.5); S(g, '#ffffff', 1.2); rr(g, '#5a2c08', -9.4, -4.4, 18.8, 15.6, 4.6); rr(g, lg(g, 0, -3, 0, 10, '#fff3a8', '#ffc83a', '#c67a1a'), -8.2, -3.2, 16.4, 13.2, 3.6); line(g, 'rgba(255,255,255,.85)', 1.2, -5.8, -1.6, 5.4, -1.6); dot(g, '#4a1f08', 0, 2, 2.7); poly(g, '#4a1f08', -1.4, 2.6, 1.4, 2.6, 2.3, 7.6, -2.3, 7.6); });
+  function gateDraw(g, W, I, t, key, dim) {
+    const P0 = W.P, th = THEMES[key]; for (const G of I.gate) {
+      const live = W.tiles[G.cells[0]] === G.t, bx = G.c0 * T, by = G.r0 * T, bw = (G.c1 - G.c0 + 1) * T, bh = (G.r1 - G.r0 + 1) * T; if (live) { G.was = 1; G.off = -1; } else if (G.was) { G.was = 0; G.off = t; }
+      if (!live && (G.off < 0 || t - G.off > 1.1) || bx > V.x + V.vw / V.zoom + 20 || bx + bw < V.x - 20 || by > V.y + V.vh / V.zoom + 20 || by + bh < V.y - 20) continue;
+      const cx = bx + bw / 2, cy = by + bh / 2, near = P0.st === 'play' ? clamp(1.6 - Math.hypot(Math.max(bx - P0.x - 10, 0, P0.x - bx - bw), Math.max(by - P0.y - 15, 0, P0.y - by - bh)) / 34, 0, 1) : 0, u = live ? 0 : t - G.off;
+      if (G.t === BARS) {
+        const flat = bw > bh, e = clamp(u / .85, 0, 1), k = e * e * (3 - 2 * e), all = W.L.br[G.g] || 1, lit = live ? Math.min(all, W.brn && W.brn[G.g] || 0) : all, sh = !live && e < 1 ? Math.sin(t * 70) * .7 : 0, c = objGrp(G.g); if (e >= 1) continue;
+        g.save(); g.beginPath(); g.rect(bx - 3, by - 3, bw + 6, bh + 3); g.clip(); if (flat) g.translate(-k * bw, sh); else g.translate(sh, k * bh);
+        if (flat) { g.save(); g.translate(bx, by + bh); g.rotate(-Math.PI / 2); for (let j = 0; j < G.r1 - G.r0 + 1; j++) for (let i = 0; i <= G.c1 - G.c0; i++) put(g, barS(key, G.g), j * T - 1, i * T - .1); for (let i = 0; i * 48 < bw + 1; i++) for (let j = 0; j < G.r1 - G.r0 + 1; j++) put(g, barB(key, G.g), j * T - 2, Math.min(i * 48, bw - 8)); g.restore(); }
+        else { for (const i of G.cells) put(g, barS(key, G.g), i % I.w * T - 1, (i / I.w | 0) * T - .1); for (let c0 = G.c0; c0 <= G.c1; c0++) for (let y = 0; y < bh - 4; y += 48) put(g, barB(key, G.g), c0 * T - 2, by + y - (y ? 4 : 2)); }
+        g.restore(); const ex = flat ? cx - k * bw : cx, ey = flat ? cy : cy + k * bh; if (!flat && ey > by + bh + 4) continue; const a = 1 - k; g.globalAlpha = a; glow(g, ex, ey, 24, c[1], .3 + .1 * Math.sin(t * 3) + .4 * lit / all); putC(g, barE(key, G.g), ex + sh, ey, 1 + near * .08);
+        for (let i = 0; i < all && all < 13; i++) { const q = -Math.PI / 2 + (i + .5 - all / 2) * Math.min(.62, TAU / all), X = ex + sh + Math.cos(q) * 9.8, Y = ey + Math.sin(q) * 9.8, on = i < lit; dot(g, '#170f22', X, Y, 2.3); dot(g, on ? c[1] : '#5a5470', X, Y, 1.5); if (on) dot(g, c[2], X, Y, .8); } g.globalAlpha = 1; if (dim > .1) light(ex, ey, 40, c[1], .5 * a);
+        continue;
+      }
+      if (live) {
+        const hot = W.keys > 0 ? near : 0, wob = hot ? Math.sin(t * 34) * .13 * hot : Math.sin(t * 1.4 + G.c0) * .03; glow(g, cx, cy, 22 + hot * 14, '#ffc83a', .28 + hot * .5 + .06 * Math.sin(t * 3)); g.save(); g.translate(cx, cy - 4); g.rotate(wob); const s = Math.min(1.12, Math.max(.8, Math.min(bw, bh) / 26)) * (1 + hot * .1); put(g, lockE(), -12 * s, -12 * s, s); g.restore(); const q = (t * .37 + G.c0 * .13) % 1; if (q < .16) spk(g, '#ffffff', cx - 5, cy - 1, 4.6 * Math.sin(q / .16 * Math.PI)); if (dim > .1) light(cx, cy, 44, '#ffc83a', .55);
+        if (near > .3 && !W.keys) { const Y = by - 15 + Math.sin(t * 3) * 1.5; g.globalAlpha = Math.min(1, (near - .3) * 2.4); dot(g, '#ffd27a', cx, Y, 11.2); dot(g, '#1b1230', cx, Y, 10); g.save(); g.translate(cx, Y); g.rotate(-.5 + Math.sin(t * 6) * .12); putC(g, objKeyS(), 0, 0, .78); g.restore(); g.globalAlpha = 1; }
+      } else if (u < .55) { const k = u / .55; g.globalAlpha = 1 - k; for (const i of G.cells) { const c = i % I.w, r = i / I.w | 0, X = c * T + 8, Y = r * T + 8, h = hash2(c, r), o = (a, b) => a < G.c0 || a > G.c1 || b < G.r0 || b > G.r1 ? 1 : 0; g.save(); g.translate(X + (X - cx + (h - .5) * 20) * k * .9, Y + (Y - cy) * k * .5 + (k * k * 60 - k * 18)); g.rotate((h - .5) * k * 3); g.scale(1 - k * .4, 1 - k * .4); art(g, 'lock', key, o(c - 1, r) | o(c + 1, r) << 1 | o(c, r - 1) << 2 | o(c, r + 1) << 3 | ((c + r) & 1) << 4); g.restore(); } g.save(); g.translate(cx, cy - 4 - Math.sin(k * 3) * 14); g.rotate(k * 2.4); put(g, lockE(), -12, -12); g.restore(); g.globalAlpha = 1; }
+    }
+  }
   function dynamic(g, W, th) {
     const I = info(W), key = keyOf(th), t = V.t, D = W.L.def, P0 = W.P, x0 = V.x - 20, x1 = V.x + V.vw / V.zoom + 20, y0 = V.y - 30, y1 = V.y + V.vh / V.zoom + 30, dim = W.L.def.dark || th.dark;
     if (seen.L !== W.L) { seen.L = W.L; seen.ph = W.phase; seen.pt = -9; seen.bl = W.bloomT; seen.bp = W.bloomT > 0 ? 1 : 0; seen.ar = W.arena; seen.at = -9; }
@@ -720,9 +794,9 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     liquids(g, W, I, th, t, 1);                             // water behind the actors, a thin veil follows in front()
     // --- swaying / waking decor
     for (const d of I.decor) {
-      if (!d.live || d.fg || d.x < x0 - 10 || d.x > x1 + 10 || d.y < y0 - 10 || d.y > y1 + 30) continue; decorLive(g, W, d, t, P0);
+      if (!d.live || d.fg || d.x < x0 - 10 || d.x > x1 + 10 || d.y < y0 - 10 || d.y > y1 + 30 || !rooted(W, d)) continue; decorLive(g, W, d, t, P0);
     }
-        flows(g, I, t, false);
+    zoneDraw(g, I, t, 0); flows(g, I, t, false);
     const per = D.phase && D.phase !== 'jump' ? D.phase.period || 2 : 0, left = per ? per - W.t % per : 9, warn = left < .5 ? Math.floor(left / .125) % 2 : -1, pop = clamp((t - seen.pt) / .16, 0, 1);
     each2(W, (q, c, r, i) => {
       const x = c * T, y = r * T;
@@ -751,6 +825,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
         const gl = (t * .6 + c * .13 + r * .21) % 1; if (gl < .14) { g.globalAlpha = Math.sin(gl / .14 * Math.PI); spk(g, '#fff', cx - 2 + big * -2, cy - 2.4 - big * 2, big ? 6 : 3.8); g.globalAlpha = 1; } if (dim > .1) light(cx, cy, big ? 40 : 17, '#ffb52e', big ? .8 : .5);
       }
     });
+    gateDraw(g, W, I, t, key, dim);
   }
   // moving streaks show which way the wind (behind the hero) or current (over the water) pushes
   function flows(g, I, t, wet) {
@@ -795,6 +870,40 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     const a = waveS(id, q, 0), b = waveS(id, q, 1.3), k = a.cv.width / a.w, dr = (Sx, sp, dy) => { let x = x0; while (x < x1 - .05) { const o = (((x + t * sp) % WV) + WV) % WV, w = Math.min(x1 - x, WV * 2 - o); g.drawImage(Sx.cv, o * k, 0, w * k, Sx.cv.height, x, y + dy, w, Sx.h); x += w; } };
     dr(b, hot ? -9 : -17, -6.2 + Math.sin(t * 1.7) * .5); dr(a, hot ? 6 : 13, -6);
   }
+  // ------------------------------------------------------------ quicksand: opaque, darker and wetter than the ground, always creeping down into itself
+  const QS = {                                       // [top, mid, deep, crest line, ripple light, ripple dark]
+    sun: ['#d08a3a', '#9a5626', '#4c2010', '#ffe9a0', '#f4bc66', '#64300f'], magma: ['#6e5a58', '#443438', '#1c1218', '#ffb070', '#a08478', '#2a1c20'], geode: ['#a470c8', '#6c4496', '#301a52', '#ffd6ff', '#d4a0f0', '#4a2a70'],
+    dune: ['#b8743c', '#8a4e28', '#4a2414', '#ffe6a6', '#e8ac66', '#5c3018'], bog: ['#7c7a3e', '#54502c', '#26261a', '#dcee9a', '#a4a65a', '#34341e'], ink: ['#3a4698', '#262c6c', '#101236', '#b8c8ff', '#6474d0', '#161a48'], astral: ['#a8a4d8', '#6c6cac', '#2e3066', '#ffffff', '#d8d6ff', '#4a4a88'],
+    nul: ['#6a6a86', '#3c3c54', '#12121c', '#ffffff', '#a8a8c8', '#1e1e2e'], volt: ['#5a4a9a', '#352a68', '#140e30', '#7af4ff', '#8a78e0', '#1e1644'], mirror: ['#c0b4e4', '#8a84c0', '#4a4888', '#ffffff', '#ece4ff', '#605c9c'], reef: ['#b0a878', '#6c7a68', '#24424a', '#f8f0c0', '#d8cc98', '#3c5450'],
+  };
+  const qsOf = key => ST[key].qsand || (QS[key] ||= THEMES[key].base === 'reef' ? QS.reef : (th => { const m = mix(mix('#b87f45', th.body, .3), th.edge, .1); return [mix(m, '#ffd9a0', .2), m, mix(m, th.edge, .68), mix(th.topHi, '#ffe9c0', .55), mix(m, '#ffe2b0', .5), mix(m, th.edge, .6)]; })(THEMES[key]));
+  const qsTex = key => spr(`tl:${key}:qstex`, 96, 104, g => {   // loose grains and short crescent ripples, 96 × 64 px, tiles both ways
+    const q = qsOf(key), R = rng(17), each = f => { for (const X of [-96, 0, 96]) for (const Y of [-64, 0, 64]) { g.save(); g.translate(X, Y); f(); g.restore(); } };
+    for (let i = 0; i < 230; i++) { const x = R() * 96, y = R() * 64, r = .3 + R() * R() * .85, c = i % 5 < 2 ? q[4] : i % 5 < 4 ? q[5] : q[3], a = i % 5 < 4 ? .75 : .55; for (const o of [0, 64]) if (y + o < 105) dot(g, rgba(c, a), x, y + o, r); }
+    for (let i = 0; i < 17; i++) { const x = (i * 41 + R() * 14) % 96, y = i / 17 * 64 + R() * 2, w = 7 + R() * 9, h = 1.6 + R() * 1.6, k = i % 3; each(() => { g.beginPath(); g.moveTo(x - w, y + h); g.quadraticCurveTo(x - w * .2, y - h * 1.3, x + w, y + h * .5); g.quadraticCurveTo(x - w * .1, y + h * .9 + 1.4, x - w, y + h); F(g, rgba(q[5], .5)); g.beginPath(); g.moveTo(x - w * .94, y + h * .8); g.quadraticCurveTo(x - w * .2, y - h * 1.6, x + w * .94, y + h * .3); S(g, rgba(k ? q[4] : q[3], k ? .75 : .6), k ? 1 : .8); }); }
+  }, .8);
+  // crest: a rolling lip of loose grains, 96 px period drawn over two periods
+  const qsLip = key => spr(`tl:${key}:qslip`, WV * 2, 14, g => { const q = qsOf(key), f = x => 5 + Math.sin(x / WV * TAU * 2) * 1 + Math.sin(x / WV * TAU * 3 + 1) * .7, p = (o, y1) => { g.beginPath(); for (let x = -2; x <= WV * 2 + 2; x += 2) x < 0 ? g.moveTo(x, f(x) + o) : g.lineTo(x, f(x) + o); if (y1) { g.lineTo(WV * 2 + 2, y1); g.lineTo(-2, y1); g.closePath(); } }; p(-.9, 9); F(g, rgba(q[2], .8)); p(0, 12); F(g, lg(g, 0, 4, 0, 12, q[4], q[0], rgba(q[0], 0))); p(.5); S(g, q[3], 1.5); p(3); S(g, rgba(q[5], .6), .9); const R = rng(4); for (let i = 0; i < 26; i++) { const x = R() * WV, y = R() * 3; for (const k of [0, WV]) dot(g, i % 3 ? q[3] : q[5], x + k, f(x) + 1.4 + y, .5 + R() * .1); } });
+  // something that did not get across: a leaning post, a wheel, a rib cage
+  const qsWreck = (key, v) => spr(`tl:${key}:qswr${v}`, 40, 34, g => { const th = THEMES[key], w = mix('#a8764a', th.body, .3), hi = mix(w, '#ffe2b0', .5), lo = mix(w, th.edge, .6); g.translate(20, 30); g.lineCap = 'round'; if (v === 0) { line(g, th.edge, 5, 0, 6, 5, -20); line(g, w, 2.8, 0, 6, 5, -20); line(g, hi, .8, -.6, 4, 4.2, -19); g.save(); g.translate(4, -16); g.rotate(.26); rr(g, th.edge, -11, -5, 21, 9.4, 2); rr(g, w, -10, -4, 19, 7.4, 1.4); line(g, hi, .8, -8.6, -3, 7, -3); poly(g, lo, -6, 1.4, 0, -2.4, 0, 1.4); poly(g, lo, 0, 3, 5, -1, -1, -1); g.restore(); }
+    else if (v === 1) { g.beginPath(); g.arc(0, -3, 12, Math.PI * .96, TAU * 1.02); S(g, th.edge, 5.4); S(g, w, 3.2); for (let i = 1; i < 5; i++) { const a = Math.PI * (1 + i / 5); line(g, th.edge, 3.2, 0, -3, Math.cos(a) * 11, -3 + Math.sin(a) * 11); line(g, hi, 1.4, 0, -3, Math.cos(a) * 11, -3 + Math.sin(a) * 11); } dot(g, th.edge, 0, -3, 4); dot(g, w, 0, -3, 2.6); }
+    else { const b = '#f2e4c8'; for (let i = -2; i <= 2; i++) { const h = 15 - Math.abs(i) * 3.4; for (const [c, z] of [[th.edge, 4.2], [b, 2.1]]) { g.beginPath(); g.moveTo(i * 6, 6); g.quadraticCurveTo(i * 6 - 5, -h * .7, i * 6 + 3, -h); S(g, c, z); } } } });
+  function qsRow(g, key, sx, ex, y, h, ry, t, al) {   // creeping ripples over [sx,ex)×[y,y+h); ry = world row offset
+    const Tx = qsTex(key), k = Tx.cv.width / Tx.w; for (let L = 0; L < (V.fx > 1 ? 2 : 1); L++) { const dx = L ? -t * 5 + 40 : t * 9, sy = (((ry + (L ? 29 : 0) - t * (L ? 3 : 6)) % 64) + 64) % 64; g.globalAlpha = al * (L ? .5 : .95); for (let x = sx; x < ex - .1;) { const o = ((x + dx) % 96 + 96) % 96, w = Math.min(ex - x, 96 - o); g.drawImage(Tx.cv, o * k, sy * k, Math.max(1, w * k), h * k, x, y, w, h); x += w; } } g.globalAlpha = 1;
+  }
+  function qsCrest(g, key, x0, x1, y, t) { const L = qsLip(key), k = L.cv.width / L.w; let x = x0; while (x < x1 - .05) { const o = (((x + t * 7) % WV) + WV) % WV, w = Math.min(x1 - x, WV * 2 - o); g.drawImage(L.cv, o * k, 0, w * k, L.cv.height, x, y - 5, w, L.h); x += w; } }
+  function qsDepth(W, l) { let r = l.r; while (r < W.h && tAt(W, l.c, r) === QSAND) r++; return r - l.r; }
+  function sandRun(g, W, l, key, a, b, t, back) {
+    const q = qsOf(key), id = 'qs' + key, B = bodyS(id, [q[0], q[1], q[2], q[3], q[4], 1, 1]), k = B.cv.height / B.h, x0 = V.x, x1 = V.x + V.vw / V.zoom, last = l.r === W.h - 1, y = l.r * T, sx = snap(Math.max(a, x0 - 4)), ex = snap(Math.min(b, x1 + 4)), top = snap(y + (l.sf ? 2 : 0)), yb = snap(y + T), d = Math.min(l.d, 7), sy = (d * T + (l.sf ? 2 : 0)) * k; if (ex <= sx) return;
+    if (back && l.sf) { const n = Math.floor((b - a) / T); if (n > 3 && a > 0) { const h = hash2(l.c, l.r), u = a + (.22 + h * .56) * (b - a), v = Math.floor(h * 30) % 3; g.save(); g.translate(u, y + 5 + Math.sin(t * .8 + h * 9) * 1.2); g.rotate(Math.sin(t * .5 + h * 7) * .06 + (h - .5) * .3); put(g, qsWreck(key, v), -20, -30); g.restore(); } }
+    g.globalAlpha = back ? 1 : .6; g.drawImage(B.cv, 1, sy, 1, Math.max(1, (yb - top) * k), sx, top, ex - sx, yb - top); if (last) g.drawImage(B.cv, 1, Math.min(B.cv.height - 2, sy + 15 * k), 1, 1, sx, yb, ex - sx, 40); qsRow(g, key, sx, ex, top, Math.max(.1, yb - top), y + (l.sf ? 2 : 0), t, back ? .9 : .5); g.globalAlpha = 1; if (back) return;
+    if (!last && l.dn === undefined) { const q = tAt(W, l.c, l.r + 1); l.dn = q !== QSAND && !(TF[q] & (F_SOL | F_SLOPE)) ? 1 : 0; } if (l.dn) { g.save(); g.translate(0, 2 * yb); g.scale(1, -1); qsCrest(g, key, sx, ex, yb + 2, -t); g.restore(); } if (!l.sf) return;   // sand on a ceiling: its surface hangs
+    qsCrest(g, key, sx, ex, y + 2, t);
+    if (l.d === undefined || l.d >= 0) for (const [X, d] of [[a, 1], [b, -1]]) if (X > sx - 1 && X < ex + 1) { g.save(); g.translate(X, 0); g.scale(d, 1); const S = spr('tl:' + key + ':qsside', 14, 4, z => { z.fillStyle = lg(z, 0, 0, 14, 0, rgba(q[2], .75), rgba(q[2], .3), rgba(q[2], 0)); z.fillRect(0, -1, 14, 6); }, .5); g.drawImage(S.cv, 0, 1, S.cv.width, 1, 0, y + 6, 14, qsDepth(W, l) * T - 6); g.restore(); }
+    // slow whirls: rings that tighten and go under
+    for (let c = Math.floor((sx - 20) / 58); c * 58 < ex + 20; c++) { const h = hash2(c, l.r * 3 + 5), x = c * 58 + 10 + h * 38; if (x < a + 9 || x > b - 9) continue; const m = Math.min(1, Math.min(x - a, b - x) / 16); for (let i = 0; i < 3; i++) { const u = (t * .34 + i / 3 + h) % 1, r = (15 - 13 * u) * m; g.globalAlpha = Math.sin(u * Math.PI) * .85; g.beginPath(); g.ellipse(x, y + 5.4 + u * 1.6, r, r * .27, 0, 0, TAU); S(g, i & 1 ? q[5] : q[3], 1); } } g.globalAlpha = 1;
+    for (let c = Math.floor(sx / 30); c * 30 < ex; c++) { const h = hash2(c, 19 + l.r), u = (t * (.22 + h * .16) + h * 8) % 1, x = c * 30 + h * 26; if (x < a + 3 || x > b - 3) continue; g.globalAlpha = Math.sin(u * Math.PI) * .8; dot(g, q[3], x + Math.sin(u * 6 + h * 9) * 3, y - 1 - u * 7, .7); } g.globalAlpha = 1;
+  }
   function liquids(g, W, I, th, t, back) {
     const x0 = V.x, x1 = V.x + V.vw / V.zoom, y0 = V.y, y1 = V.y + V.vh / V.zoom, wt = keyOf(th) === 'forge' ? '#2f8a92' : th.water, wc = back ? waterBk(wt) : waterCol(wt), wid = (back ? 'b' : 'w') + wt;
     const A = W.L.arena; if (A && back) {                          // flooding boss arenas: watch the water, ease the surface up
@@ -802,7 +911,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       if (h !== I.lh) { if (I.lh && top < I.lt) I.lo = Math.min(15.5, (I.lo || 0) + (I.lt - top) * T); I.lh = h; I.lt = top; buildLiq(I, W.tiles); } I.lo = Math.max(0, (I.lo || 0) - clamp(t - (I.lts || t), 0, .1) * 126); I.lts = t;
     }
     for (const l of I.liq) {
-      let a = l.c * T, b = (l.e + 1) * T; const y = l.r * T + (A && l.sf && a >= A.x0 && a < A.x1 ? I.lo : 0), lv = l.t === LAVA; if (lv && back) continue; const last = l.r === W.h - 1, yb = l.r * T + T; if (b < x0 || a > x1 || y > y1 || !last && yb < y0) continue; if (a <= 0) a -= 60; if (b >= W.w * T) b += 60; const ax = Math.max(a, x0 - 4), bx = Math.min(b, x1 + 4), q = lv ? LIQ.magma : wc, id = lv ? 'magma' : wid, B = bodyS(id, q), k = B.cv.height / B.h, d = Math.min(l.d, 8), b2 = Math.min(l.b, 8), sx = snap(ax), ex = snap(bx), top = snap(y + (l.sf ? 2 : 0)), bot = snap(last ? yb + 40 : yb);
+      let a = l.c * T, b = (l.e + 1) * T; const y = l.r * T + (A && l.sf && a >= A.x0 && a < A.x1 ? I.lo : 0), lv = l.t === LAVA; if (l.t === QSAND) { if (b >= x0 && a <= x1 && y <= y1 && (l.r === W.h - 1 || l.r * T + T >= y0)) sandRun(g, W, l, keyOf(th), a <= 0 ? a - 60 : a, b >= W.w * T ? b + 60 : b, t, back); continue; } if (lv && back) continue; const last = l.r === W.h - 1, yb = l.r * T + T; if (b < x0 || a > x1 || y > y1 || !last && yb < y0) continue; if (a <= 0) a -= 60; if (b >= W.w * T) b += 60; const ax = Math.max(a, x0 - 4), bx = Math.min(b, x1 + 4), q = lv ? LIQ.magma : wc, id = lv ? 'magma' : wid, B = bodyS(id, q), k = B.cv.height / B.h, d = Math.min(l.d, 8), b2 = Math.min(l.b, 8), sx = snap(ax), ex = snap(bx), top = snap(y + (l.sf ? 2 : 0)), bot = snap(last ? yb + 40 : yb);
       const sy = Math.min(d * T + (l.sf ? 2 : 0), 8 * T - 1) * k; g.drawImage(B.cv, 1, sy, 1, Math.max(1, b2 * T * k - sy - .5), sx, top, ex - sx, Math.max(.1, snap(yb) - top)); if (last && bot > yb) g.drawImage(B.cv, 1, (b2 * T - 1) * k, 1, 1, sx, snap(yb), ex - sx, bot - snap(yb));
       if (back) continue;
       if (lv) { for (let c = Math.floor(ax / 48) - 1; c * 48 < bx; c++) { const h = hash2(c * 3 + l.r * 7, l.r * 5 + 1), u = c * 48 + (l.d & 1) * 24 + h * 30 + Math.sin(t * .3 + h * 20) * 8; if (u < a + 14 || u > b - 14 || h > .6 && !l.sf) continue; g.globalAlpha = l.sf ? .75 : .4; const C = crustS('magma', q, Math.floor(h * 40) % 3); g.drawImage(C.cv, u - 18, y + (l.sf ? 4.5 : 3) + Math.sin(t + h * 9) * .8, 36, 12); g.globalAlpha = 1; } }
@@ -832,7 +941,10 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     }
   }
   function riser(g, W, th, t) {
-    const R = W.rise, y = R.y, x0 = V.x - 4, x1 = V.x + V.vw / V.zoom + 4, yb = V.y + V.vh / V.zoom + 4; if (y > yb + 40) return; const k = R.kind, q = k === 'water' ? [...waterCol(th.water).slice(0, 5), .72, .92] : LIQ[k] || LIQ.magma, id = k === 'water' ? 'rw' + th.water : LIQ[k] ? k : 'magma', hot = k !== 'water', B = bodyS('r' + id, q), kb = B.cv.height / B.h;
+    const Q = W.rise; if (Q.x0 === undefined || Q.y <= Q.gy) return riserAll(g, W, th, t); g.save(); g.beginPath(); g.rect(Q.x0, Q.y - 14, Q.x1 - Q.x0, W.h * T - Q.y + 400); g.clip(); riserAll(g, W, th, t); g.restore();       // a pool between two ledges
+  }
+  function riserAll(g, W, th, t) {
+    if (W.rise.kind === 'sand') return sandRise(g, W, th, t); const R = W.rise, y = R.y, x0 = V.x - 4, x1 = V.x + V.vw / V.zoom + 4, yb = V.y + V.vh / V.zoom + 4; if (y > yb + 40) return; const k = R.kind, q = k === 'water' ? [...waterCol(th.water).slice(0, 5), .72, .92] : LIQ[k] || LIQ.magma, id = k === 'water' ? 'rw' + th.water : LIQ[k] ? k : 'magma', hot = k !== 'water', B = bodyS('r' + id, q), kb = B.cv.height / B.h;
     // body (top 8 tiles use the gradient, the rest is flat), crest surges
     const top = snap(Math.max(y + 2, V.y - 4)), s0 = Math.max(0, top - y); if (s0 < 127) { const hh = Math.min(128 - s0, yb - top); if (hh > 0) g.drawImage(B.cv, 1, s0 * kb, 1, Math.max(1, hh * kb - 1), x0, top, x1 - x0, hh); } if (yb > y + 128) { g.fillStyle = hot ? q[2] : rgba(q[2], q[6]); const ty = snap(Math.max(y + 128, V.y - 4)); g.fillRect(x0, ty, x1 - x0, yb - ty); }
     if (hot) for (let j = 0; j < 3; j++) for (let c = Math.floor(x0 / 70) - 1; c * 70 < x1; c++) { const h = hash2(c, j * 7 + 1), C = crustS(id, q, Math.floor(h * 30) % 3), yy = y + 14 + j * 30 + h * 14 + Math.sin(t * .8 + h * 9) * 2; g.globalAlpha = .6 - j * .14; g.drawImage(C.cv, c * 70 + h * 40 + Math.sin(t * .25 + h * 20) * 14, yy, 40 + h * 14, 13 + h * 4); } g.globalAlpha = 1;
@@ -840,6 +952,18 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     if (hot) { const col = k === 'void' ? '#a23cff' : '#ff7a24', cl = k === 'void' ? '#e8c0ff' : '#ffe08a'; for (let i = 0; i < 6; i++) { const x = x0 + (i + .5) * (x1 - x0) / 6; light(x, y + 2, 84, col, .55 + .1 * Math.sin(t * 3 + i * 2)); } glowBand(g, x0, x1, y, col, .75 + .12 * Math.sin(t * 4));
       for (let i = 0; i < 26; i++) { const h = hash2(i, 77), u = (t * (.22 + h * .25) + h * 13) % 1, x = x0 + ((h * 977 + i * 37 - V.x * 0) % (x1 - x0) + (x1 - x0)) % (x1 - x0), yy = y - u * (40 + h * 90); g.globalAlpha = Math.sin(u * Math.PI); dot(g, u < .45 ? cl : col, x + Math.sin(u * 9 + h * 20) * 8, yy, 1.5 * (1 - u * .6)); } g.globalAlpha = 1; }
     else for (let i = 0; i < 14; i++) { const h = hash2(i, 78), u = (t * (.2 + h * .2) + h * 13) % 1, x = x0 + (h * 977 + i * 37) % (x1 - x0); g.globalAlpha = Math.sin(u * Math.PI) * .6; g.beginPath(); g.arc(x + Math.sin(u * 9) * 3, y + 70 - u * 66, 1 + h * 1.6, 0, TAU); S(g, '#e8fdff', .7); g.globalAlpha = 1; }
+  }
+  // a room that fills with sand: a heavy, heaving dune fed by streams from above
+  function sandRise(g, W, th, t) {
+    const key = keyOf(th), q = qsOf(key), y = W.rise.y, x0 = V.x - 4, x1 = V.x + V.vw / V.zoom + 4, y0 = V.y - 4, yb = V.y + V.vh / V.zoom + 4, A = areaAt(W, W.P.x), hgt = x => Math.sin(x * .019 + t * .35) * 2.4 + Math.sin(x * .047 - t * .6) * 1.3;
+    // pouring streams (behind the crest): each widens as it falls and throws up dust where it lands
+    for (let c = Math.floor(x0 / 118) - 1; c * 118 < x1 + 60; c++) { const h = hash2(c, 23), x = c * 118 + h * 90; if (x < A.x0 + 6 || x > A.x1 - 6) continue; const on = clamp(Math.sin(t * .5 + h * 20) * 3 + 1.6, 0, 1); if (on < .02) continue; const cc = Math.floor(x / T); let r = Math.floor(Math.min(y, yb) / T); while (r > 0 && !(TF[tAt(W, cc, r)] & F_SOL)) r--; const top = Math.max((r + 1) * T, A.y0 - 40, y0 - 30); if (top > y - 10) continue; const w = (2 + h * 2.4) * on; g.globalAlpha = .9 * on; const Sx = spr(`tl:${key}:qspour`, 14, 96, z => { z.fillStyle = lg(z, 0, 0, 14, 0, rgba(q[3], 0), rgba(q[4], .4), rgba(q[3], .75), rgba(q[4], .4), rgba(q[3], 0)); z.fillRect(0, 0, 14, 96); const R = rng(3); for (let i = 0; i < 90; i++) { const X = 1 + (R() + R()) * 6, Y = R() * 96, l = 1.5 + R() * 5, c = i % 3 ? q[3] : i % 2 ? '#ffffff' : q[4]; for (const o of [-96, 0]) line(z, rgba(c, .75), .5 + R() * .5, X, Y + o, X, Y + o + l); } }, .8), k = Sx.cv.height / 96, H = y - top; for (let L = 0; L < 2; L++) { const sp = L ? 330 : 240, ph = (t * sp + h * 90 + L * 40) % 96, ww = w * (L ? 1.4 : 2.6); g.globalAlpha = (L ? .95 : .5) * on; for (let Y = top - 96 + ph; Y < y; Y += 96) { const a = Math.max(Y, top), b = Math.min(Y + 96, y + 3); if (b > a) g.drawImage(Sx.cv, 0, (a - Y) * k, Sx.cv.width, (b - a) * k, x - ww + Math.sin(t * 3 + h * 9) * .6, a, ww * 2, b - a); } }
+      g.globalAlpha = on; for (let i = 0; i < 9; i++) { const u = (t * (1.5 + hash2(i, 2) * .5) + hash2(i, 7)) % 1, s = (hash2(i, 5) - .5) * 2; dot(g, i % 2 ? q[3] : q[4], x + s * (2 + u * w * 2.4), top + u * u * H, .8); } g.beginPath(); g.moveTo(x - w * 5, y + 3); g.quadraticCurveTo(x - w * 1.6, y + 1, x, y - 4 * on); g.quadraticCurveTo(x + w * 1.6, y + 1, x + w * 5, y + 3); F(g, q[4]);
+      for (let i = 0; i < 5; i++) { const u = (t * (1.4 + i * .1) + i / 5) % 1, s = i % 2 ? 1 : -1; g.globalAlpha = (1 - u) * .55 * on; dot(g, q[4], x + s * u * 17, y - 2 - Math.sin(u * Math.PI) * 9, 1.6 + u * 3.6); } g.globalAlpha = 1; }
+    if (y > yb + 12) return; const B = bodyS('qs' + key, [q[0], q[1], q[2], q[3], q[4], 1, 1]), kb = B.cv.height / B.h, N = 12, st = (x1 - x0) / N; g.save(); g.beginPath(); g.moveTo(x0, yb); for (let i = 0; i <= N * 2; i++) g.lineTo(x0 + i * st / 2, y + hgt(x0 + i * st / 2)); g.lineTo(x1, yb); g.closePath(); g.clip(); const tp = Math.max(y - 5, y0), s0 = tp - y + 5, hh = Math.min(128 - s0, yb - tp); if (hh > 0) g.drawImage(B.cv, 1, s0 * kb, 1, Math.max(1, hh * kb - 1), x0, tp, x1 - x0, hh); if (yb > y + 122) { g.fillStyle = q[2]; g.fillRect(x0, Math.max(y + 122, y0), x1 - x0, yb - y); }
+    for (let r = Math.max(0, Math.floor((y0 - y) / 40)); r < 4 && y + r * 40 - 5 < yb; r++) qsRow(g, key, x0, x1, y - 5 + r * 40, 40, r * 40 % 24, t * 1.6, .9 - r * .2); g.restore();
+    for (const [c, w, o] of [[mix(q[5], th.edge, .5), 3.2, -.6], [q[3], 1.7, .5]]) { g.beginPath(); for (let i = 0; i <= N * 2; i++) { const X = x0 + i * st / 2, Y = y + hgt(X) + o; i ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.lineJoin = 'round'; S(g, c, w); }
+    for (let i = 0; i < 22; i++) { const h = hash2(i, 71), u = (t * (.3 + h * .3) + h * 11) % 1, x = x0 + (h * 977 + i * 41) % (x1 - x0); g.globalAlpha = Math.sin(u * Math.PI) * .8; dot(g, i % 3 ? q[3] : q[4], x + u * 16, y + hgt(x) - 2 - u * (8 + h * 22), 1.2 * (1.1 - u * .6)); } g.globalAlpha = 1;
   }
   // soft light bleeding upward from a hot horizon
   function glowBand(g, x0, x1, y, col, a) { const B = spr('tl:x:band' + col, 4, 60, q => { q.fillStyle = lg(q, 0, 0, 0, 60, rgba(col, 0), rgba(col, .1), rgba(col, .42), rgba(col, 0)); q.fillRect(-1, -1, 8, 64); }, .3); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; g.drawImage(B.cv, 1, 0, 1, B.cv.height - 1, x0, y - 64, x1 - x0, 90); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
@@ -863,8 +987,8 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
   }
   const veil = (W, x, y) => { const I = info(W), c = Math.floor(x / T), r = Math.floor(y / T), id = c < 0 || r < 0 || c >= I.w || r >= I.h ? -1 : I.fid[r * I.w + c]; return id < 0 ? 0 : I.fakes[id].a; };   // how much a false wall covers this point
   function front(g, W, th) {
-    const I = info(W), t = V.t; for (const d of I.decor) if (d.fg && d.live && d.x > V.x - 20 && d.x < V.x + V.vw / V.zoom + 20 && d.y > V.y - 10 && d.y < V.y + V.vh / V.zoom + 30) decorLive(g, W, d, t, W.P);
-    liquids(g, W, I, th, t); flows(g, I, t, true); fakes(g, W, I, t); for (const e of W.ents) if (e.t === 'relic' && !e.got && veil(W, e.x + 8, e.y + 8) > .98) { const u = (t * .3 + e.i * .37) % 1; if (u < .14) spk(g, '#fff6d0', e.x + 8 + Math.sin(e.i * 5 + Math.floor(t * .3)) * 5, e.y + 7, 6 * Math.sin(u / .14 * Math.PI)); }   // a tiny glint hints at what the wall hides
+    const I = info(W), t = V.t; for (const d of I.decor) if (d.fg && d.live && d.x > V.x - 20 && d.x < V.x + V.vw / V.zoom + 20 && d.y > V.y - 10 && d.y < V.y + V.vh / V.zoom + 30 && rooted(W, d)) decorLive(g, W, d, t, W.P);
+    liquids(g, W, I, th, t); zoneDraw(g, I, t, 1); flows(g, I, t, true); fakes(g, W, I, t); for (const e of W.ents) if (e.t === 'relic' && !e.got && veil(W, e.x + 8, e.y + 8) > .98) { const u = (t * .3 + e.i * .37) % 1; if (u < .14) spk(g, '#fff6d0', e.x + 8 + Math.sin(e.i * 5 + Math.floor(t * .3)) * 5, e.y + 7, 6 * Math.sin(u / .14 * Math.PI)); }   // a tiny glint hints at what the wall hides
     if (W.rise && W.rise.on) riser(g, W, th, t); if (W.wall && W.wall.on) chaser(g, W, t);
   }
 

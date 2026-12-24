@@ -1,0 +1,17 @@
+/* side modes: three cards that fit a 412 px tall phone and a laptop alike */
+.modes{display:flex;flex-direction:column;gap:.6em}
+.modes .top{display:flex;align-items:center;gap:.8em;flex:none}
+.modes .cards{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.9em;max-width:70em;max-height:27em;width:100%;margin:auto}
+.mode{display:flex;flex-direction:column;gap:.35em;padding:.7em .95em .9em;min-height:0;min-width:0}
+.mode .ic1{flex:6 1 4.2em;min-height:2.9em;max-height:9.5em;margin:0 -.3em;position:relative}.mode .mc{-webkit-mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);position:absolute;left:0;top:0;width:100%;height:100%}
+.mode .t{font-size:1.4em;color:#fff}
+.mode .sb{font-size:.88em;color:var(--dim);line-height:1.22;min-height:2.4em}
+.mode .b{flex:1 0 auto;min-height:4.7em;display:flex;flex-direction:column;justify-content:flex-end;gap:.28em}
+.mode .kv{display:flex;justify-content:space-between;align-items:baseline;gap:.5em;font-size:.9em;color:var(--dim)}.mode .kv b{font:900 1.12em/1 var(--disp);color:var(--gold);white-space:nowrap}.mode .kv b.ok{color:#9df05e}
+.mode .btn{margin-top:.35em;flex:none}
+.mode.shut{filter:saturate(.35) brightness(.8)}
+.mods{display:flex;gap:.35em;flex-wrap:wrap}
+.mod{font:900 .84em/1 var(--disp);padding:.32em .7em .38em;border-radius:1em;color:#1d0a22;background:#ffd15c}
+.m_glass{background:#bff2ff}.m_moon{background:#cbb8ff}.m_turbo{background:#ffb35c}.m_dark{background:#6a4a9a;color:#fff}
+.runend .rw .v{font:900 1.05em/1 var(--disp);color:#fff;display:inline-flex;align-items:center;gap:.3em;white-space:nowrap}
+@media(max-height:360px){.mode .sb{min-height:0}}

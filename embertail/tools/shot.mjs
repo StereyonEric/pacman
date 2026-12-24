@@ -10,7 +10,8 @@ const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { 
 const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.stack || e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 await p.addInitScript(() => { window.__raf = []; window.requestAnimationFrame = f => { window.__raf.push(f); return window.__raf.length; }; window.__now = 1000; window.__step = (n, ms = 1000 / 60) => { for (let i = 0; i < n; i++) { window.__now += ms; const q = window.__raf; window.__raf = []; for (const f of q) f(window.__now); } }; });
 await p.goto('file://' + html); await p.waitForTimeout(150);
-const step = n => p.evaluate(n => __step(n), Math.max(0, Math.round(n)));
+// long stretches run in big frames at a tiny resolution (the simulation is the same), then the last .4 s in full quality: --slow draws everything
+const step = async n => { n = Math.max(0, Math.round(n)); const far = flag('slow') || n < 90 ? 0 : Math.floor((n - 24) / 3); if (far) { await p.evaluate(() => { window.__q = EMBER.V.q; EMBER.V.q = .2; EMBER._.resizeView(); }); for (let i = 0; i < far; i += 40) await p.evaluate(k => __step(k, 50), Math.min(40, far - i)); await p.evaluate(() => { EMBER.V.q = window.__q; EMBER._.resizeView(); }); } await p.evaluate(n => __step(n), n - far * 3); };
 await step(3); let st = val('stage');
 if (flag('sink')) { st = '99-1'; await p.evaluate(src => { new Function('stage', src)((id, d) => { d.id = id; d.world = 99; d.num = 1; EMBER.STAGES[id] = d; }); }, fs.readFileSync(path.join(ROOT, 'test/sink.js'), 'utf8')); }
 if (val('arena')) { st = '99-2'; await p.evaluate(([b, th]) => { EMBER.STAGES['99-2'] = { id: '99-2', world: 99, num: 2, name: b, theme: th, boss: b, main: [EMBER._.ARENAS[b][0].trim().split('\n').map((r, i, a) => i < a.length - 3 ? (i === a.length - 4 ? '.@....' : '......') : '######').join('\n'), EMBER._.ARENAS[b]] }; }, [val('arena'), val('theme', 'vale')]); }

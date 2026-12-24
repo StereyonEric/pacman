@@ -1,14 +1,25 @@
 // ============================================================================
-// ui/input.js : touch (D-pad or floating stick + three action buttons), keyboard,
-// gamepad and haptics. Input.take() is called once per 120 Hz simulation step and
+// ui/input.js : touch (D-pad or floating stick + three action buttons), a keyboard whose
+// every action can be moved to other keys, gamepad and haptics. Input.take() is called once per 120 Hz simulation step and
 // returns the IN.* bitmask. Presses and releases are latched, so a tap shorter than
 // a frame, or a release + re-press inside one frame, always reaches the game.
 // ============================================================================
-const INPK = {
-  ArrowLeft: IN.L, KeyA: IN.L, ArrowRight: IN.R, KeyD: IN.R, ArrowUp: IN.U, KeyW: IN.U, ArrowDown: IN.D, KeyS: IN.D,
-  Space: IN.J, KeyZ: IN.J, KeyK: IN.J, KeyX: IN.A, ShiftLeft: IN.A, ShiftRight: IN.A, KeyJ: IN.A, KeyC: IN.F, KeyL: IN.F, KeyF: IN.F,
-};
-const INPNAV = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'U', KeyW: 'U', ArrowDown: 'D', KeyS: 'D', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', KeyZ: 'ok', Escape: 'back', Backspace: 'back', KeyX: 'back', Tab: 'tab', KeyQ: 'pgl', KeyE: 'pgr', PageUp: 'pgl', PageDown: 'pgr' };
+// --- keyboard: what each action is played with. Three places per action; Save.d.opts.keys holds the player's own table (x_keys.js is its screen)
+const INPACT = ['L', 'R', 'U', 'D', 'J', 'A', 'F', 'pause', 'again', 'full', 'mute'];
+const INPDEF = { L: ['ArrowLeft', 'KeyA'], R: ['ArrowRight', 'KeyD'], U: ['ArrowUp', 'KeyW'], D: ['ArrowDown', 'KeyS'], J: ['Space', 'KeyZ', 'KeyK'], A: ['KeyX', 'KeyJ', 'Shift'], F: ['KeyC', 'KeyL'], pause: ['KeyP'], again: ['KeyR'], full: ['KeyF'], mute: ['KeyM'] };
+// keys that may be given away. Not Esc (always pause and back), not Tab, F1-F12, Ctrl, Alt or the system keys: those belong to the browser
+const INPOK = /^(Key[A-Z]|Digit\d|Arrow(Left|Right|Up|Down)|Space|Shift|Enter|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter|Comma|Equal)|Comma|Period|Slash|Semicolon|Quote|Bracket(Left|Right)|Backslash|Backquote|Minus|Equal|Intl(Backslash|Ro|Yen)|Insert|Delete|Home|End|Page(Up|Down))$/;
+const INPSAY = { ArrowLeft: 'Left arrow', ArrowRight: 'Right arrow', ArrowUp: 'Up arrow', ArrowDown: 'Down arrow', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`', Minus: '-', Equal: '=', IntlBackslash: '<', IntlRo: '\\', IntlYen: '¥', Insert: 'Ins', Delete: 'Del', PageUp: 'PgUp', PageDown: 'PgDn', NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *', NumpadDivide: 'Num /', NumpadDecimal: 'Num .', NumpadEnter: 'Num Enter', NumpadComma: 'Num ,', NumpadEqual: 'Num =' };
+// the physical key of an event. Both Shift keys are one key; keyboards that send no code (some remote and on-screen ones) are read by their letter
+const inpCode = e => { const c = e.code || (/^[a-z]$/i.test(e.key) ? 'Key' + e.key.toUpperCase() : /^\d$/.test(e.key) ? 'Digit' + e.key : e.key === ' ' ? 'Space' : e.key || ''); return c === 'ShiftLeft' || c === 'ShiftRight' ? 'Shift' : c; };
+// anything found in a save → a complete table without double or unknown keys, or null = the defaults
+function inpFix(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null; const m = {}, used = new Set(), own = a => Object.prototype.hasOwnProperty.call(o, a), add = (a, L) => { m[a] = m[a] || []; for (const c of L) if (m[a].length < 3 && typeof c === 'string' && INPOK.test(c) && !used.has(c)) { used.add(c); m[a].push(c); } };
+  for (const a of INPACT) if (own(a)) add(a, Array.isArray(o[a]) ? o[a].slice(0, 8) : []); for (const a of INPACT) if (!m[a] || !m[a].length) add(a, INPDEF[a]);
+  if (INPACT.some(a => !m[a].length) || INPACT.every(a => m[a].join() === INPDEF[a].join())) return null; return INPACT.reduce((r, a) => (r[a] = m[a], r), {});
+}
+// menus: the first table always works, the second only where the player has not given the key another job
+const INPNAV = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', Enter: 'ok', NumpadEnter: 'ok', Escape: 'back', Backspace: 'back', Tab: 'tab', PageUp: 'pgl', PageDown: 'pgr' }, INPNAV2 = { KeyA: 'L', KeyD: 'R', KeyW: 'U', KeyS: 'D', Space: 'ok', KeyZ: 'ok', KeyX: 'back', KeyQ: 'pgl', KeyE: 'pgr' };
 // vibration per simulation event (ms, or on/off pattern)
 const INPHAP = {
   jump: 8, wallJump: 10, dash: 12, stomp: 18, kick: 14, brick: 10, spring: 14, launch: 22, jet: 10, orb: 10, poundLand: 24, crush: 22, clank: 10, thud: 8, pipe: 10, bloom: [10, 30, 16],
@@ -16,25 +27,25 @@ const INPHAP = {
   kill: 14, shoot: 6, bonk: 6, powerEnd: 10, warp: [10, 30, 10, 30, 30], riseStart: [30, 40, 60], wallStart: [30, 40, 60], roar: 26, toll: 40,
   bossStart: [20, 60, 40], bossHit: 35, bossPhase: [25, 30, 45], bossDying: [30, 30, 30, 30, 60], bossDead: [20, 40, 20, 40, 90],
 };
-const INPV = { L: null, R: null, el: {}, ptr: new Map(), raw: new Map(), top: 60, bzT: 0, pow: '', hint: 0, vis: 0, playing: 0, edit: 0, mask: 0, padOn: 0, probe: 0, prev: 0, rep: 0, repK: '', cx: 0, cy: 0, btn: [], split: 0, u: 1, act: 0, lock: 0 };
+const INPV = { L: null, R: null, el: {}, ptr: new Map(), raw: new Map(), top: 60, bzT: 0, pow: '', hint: 0, vis: 0, playing: 0, edit: 0, mask: 0, padOn: 0, probe: 0, prev: 0, rep: 0, repK: '', cx: 0, cy: 0, btn: [], split: 0, u: 1, act: 0, lock: 0, km: INPDEF, kmap: null, kref: 0, kv: 0, lab: {}, lk: {}, cap: null, gid: '', cur: 0, cur0: 0, dash: '', dashT: 0, back: 0, fs: -1e4 };
 
 const Input = {
   down: 0, latch: 0, rel: 0, last: 0, kb: 0, tc: 0, gp: 0, kind: 'touch',
 
   init() {
-    const coarse = (() => { try { return matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window && navigator.maxTouchPoints > 0; } catch (e) { return true; } })();
+    const coarse = (() => { try { const m = q => matchMedia(q).matches; return m('(pointer:coarse)') || 'ontouchstart' in window && navigator.maxTouchPoints > 0 && !(m('(hover:hover)') && m('(pointer:fine)')); } catch (e) { return true; } })();      // a laptop with a touch screen starts with the keyboard; the first touch changes that
     this.kind = coarse ? 'touch' : 'key';
     // --- controls DOM: only transforms and opacities ever change while playing
     const pad = document.createElement('div'); pad.id = 'pad'; pad.className = 'off';
     const b = (k, ic, label) => `<div class="tb tb${k}" data-k="${k}"><i class="tg"></i>${uiIcon(ic)}${label ? `<b>${label}</b>` : ''}</div>`;
-    pad.innerHTML = `<div id="padL" class="tgrp">${b('L', 'left')}${b('R', 'right')}${b('U', 'up')}${b('D', 'down')}<div id="stk"><i class="nub nU"></i><i class="nub nD"></i><i class="nub nL"></i><i class="nub nR"></i><div id="knob"></div></div></div><div id="padR" class="tgrp">${b('J', 'jump', 'Jump')}${b('A', 'dash', 'Dash')}${b('F', 'none', 'Power')}</div>`;
+    pad.innerHTML = `<div id="padL" class="tgrp">${b('L', 'left')}${b('R', 'right')}${b('U', 'up')}${b('D', 'down')}<div id="stk"><i class="nub nU"></i><i class="nub nD"></i><i class="nub nL"></i><i class="nub nR"></i><div id="knob"></div></div></div><div id="padR" class="tgrp">${b('J', 'jump', 'Jump')}${b('A', 'dash', 'Dash')}${b('F', 'none', 'Power')}</div>`; for (const [k, ic, s] of [['hook', 'hook', 'Swing'], ['fire', 'fire', 'Fire']]) pad.querySelector('.tbA').insertAdjacentHTML('beforeend', `<span class="alt ${k}">${uiIcon(ic)}<b>${s}</b></span>`);
     document.body.appendChild(pad); INPV.pad = pad; INPV.L = pad.querySelector('#padL'); INPV.R = pad.querySelector('#padR'); INPV.stk = pad.querySelector('#stk'); INPV.knob = pad.querySelector('#knob');
     pad.querySelectorAll('.tb').forEach(e => INPV.el[e.dataset.k] = e);
     const sa = document.createElement('div'); sa.id = 'sap'; document.body.appendChild(sa); INPV.sa = sa;
     // --- touch
     const o = { passive: false };
     pad.addEventListener('pointerdown', e => { e.preventDefault(); if (e.pointerType === 'mouse' && !INPV.edit && this.kind !== 'touch') return; this.pdown(e); }, o);
-    addEventListener('pointermove', e => { const q = INPV.raw.get(e.pointerId); if (q) { q.x = e.clientX; q.y = e.clientY; } if (INPV.playing || INPV.edit) this.pmove(e); }, true);
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse') this.mouse(e); const q = INPV.raw.get(e.pointerId); if (q) { q.x = e.clientX; q.y = e.clientY; } if (INPV.playing || INPV.edit) this.pmove(e); }, true);
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => this.pup(e));
     addEventListener('pointerup', e => this.pup(e)); addEventListener('pointercancel', e => this.pup(e));
     // every finger on the glass, wherever it landed: show() hands a resting thumb to the D-pad, and a tap made while another finger rests
@@ -47,15 +58,25 @@ const Input = {
     addEventListener('pointerup', () => this.wake(), true); addEventListener('click', () => this.wake(), true);
     // --- keyboard
     addEventListener('keydown', e => {
-      this.wake(); if (e.ctrlKey || e.metaKey || e.altKey) return; const tx = /^(TEXTAREA|INPUT)$/.test((e.target && e.target.tagName) || '') && e.target.type !== 'range';
-      if (tx) { if (e.code === 'Escape') { e.target.blur(); e.preventDefault(); } return; }
-      if (e.code === 'KeyM') { if (!e.repeat) UI.mute(); return; }
-      if (UI.active()) { const n = INPNAV[e.code]; if (n && !(n === 'tab')) { e.preventDefault(); this.use('key'); if (!e.repeat || 'LRUD'.includes(n)) UI.nav(n); } else if (n === 'tab') { e.preventDefault(); this.use('key'); UI.nav(e.shiftKey ? 'prev' : 'next'); } else if (e.code === 'KeyP' && !e.repeat) UI.nav('pause'); return; }
-      if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) { this.use('key'); Game.pause(); } return; }
-      const b = INPK[e.code]; if (!b) return; e.preventDefault(); this.use('key');
-      if (!e.repeat || (b & ~(IN.J | IN.F)) && !(this.kb & b)) { if (!e.repeat && this.kb & b & ~15) this.tap(b); this.keys[e.code] = b; this.sync(); }
+      this.wake(); const c = inpCode(e), m = this.binds(), a = INPV.kmap[c]; if (INPV.cap) { e.preventDefault(); if (!e.repeat) INPV.cap(c, e); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return; if (!e.shiftKey || /^Key/.test(c)) this.learn(c, e.key); if (this.keys.Shift && !e.shiftKey && c !== 'Shift') delete this.keys.Shift;
+      const tx = /^(TEXTAREA|INPUT)$/.test((e.target && e.target.tagName) || '') && e.target.type !== 'range';
+      if (tx) { if (c === 'Escape') { e.target.blur(); e.preventDefault(); } return; }
+      if (a === 'mute') { if (!e.repeat) UI.mute(); return; } if (a === 'full') { e.preventDefault(); if (!e.repeat) { this.use('key'); INPV.fs = performance.now(); UI.full(); } return; }
+      if (UI.active()) {
+        const n = INPNAV[c] || (m[a] && ({ L: 'L', R: 'R', U: 'U', D: 'D', J: 'ok', A: c === 'Shift' ? '' : 'back' })[a]) || !a && INPNAV2[c];
+        if (n === 'tab') { e.preventDefault(); this.use('key'); UI.nav(e.shiftKey ? 'prev' : 'next'); } else if (n) { e.preventDefault(); this.use('key'); if (!e.repeat || 'LRUD'.includes(n)) UI.nav(n); }
+        else if (a === 'pause' && !e.repeat) UI.nav('pause'); else if (a === 'again' && !e.repeat && Game.paused && UIZ.stack.length === 1 && UIZ.stack[0].name === 'pause' && UIZ.ovl.querySelector('[data-a="restart"]')) { this.use('key'); UI.act('restart', []); } return;
+      }
+      if (c === 'Escape' || a === 'pause' || c === 'Enter' && !a) { e.preventDefault(); if (!e.repeat) { this.use('key'); Game.pause(); } return; }
+      if (a === 'again') { e.preventDefault(); if (!e.repeat) { this.use('key'); this.again(); } return; }
+      const b = IN[a]; if (!b) return; e.preventDefault(); this.use('key'); INPV.lk[a] = c;
+      if (!e.repeat || (b & ~(IN.J | IN.F)) && !(this.kb & b)) { if (!e.repeat && this.kb & b & ~15) this.tap(b); this.keys[c] = b; this.sync(); }
     }, o);
-    addEventListener('keyup', e => { if (this.keys[e.code]) { delete this.keys[e.code]; this.sync(); } });
+    addEventListener('keyup', e => { const c = inpCode(e); if (e.key === 'Meta') this.keys = {}; else if (this.keys[c]) delete this.keys[c]; else return; this.sync(); });      // a Mac forgets to say which keys were let go while Cmd was down
+    try { navigator.keyboard.getLayoutMap().then(q => { for (const [c, k] of q) this.learn(c, k); }).catch(() => {}); } catch (e) {}                                          // what is printed on the caps, where the browser tells
+    // leaving fullscreen pauses the game (a phone's Back does that), but not when it was the player's own key
+    for (const n of ['fullscreenchange', 'webkitfullscreenchange']) addEventListener(n, e => { if (performance.now() - INPV.fs < 1500) { e.stopImmediatePropagation(); setTimeout(() => dispatchEvent(new Event('resize')), 60); } }, true);
     // --- gamepad
     addEventListener('gamepadconnected', () => { INPV.padOn = 1; }); addEventListener('gamepaddisconnected', () => { INPV.padOn = 0; INPV.probe = 0; this.src('gp', 0); if (this.kind === 'pad') Game.pause(); });
     // --- keep the browser's own gestures out of the way
@@ -65,6 +86,20 @@ const Input = {
     document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, o);
     this.layout(); this.vis();
   },
+  // --- the player's keys
+  binds() { const o = Save.d.opts.keys; if (INPV.kref !== o || !INPV.kmap) { const m = inpFix(o); if (o) Save.d.opts.keys = m; INPV.kref = Save.d.opts.keys; INPV.km = m || INPDEF; INPV.kmap = {}; for (const a of INPACT) for (const c of INPV.km[a]) INPV.kmap[c] = a; INPV.lk = {}; INPV.kv++; } return INPV.km; },
+  learn(c, k) { if (/^(Key|Digit|Semi|Quote|Bracket|Back[sq]|Comma|Period|Slash|Minus|Equal|Intl)/.test(c) && /^[!-~¡-ɏ]$/.test(k || '')) { const s = k.toUpperCase(); if (/^Digit/.test(c) ? /\d/.test(s) : INPV.lab[c] !== s && !(INPV.lab[c] && !/^Key/.test(c))) { INPV.lab[c] = s.length === 1 ? s : k; INPV.kv++; } } },
+  keyName(c) { return INPV.lab[c] || INPSAY[c] || c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num '); },
+  // the key to talk about: the one the player uses, else one the free hand can reach (arrows leave the left hand, WASD the right)
+  keyFor(a) { const L = this.binds()[a] || [], u = INPV.lk[a]; if (u && L.includes(u)) return u; const w = INPV.lk.R || INPV.lk.L || ''; return /^Key[A-G]|^Key[Q-Z]/.test(w) && 'JAF'.includes(a) && L.find(c => /^(Space|Enter|Arrow|Num|Key[H-PUY])/.test(c)) || L[0] || ''; },
+  // a control by name, for the device in hand: Jump · Space · A
+  btn(a) { return this.kind === 'touch' ? { J: 'Jump', A: 'Dash', F: 'Power', U: 'Up', D: 'Down', L: 'Left', R: 'Right' }[a] : this.kind === 'pad' ? inpPad(a) : this.keyName(this.keyFor(a)); },
+  how(a) { return (this.kind === 'touch' ? 'tap ' : 'press ') + this.btn(a); },
+  // back to the last lantern, straight from the game (a mode without lanterns has none to go back to)
+  again() { const W = Game.W, M = Game.run; if (M && !(M.acts || []).some(a => a[0] === 'restart')) return; if (W && W.state === 'play' && W.P.st === 'play' && W.t > .5 && !bossWon(W)) Game.checkpoint(); },
+  // the mouse pointer rests while the game runs and shows itself when the mouse is moved
+  mouse(e) { if (!INPV.playing) return; const d = Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); if (d < 2) return; INPV.cur = V.t + 1.5; this.cursor(); },
+  cursor() { const h = INPV.playing && V.t > INPV.cur ? 1 : 0; if (h !== INPV.cur0) { INPV.cur0 = h; document.documentElement.classList.toggle('nocur', !!h); } },
   keys: {},
   sync() { let b = 0; for (const k in this.keys) b = this.join(b, this.keys[k]); this.src('kb', b); },
   join(b, n) { return (n & 3 ? b & ~3 : b) | n; },                                                                    // Left against Right: the newer one wins
@@ -81,7 +116,7 @@ const Input = {
   // the device in use decides which controls and prompts are visible
   use(k) { if (this.kind === k) { if (k !== 'touch') document.documentElement.classList.add('nav'); return; } this.kind = k; if (k === 'touch') { document.documentElement.classList.remove('nav'); } else { document.documentElement.classList.add('nav'); this.dropTouch(); } this.vis(); UI.kind(k); },
   dropTouch() { INPV.ptr.clear(); this.src('tc', 0); this.draw(); },
-  show(on) { INPV.playing = on ? 1 : 0; if (on) UI.playing(); else this.dropTouch(); this.vis(); if (on && V.touch) for (const [id, q] of INPV.raw) if (q.x < INPV.split) this.pdown({ pointerId: id, clientX: q.x, clientY: q.y }); },   // a thumb already resting on the left steers at once
+  show(on) { INPV.playing = on ? 1 : 0; INPV.cur = 0; this.cursor(); if (on) UI.playing(); else this.dropTouch(); this.vis(); if (on && V.touch) for (const [id, q] of INPV.raw) if (q.x < INPV.split) this.pdown({ pointerId: id, clientX: q.x, clientY: q.y }); },   // a thumb already resting on the left steers at once
   vis() { V.touch = this.kind === 'touch' ? 1 : 0; const on = INPV.edit || INPV.playing && V.touch; if (!INPV.pad) return; INPV.pad.classList.toggle('off', !on); INPV.pad.classList.toggle('edit', !!INPV.edit); },
 
   // ------------------------------------------------------------- layout (runs on resize and option changes only)
@@ -162,8 +197,10 @@ const Input = {
   knob(x, y, on) { if (!INPV.knob) return; const m = 40 * INPV.u, d = Math.hypot(x, y), k = d > m ? m / d : 1; INPV.knob.style.transform = `translate3d(${x * k}px,${y * k}px,0) scale(${on ? 1 : .92})`; INPV.stk.classList.toggle('on', !!on); if (!on) INPV.stk.style.transform = ''; },
   // reflect pressed state on the buttons (class changes only when something changed)
   draw() { const n = this.tc, d = n ^ INPV.prev; if (!d) return; INPV.prev = n; for (const k in INPV.el) if (d & IN[k]) INPV.el[k].classList.toggle('dn', !!(n & IN[k])); if (d & 15 && INPV.stk) for (const k of 'LRUD') INPV.stk.classList.toggle('s' + k, !!(n & IN[k])); },
-  // called by the HUD every frame: power icon and contextual Up/Down hints
-  status(pow, hint) {
+  // called by the HUD every frame: power icon, contextual Up/Down hints and what Dash would do right now ('' | hook | fire)
+  status(pow, hint, dash = '', back = 0) {
+    if (dash !== INPV.dash && (dash || V.t > INPV.dashT)) { const c = INPV.el.A.classList; if (INPV.dash) c.remove(INPV.dash, 'go'); if (dash) { c.add(dash, 'go'); if (dash === 'hook') this.buzz(6); } INPV.dash = dash; } if (dash) INPV.dashT = V.t + .12;      // held a moment, so the button never flickers at the edge of a hook's reach
+    if (back !== INPV.back) { INPV.back = back; const c = INPV.el.F; c.classList.toggle('back', !!back); c.querySelector('b').textContent = back ? 'Return' : 'Power'; }
     if (pow !== INPV.pow) { INPV.pow = pow; const e = INPV.el.F; if (e) { e.querySelector('svg').outerHTML = uiIcon(pow || 'none'); e.className = e.className.replace(/ ?pw\w*/g, '') + (pow ? ' pw pw' + pow : ''); } }
     if (hint !== INPV.hint) { INPV.hint = hint; for (const k of 'UD') { const on = !!(hint & IN[k]); INPV.el[k].classList.toggle('hint', on); INPV.stk.classList.toggle('h' + k, on); } }
   },
@@ -176,11 +213,12 @@ const Input = {
 
   // ------------------------------------------------------------- gamepad (standard mapping), polled once per frame
   poll() {
-    if (!INPV.padOn && INPV.probe-- > 0) return; INPV.probe = 90; let G = null; try { for (const q of navigator.getGamepads ? navigator.getGamepads() : []) if (q && q.connected) { G = q; break; } } catch (e) {} if (!G) { INPV.padOn = 0; INPV.nav = 0; this.src('gp', 0); return; } INPV.padOn = 1;
+    this.cursor();
+    if (!INPV.padOn && INPV.probe-- > 0) return; INPV.probe = 90; let G = null; try { for (const q of navigator.getGamepads ? navigator.getGamepads() : []) if (q && q.connected) { G = q; break; } } catch (e) {} if (!G) { INPV.padOn = 0; INPV.nav = 0; this.src('gp', 0); return; } INPV.padOn = 1; INPV.gid = G.id || '';
     const B = i => G.buttons[i] && (G.buttons[i].pressed || G.buttons[i].value > .5), x = G.axes[0] || 0, y = G.axes[1] || 0, ax = Math.abs(x); let b = 0;
     if (B(14) || x < -.35) b |= IN.L; if (B(15) || x > .35) b |= IN.R; if (B(12) || y < -.5) b |= IN.U; if (B(13) || y > .55 && ax < y * .8) b |= IN.D; if (B(13) || y > .55 && ax < y * .8 && !B(14) && !B(15)) { if (!B(14) && !B(15)) b &= ~(IN.L | IN.R); }
     if (B(0)) b |= IN.J; if (B(2) || B(1) || B(5) || B(7)) b |= IN.A; if (B(3) || B(4) || B(6)) b |= IN.F;
-    const nav = b & 15 | (B(0) ? 16 : 0) | (B(1) ? 32 : 0) | (B(9) ? 64 : 0) | (B(4) ? 128 : 0) | (B(5) ? 256 : 0), was = INPV.nav || 0, ed = nav & ~was; INPV.nav = nav; if (nav) this.use('pad');
+    const nav = b & 15 | (B(0) ? 16 : 0) | (B(1) ? 32 : 0) | (B(9) ? 64 : 0) | (B(4) ? 128 : 0) | (B(5) ? 256 : 0), was = INPV.nav || 0, ed = nav & ~was; INPV.nav = nav; if (nav || b) this.use('pad');
     if (UI.active()) {
       const k = nav & 1 ? 'L' : nav & 2 ? 'R' : nav & 4 ? 'U' : nav & 8 ? 'D' : ''; if (k && k !== INPV.repK) { INPV.rep = .32; UI.nav(k); } else if (k && (INPV.rep -= V.dt) <= 0) { INPV.rep = .11; UI.nav(k); } INPV.repK = k;
       if (ed & 16) UI.nav('ok'); else if (ed & 32) UI.nav('back'); else if (ed & 64) UI.nav('pause'); else if (ed & 128) UI.nav('pgl'); else if (ed & 256) UI.nav('pgr'); INPV.mask = b & ~15; return;
@@ -195,3 +233,6 @@ const Input = {
     const t = e.t, p = t === 'land' ? e.v > 335 && 12 : t === 'fever' ? e.on && [14, 30, 14, 30, 24] : t === 'thud' && !e.big || t === 'kill' && e.how === 'stomp' ? 0 : t === 'coin' ? e.n >= 10 && [8, 20, 10] : t === 'box' ? 8 : INPHAP[t]; if (p) this.buzz(p);
   },
 };
+// gamepad buttons by name. PlayStation pads print shapes, not letters: there we say where the button sits
+const inpPS = () => /054c|playstation|dualsense|dualshock/i.test(INPV.gid);
+const inpPad = a => ({ J: ['A', 'the bottom button'], A: ['X', 'the left button'], F: ['Y', 'the top button'], U: ['Up', 'Up'], D: ['Down', 'Down'], L: ['Left', 'Left'], R: ['Right', 'Right'] })[a][inpPS() ? 1 : 0];

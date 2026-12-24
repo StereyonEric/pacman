@@ -92,7 +92,7 @@ function camera(W, dt, a, snap) {
   if (P.ground || P.swim || P.st !== 'play' || P.wall || snap) V.cy = py; else { if (py < V.cy - h * .24) V.cy = py + h * .24; if (py > V.cy + h * .06) V.cy = py - h * .06; }
   // look where you are going: up in a thermal, down a long fall or a fast sled run
   const fall = !P.ground && !P.swim && P.vy > 200 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
-  const flw = W.L.flow[clamp(Math.floor(py / T), 0, W.h - 1) * W.w + clamp(Math.floor(px / T), 0, W.w - 1)];
+  const flw = (W.flow || W.L.flow)[clamp(Math.floor(py / T), 0, W.h - 1) * W.w + clamp(Math.floor(px / T), 0, W.w - 1)];
   const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .3 ? h * .2 : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * 3.2);
   let ty = V.cy - h * (W.arena === 1 ? .38 : .60) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
   if (P.crouch && P.sT > .5 && P.ground) ty += 26;

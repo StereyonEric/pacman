@@ -37,7 +37,7 @@ function spawnPlayer(W) {
     x: W.cp.x, y: W.cp.y, w: 10, h: 15, px: W.cp.x, py: W.cp.y, vx: 0, vy: 0, face: 1, ground: 1, slope: 0, ice: 0, conv: 0,
     coy: 0, buf: 0, wall: 0, wallT: 0, slideT: 0, lock: 0, cut: 0, jumping: 0, drop: 0, wx: 0,
     dashT: 0, dx: 0, dy: 0, dashN: 1, dashCd: 0, pound: 0, poundT: 0, landT: 0, crouch: 0,
-    grav: 1, low: 0, sand: 0, hook: 0, hx: 0, hy: 0, hl: 0, ha: 0, hw: 0, rail: 0, rv: 0, roll: 0, nt: 0, ex: 0, ey: 0, et: 0, fly: 0, lastG: 0, sub: 0, bid: 0, grip: 0, hk0: 0,
+    grav: 1, low: 0, sand: 0, hook: 0, hx: 0, hy: 0, hl: 0, ha: 0, hw: 0, rail: 0, rv: 0, roll: 0, pt: 0, nt: 0, ex: 0, ey: 0, et: 0, fly: 0, lastG: 0, sub: 0, bid: 0, grip: 0, hk0: 0,
     hp: W.maxHp, pow: null, over: 0, inv: 1, cd: 0, jets: 1, glide: 0, swim: 0, strokeT: 0,
     sb: 0, rvy: 0, ab: 0, lastWall: 0, wk: 0, st: 'play', sT: 0, sx: W.cp.x, sy: W.cp.y, fx: 0, fy: 0, pin: 0, nd: 0, ride: 0, ghost: 0, pipe: 0, skid: 0, wj: 0,
   };
@@ -47,7 +47,7 @@ function respawn(W) {
   const L = W.L, won = bossWon(W);
   W.ents = L.ents.map(e => EN[e.t].kind === 'relic' && (W.relics & (1 << e.i)) ? { ...e, ghost: 1, got: 1 } : e).filter(e => !(e.t === 'key' && W.kg & 1 << e.i || e.t === 'letter' && W.glyphs & 1 << e.i));
   for (const k in L.boxes) if (W.tiles[k] === USED && L.boxes[k] !== 'coin' && L.boxes[k] !== 'multi') setT(W, +k, L.tiles[k]);
-  W.brn = null; W.arena = 0; W.boss = null; W.bloomT = 0; W.combo = 0; W.comboT = 0; W.fever = 0; W.heat *= .5; W.streak = 0;
+  W.flow = null; W.brn = null; W.arena = 0; W.boss = null; W.bloomT = 0; W.combo = 0; W.comboT = 0; W.fever = 0; W.heat *= .5; W.streak = 0;
   spawnPlayer(W); initHazards(W);
   if (won) { W.arena = 2; W.ents = W.ents.filter(e => EN[e.t].kind !== 'boss'); spawn(W, 'core', (L.arena.x0 + L.arena.x1) / 2 - 8, L.arena.y1 - 7 * T, {}); }   // a beaten boss stays beaten: its core comes to you
   emit(W, 'respawn', W.P.x + 5, W.P.y + 8);
@@ -235,6 +235,8 @@ function pitFall(W, src) {                          // fell / melted: float back
 }
 
 // ---------------------------------------------------------------- player
+// run f in real coordinates, also from inside the mirrored step
+const unMir = (W, P, f) => { if (!MIR) return f(W, P); MIR = 0; flipP(W, P); f(W, P); flipP(W, P); MIR = 1; };
 const flipP = (W, P) => { P.y = W.h * T - P.y - 15; P.vy = -P.vy; P.dy = -P.dy; };
 const swapUD = b => b & ~(IN.U | IN.D) | (b & IN.U ? IN.D : 0) | (b & IN.D ? IN.U : 0);
 const dashMax = W => W.ch.tail ? 2 : 1;
@@ -428,10 +430,10 @@ function usePower(W, P, tap, up) {
   if (P.pow === 'plasma' && tap && P.cd <= 0) { let n = 0; for (const e of W.ents) if (e.t === 'shot') n++; if (n < 4) { P.cd = .2; spawn(W, 'shot', cx + P.face * 6 - 4, cy - 5, { k: 'plasma', vx: P.face * 265 + P.vx * .25, vy: up ? -240 : 40 }); emit(W, 'shoot', cx, cy, { k: 'plasma', d: P.face }); } }
   else if (P.pow === 'frost' && tap && P.cd <= 0) { let n = 0; for (const e of W.ents) if (e.t === 'shot') n++; if (n < 3) { P.cd = .32; spawn(W, 'shot', cx + P.face * 6 - 4, cy - 4, { k: 'frost', vx: P.face * 235 + P.vx * .25, vy: up ? -150 : 10 }); emit(W, 'shoot', cx, cy, { k: 'frost', d: P.face }); } }
   else if (P.pow === 'cloak' && tap && P.jets > 0 && P.dashT <= 0) { P.jets--; P.vy = -PH.jet; P.jumping = 0; P.cut = 0; P.pound = 0; P.ground = 0; P.coy = 0; P.ride = 0; P.dashN = Math.max(P.dashN, 1); emit(W, 'jet', cx, P.y + 15); }
-  else if (P.pow === 'volt' && tap && P.cd <= 0) { P.cd = .34; zap(W, P); }
+  else if (P.pow === 'volt' && tap && P.cd <= 0) { P.cd = .34; unMir(W, P, zap); }
   else if (P.pow === 'terra' && tap && P.cd <= 0 && !P.swim) { P.cd = 1.25; P.roll = .85; P.pound = 0; P.vx = P.face * 235; if (P.ground) { P.vy = 0; } emit(W, 'roll', cx, P.y + 12, { d: P.face }); }
   else if (P.pow === 'tide' && tap && P.cd <= 0 && (P.ground || P.swim || P.jets > 0)) { const air = !P.ground && !P.swim; if (air) P.jets--; P.cd = .4; blowBubble(W, P, air || up); }
-  else if (P.pow === 'echo' && tap && P.cd <= 0) echo(W, P);
+  else if (P.pow === 'echo' && tap && P.cd <= 0) unMir(W, P, echo);
 }
 function givePower(W, k) {
   const P = W.P, x = P.x + 5, y = P.y + 6;

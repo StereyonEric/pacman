@@ -57,14 +57,15 @@ function stepRail(W, P, inp, pr, dir) {
 const PDIR = { R: [1, 0], L: [-1, 0], U: [0, -1], D: [0, 1] };
 EN.portal = {
   kind: 'trig', w: 14, h: 28, make(e, L, c, r) { if (e.d === 'U' || e.d === 'D') { e.w = 28; e.h = 14; } e.x = c * T + 8 - e.w / 2; e.y = (r + 1) * T - e.h; if (e.d === 'R') e.x = c * T - 2; else if (e.d === 'L') e.x = (c + 1) * T + 2 - e.w; else if (e.d === 'D') e.y = r * T - 2; else if (e.d === 'U') e.y = (r + 1) * T + 2 - e.h; e.wake = 34 * T; },
-  upd(W, e) { if (e.tm > 0) e.tm -= DT; },
+  upd(W, e, P) { if (e.tm > 0) e.tm -= DT; if (P.pt === e.id && !boxHit(P, e, 0)) P.pt = 0; },
   hit(W, e, P) {
-    if (P.nt > 0 || e.tm > 0 || P.st !== 'play') return; const n0 = e.d ? PDIR[e.d] : null; if (n0 && P.vx * n0[0] + P.vy * n0[1] > 30) return;
+    if (P.pt === e.id ||      // a free-standing portal lets you step out before it takes you again
+      P.nt > 0 || e.tm > 0 || P.st !== 'play') return; const n0 = e.d ? PDIR[e.d] : null; if (n0 && P.vx * n0[0] + P.vy * n0[1] > 30) return;
     const o = W.ents.find(q => q.t === 'portal' && q.name === e.to); if (!o) return; const n1 = o.d ? PDIR[o.d] : null, sp = Math.hypot(P.vx, P.vy); let vx = P.vx, vy = P.vy;
     if (n1) { const k = Math.max(n1[1] < 0 ? 330 : 150, n0 ? Math.abs(P.vx * n0[0] + P.vy * n0[1]) : sp); vx = n1[0] ? n1[0] * k : clamp(P.vx, -160, 160) * .6; vy = n1[1] ? n1[1] * Math.min(k, 470) : Math.min(0, P.vy) * .5; }
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2; let x = cx - 5 + (n1 ? n1[0] * 9 : 0), y = n1 && n1[1] ? cy - 7.5 + n1[1] * 11 : Math.min(cy - 7.5 + (n0 && !n0[1] || !n1 ? clamp(P.y + 7.5 - e.y - e.h / 2, -6, 6) : 0), o.y + o.h - 15.1);
     if (!freeAt(W, x, y, 10, 15)) { y = o.y + o.h - 15.1; if (!freeAt(W, x, y, 10, 15)) x = cx - 5; }
-    P.x = P.px = x; P.y = P.py = y; P.vx = vx; P.vy = vy; P.nt = .34; if (o.aw) o.tm = .34; P.lock = n1 && n1[0] ? .12 : .05; P.ride = 0; P.ground = 0; P.coy = 0; P.pound = 0; P.dashN = dashMax(W); P.jets = 1; P.jumping = 0; P.cut = 0; P.hook = P.rail = 0; if (vx) P.face = sgn(vx) || P.face;
+    P.x = P.px = x; P.y = P.py = y; P.vx = vx; P.vy = vy; P.nt = .34; P.pt = o.d ? 0 : o.id; if (o.aw) o.tm = .34; P.lock = n1 && n1[0] ? .12 : .05; P.ride = 0; P.ground = 0; P.coy = 0; P.pound = 0; P.dashN = dashMax(W); P.jets = 1; P.jumping = 0; P.cut = 0; P.hook = P.rail = 0; if (vx) P.face = sgn(vx) || P.face;
     if (P.dashT > 0 && n1) { P.dx = n1[0]; P.dy = n1[1]; P.dashT = Math.min(P.dashT, .1); }
     emit(W, 'portal', x + 5, y + 8, { fx: e.x + e.w / 2, fy: e.y + e.h / 2, far: Math.abs(o.x - e.x) > 300 ? 1 : 0 });
   },
@@ -123,6 +124,6 @@ EN.bub = {
 };
 // echo: leave an afterimage, press again to snap back to it with a burst of light
 function echo(W, P) {
-  if (P.et > 0) { const x = P.x, y = P.y; if (freeAt(W, P.ex, P.ey, 10, 15)) { P.x = P.px = P.ex; P.y = P.py = P.ey; P.vx = 0; P.vy = -120; P.dashT = 0; P.pound = 0; P.ground = 0; P.ride = 0; P.dashN = dashMax(W); P.jets = 1; P.inv = Math.max(P.inv, .35); const b = { x: P.x - 26, y: P.y - 22, w: 62, h: 58 }; for (const e of W.ents) if (e.aw && !e.dead && EN[e.t].kind === 'foe' && !EN[e.t].big && boxHit(e, b)) killFoe(W, e, 'echo'); emit(W, 'echo', P.x + 5, P.y + 8, { fx: x + 5, fy: y + 8 }); } P.et = 0; P.cd = .5; }
+  if (P.et > 0) { const x = P.x, y = P.y; if (freeAt(W, P.ex, P.ey, 10, 15)) { P.x = P.px = P.ex; P.y = P.py = P.ey; P.vx = 0; P.vy = -120 * P.grav; P.dashT = 0; P.pound = 0; P.ground = 0; P.ride = 0; P.dashN = dashMax(W); P.jets = 1; P.inv = Math.max(P.inv, .35); const b = { x: P.x - 26, y: P.y - 22, w: 62, h: 58 }; for (const e of W.ents) if (e.aw && !e.dead && EN[e.t].kind === 'foe' && !EN[e.t].big && boxHit(e, b)) killFoe(W, e, 'echo'); emit(W, 'echo', P.x + 5, P.y + 8, { fx: x + 5, fy: y + 8 }); } P.et = 0; P.cd = .5; }
   else { P.ex = P.x; P.ey = P.y; P.et = 5; P.cd = .15; emit(W, 'echoSet', P.x + 5, P.y + 8); }
 }
