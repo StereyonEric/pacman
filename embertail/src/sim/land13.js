@@ -191,12 +191,12 @@ EN.capRedact = {
     }
     if (e.st === 0) {
       if (e.tm < [0, .8, .6, .45][ph] || P.st !== 'play') return; const c = INK_RED[ph][e.k++ % INK_RED[ph].length];
-      if (c === 'X' || c === 'D') { go(1); const sl = 1.32 - ph * .07; for (let i = 0; i < (c === 'D' ? 2 : 1); i++) spawn(W, 'redx', px - 8 + (i ? 30 : -30), P.y - 40, { tm: -i * .62, lk: .5, sl, i }); e.du = sl + .3 + (c === 'D' ? .62 : 0); emit(W, 'scribble', cx, e.y); }
-      else if (c === 'L') { let b = null, bd = 1e9; for (const o of W.ents) if (o.t === 'redword' && !o.st) { const d = P.ride === o.id ? -1 : Math.abs(o.x + o.w / 2 - px) + Math.abs(o.y - P.y) * .5; if (d < bd) { bd = d; b = o; } } if (b) { b.st = 1; b.tm = 0; b.warn = .95; go(2); emit(W, 'scribble', b.x + b.w / 2, b.y); } }
-      else { go(3); emit(W, 'rumble', cx, e.y); for (let i = -1; i < 2; i++) { const x = px + i * 82; if (x > A.x0 + 27 && x < A.x1 - 27) spawn(W, 'redcol', x - 11, A.y0, { h: gy - A.y0, gy, warn: 1.05, snd: i ? 0 : 1 }); } }
+      if (c === 'X' || c === 'D') { go(1); const sl = 1.45 - ph * .07; for (let i = 0; i < (c === 'D' ? 2 : 1); i++) spawn(W, 'redx', px - 8 + (i ? 30 : -30), P.y - 40, { tm: -i * .62, lk: .5, sl, i }); e.du = sl + .3 + (c === 'D' ? .62 : 0); emit(W, 'scribble', cx, e.y); }
+      else if (c === 'L') { let b = null, bd = 1e9; for (const o of W.ents) if (o.t === 'redword' && !o.st) { const d = P.ride === o.id ? -1 : Math.abs(o.x + o.w / 2 - px) + Math.abs(o.y - P.y) * .5; if (d < bd) { bd = d; b = o; } } if (b) { b.st = 1; b.tm = 0; b.warn = 1.15; go(2); emit(W, 'scribble', b.x + b.w / 2, b.y); } }
+      else { go(3); emit(W, 'rumble', cx, e.y); for (let i = -1; i < 2; i++) { const x = px + i * 82; if (x > A.x0 + 27 && x < A.x1 - 27) spawn(W, 'redcol', x - 11, A.y0, { h: gy - A.y0, gy, warn: 1.2, snd: i ? 0 : 1 }); } }
     } else if (e.st === 1) { if (e.tm > e.du) go(0); }
-    else if (e.st === 2) { if (e.tm > 1.35) go(0); }
-    else if (e.st === 3) { if (e.tm > 1.7) go(0); }
+    else if (e.st === 2) { if (e.tm > 1.55) go(0); }
+    else if (e.st === 3) { if (e.tm > 1.85) go(0); }
     else if (e.st === 4) { e.vx = 0; if (e.tm > 3.1 - ph * .2) go(5); }
     else if (e.st === 5) { if (e.tm > .4) { go(6); e.dir = px < (A.x0 + A.x1) / 2 ? 1 : -1; emit(W, 'slash', cx, e.y + 20); } }
     else if (e.st === 6) { e.x = clamp(e.x + e.dir * 300 * DT, l, r); if (e.x <= l || e.x >= r) { e.dir = faceP(e, P); e.vx = 0; e.away = 0; go(0, -.55); emit(W, 'unstone', e.x + 22, e.y + 10); } }

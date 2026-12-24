@@ -27,7 +27,7 @@ export function field(W, targets, open = 0) {
 const fieldAt = (D, W, x, y) => { const c = Math.floor(x / T), r = Math.max(0, Math.min(W.h - 1, Math.floor(y / T))); if (c < 0 || c >= W.w) return 1e9; let v = D[r * W.w + c]; if (v > 1e8) { for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) { const q = D[Math.max(0, Math.min(W.h - 1, r + b)) * W.w + Math.max(0, Math.min(W.w - 1, c + a))]; if (q < 1e8) { v = q + 1.5; break; } } if (v > 1e8 && y < 0) v = D[c] ; } return v; };
 
 const { L, R, U, D: DN, J, A, F } = IN;
-export const ACTS = { full: [[R | A], [R | A | J], [R], [R | J], [L | A], [L | A | J], [L], [L | J], [0], [J], [R | A, 1], [L | A, 1], [U | A, 1], [R | U | A, 1], [L | U | A, 1], [DN], [U]], walk: [[R], [R | J], [L], [L | J], [0], [J], [DN], [U]] };
+export const ACTS = { full: [[R | A], [R | A | J], [R], [R | J], [L | A], [L | A | J], [L], [L | J], [0], [J], [R | A, 1], [L | A, 1], [U | A, 1], [R | U | A, 1], [L | U | A, 1], [DN], [U], [DN | J]], walk: [[R], [R | J], [L], [L | J], [0], [J], [DN], [U]] };
 // run one macro: returns list of inputs actually applied
 function macro(W, [bits, fresh], tape) {
   const P = W.P, canJ = P.ground || P.wallT > 0 || P.swim || P.coy > 0;
@@ -42,7 +42,7 @@ function macro(W, [bits, fresh], tape) {
 const dynamicStage = W => W.L.def.phase || W.L.ents.some(e => ['plat', 'chain', 'pendulum', 'saw', 'skipper', 'laser', 'gear', 'crusher', 'cannon', 'jelly', 'barrel', 'balloon'].includes(e.t) || e.t === 'brazier' && e.dur || S.EN[e.t].dyn);
 // goal test receives world; heuristics from distance field
 export function search(W0, D, done, { nodes = 120000, acts = 'full', weight = 2.2, secs = 25 } = {}) {
-  const cpu = () => process.cpuUsage().user / 1000, tEnd = cpu() + secs * 1000, wEnd = Date.now() + secs * 2500;   // CPU budget: a busy machine must not look like an unsolvable stage
+  const cpu = () => process.cpuUsage().user / 1000, tEnd = cpu() + secs * 1000, wEnd = Date.now() + secs * 6000;   // CPU budget: a busy machine must not look like an unsolvable stage
   const open = new Heap(), seen = new Set(), list = ACTS[acts], dyn = dynamicStage(W0), sp = acts === 'walk' ? 124 : 185, V0 = T / sp;
   const h = W => { const P = W.P; return fieldAt(D, W, P.x + 5, P.y + 8) * V0; };
   const key = W => { const P = W.P; return [Math.round(P.x / 6), Math.round(P.y / 6), Math.round(P.vx / 60), Math.round(P.vy / 90), P.ground, P.dashN, P.wallT > 0 ? P.wj : 0, P.pow ? 1 : 0, P.st === 'play' ? 0 : 1, dyn ? Math.floor(W.t / .4) % 12 : 0, W.phase, W.bloomT > 0 ? 1 : 0, P.hook ? Math.round(P.hl / 12) + 1 : P.rail ? 99 : 0, P.st === 'barrel' ? Math.floor(W.t / .07) % 64 : 0, W.kg, W.brn ? JSON.stringify(W.brn) : ''].join(); };
@@ -52,6 +52,7 @@ export function search(W0, D, done, { nodes = 120000, acts = 'full', weight = 2.
   while (open.size && n < nodes) {
     const N = open.pop(); n++; if ((n & 63) === 0 && (cpu() > tEnd || Date.now() > wEnd)) break;
     for (const a of (N.W.P.st === 'play' ? list : N.W.P.st === 'barrel' ? [[0], [J, 2]] : [[0]])) {
+      if (a[0] === (DN | J) && !(N.W.P.ground && S.oneway(N.W, Math.floor((N.W.P.x + 5) / T), Math.floor((N.W.P.y + 15.5) / T)))) continue;      // down + jump only means something on a ledge you can drop through
       const W = S.cloneW(N.W), tape = []; W.quiet = 1; macro(W, a, tape);
       const nn = { g: N.g + tape.length * DT, W, p: N, tape };
       if (done(W)) return { ok: 1, n, time: nn.g, W, node: nn };

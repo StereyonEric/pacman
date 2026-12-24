@@ -907,7 +907,7 @@ uiS.ending = {
 // ---------------------------------------------------------------- the grand ending: the First Flame burns again, and every land walks past once more
 const uiGrandLines = ['Cinderless looks at the small flame on your tail.', 'It had burned so long that it forgot what for.', 'You remind it.', 'And the First Flame burns again, for everyone.'];
 uiS.grand = {
-  music: 'title', gap: 3.2, pg: 2,
+  music: 'ending2', gap: 3.2, pg: 2,
   html() { return '<div class="scr end grand" data-a="skip"><div id="uiEnd"></div></div>'; }, enter(d) { if (!this.L) this.L = Array.from({ length: 16 }, (_, w) => w); this.k = -1; if (d.again) return; this.t = 0; this.way = d.way || { to: '16-8' }; }, back() { UI.go('map', this.way); }, leave() { this.L = null; },
   act(n) { if (n === 'skip') { const N = uiGrandLines.length, A = N * this.gap + .9; if (this.t < A) this.t = Math.max(this.t, (Math.max(-1, this.k) + 1) * this.gap + .9); else this.t = Math.max(this.t, A + (Math.floor((this.t - A) / this.pg) + 1) * this.pg); } if (n === 'done') { uiSfx('ui_ok'); UI.go('map', this.way); } if (n === 'dive') { uiSfx('ui_ok'); UI.go('title'); } },
   frame(g, dt, T) {

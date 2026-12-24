@@ -27,10 +27,17 @@ function initHazards(W) {
   const D = W.L.def;
   W.rise = D.rise ? { on: 0, y: D.rise.from * T, to: D.rise.to * T, spd: D.rise.speed, trig: (D.rise.trigger || 0) * T, vert: D.rise.vert ? 1 : 0, kind: D.rise.kind || 'magma' } : null;
   W.wall = D.wall ? { on: 0, x: (D.wall.from || 0) * T, to: D.wall.to * T, spd: D.wall.speed, trig: (D.wall.trigger || 0) * T } : null;
-  if (W.rise && W.cp.n) W.rise.y = Math.min(W.L.h * T, Math.max(W.rise.y, 0), W.cp.y + 9 * T) || W.rise.y;
-  if (W.rise && W.cp.n) W.rise.y = Math.max(W.cp.y + 10 * T, W.rise.to);
+  if (W.rise && W.L.areas.length > 1) { const A = W.L.areas, o = D.rise.vert ? A[0] : A.find(a => W.rise.trig < a.r) || A[0]; W.rise.a0 = o.l; W.rise.a1 = o.r; }      // it rises in one room only: the rooms beside it stay dry
+  if (W.rise && W.cp.n && riseAt(W, W.cp.x)) W.rise.y = Math.min(W.L.h * T, Math.max(W.rise.y, 0), W.cp.y + 9 * T) || W.rise.y;
+  if (W.rise && W.cp.n && riseAt(W, W.cp.x)) W.rise.y = Math.max(W.cp.y + 10 * T, W.rise.to);
   if (W.wall && W.cp.n) { W.wall.x = W.cp.x - 15 * T; W.wall.trig = Math.max(W.wall.trig, W.cp.x + 10); }   // the chaser waits for your first step to the right
   W.calm = W.cp.n && (W.rise || W.wall) ? 1 : 0;                  // back at a checkpoint the chase waits for your first input
+}
+const riseAt = (W, x) => W.rise.a1 === undefined || x > W.rise.a0 && x < W.rise.a1;
+// through a door or pipe: a chasing wall never follows into another room. Back on the main road it waits 15 tiles behind for your first step
+function warpWall(W, P) {
+  const V = W.wall, D = W.L.def.wall; if (!V) return; V.on = 0;
+  if (P.x > W.L.areas[0].r) V.trig = 1e9; else if (P.x > (D.trigger || 0) * T) { V.x = P.x - 15 * T; V.trig = P.x + 10; } else V.trig = (D.trigger || 0) * T;
 }
 function spawnPlayer(W) {
   W.P = {
@@ -58,7 +65,7 @@ function setT(W, i, v) { if (W.shared) { W.tiles = W.tiles.slice(); W.coins = W.
 function setC(W, i, v) { if (W.shared) { W.tiles = W.tiles.slice(); W.coins = W.coins.slice(); W.shared = 0; } W.coins[i] = v; }
 // cheap copy-on-write snapshot (used by the solver)
 function cloneW(W) {
-  const o = { ...W, P: { ...W.P }, cp: { ...W.cp }, ev: [], ents: W.ents.map(e => e.aw ? { ...e } : e) };
+  const o = { ...W, P: { ...W.P }, cp: { ...W.cp }, ev: [], ents: W.ents.map(e => e.aw ? { ...e } : e) }; o.awkE = W.awkE === W.ents ? o.ents : null;
   if (W.rise) o.rise = { ...W.rise }; if (W.wall) o.wall = { ...W.wall };
   W.shared = o.shared = 1; return o;
 }
@@ -225,7 +232,7 @@ function pitFall(W, src) {                          // fell / melted: float back
   const P = W.P, won = bossWon(W); if (P.st !== 'play') return;
   if (freeAt(W, P.sx, P.sy + 2, P.w, P.h)) { P.sx = W.cp.x; P.sy = W.cp.y; }      // that ground has been smashed since: use the checkpoint
   W.combo = 0; W.comboT = 0; W.streak = 0; if (!won) W.hits++;
-  const doomed = W.rise && W.rise.on && W.rise.y < P.sy + 40;
+  const doomed = W.rise && W.rise.on && riseAt(W, P.sx) && W.rise.y < P.sy + 40;
   if (!W.assist && !won) { if (P.pow) P.pow = null; if (!W.ch.cushion) P.hp--; }
   if (P.hp <= 0 && W.wind2 && !doomed) { W.wind2 = 0; P.hp = 1; emit(W, 'wind2', P.x + 5, P.y); }
   if (P.hp <= 0 || doomed) return die(W, src);
@@ -392,7 +399,7 @@ function stepHero(W, inp) {
       const r = Math.floor((P.y + 15.5) / T);
       for (const c of [Math.floor((P.x + 5) / T), Math.floor((P.x + 1) / T), Math.floor((P.x + 9) / T)]) { const t = tAt(W, c, P.slope ? r + 1 : r); if (t === ICE || (P.slope && tAt(W, c, r) !== AIR && D.iceSlopes)) P.ice = 1; if (t === CONVR) P.conv = 1; if (t === CONVL) P.conv = -1; if (t) break; }
       const c0 = Math.floor(P.x / T), c1 = Math.floor((P.x + 9.9) / T);
-      if (!P.slope && TF[tAt(W, c0, r)] & F_SOL && TF[tAt(W, c1, r)] & F_SOL && TF[tAt(W, c0 - 1, r)] & F_SOL && TF[tAt(W, c1 + 1, r)] & F_SOL && TF[tAt(W, c0 + sgn(P.wx) * 3, r)] & F_SOL && W.gT > .15 && !P.conv && !MIR &&
+      if (!P.slope && TF[tAt(W, c0, r)] & F_SOL && TF[tAt(W, c1, r)] & F_SOL && TF[tAt(W, c0 - 1, r)] & F_SOL && TF[tAt(W, c1 + 1, r)] & F_SOL && TF[tAt(W, c0 + sgn(P.wx) * 3, r)] & F_SOL && W.gT > .15 && !P.conv && !P.sand && !MIR &&
         !(TF[tAt(W, c0 - 1, r - 1)] & F_HURT) && !(TF[tAt(W, c1 + 1, r - 1)] & F_HURT)) { P.sx = P.x; P.sy = P.y; }
     }
   } else { if (P.ground) { P.slope = 0; } P.ground = 0; P.ride = 0; }
@@ -465,7 +472,7 @@ function touchTiles(W, P, inp) {
   if (P.grav < 0 && P.y < -34) return pitFall(W, 'sky');
   if (P.sand && tAt(W, Math.floor((P.x + 5) / T), Math.floor((P.y + 2) / T)) === QSAND) { P.sub = (P.sub || 0) + DT; if (P.sub > (W.ch.anchor ? 2.2 : 1.3)) { P.sub = 0; return pitFall(W, 'sand'); } } else P.sub = 0;
   if (W.keys > 0) tryLock(W, P);
-  if (W.rise && W.rise.on && P.y + 12 > W.rise.y) { if (P.over > 0) { P.vy = -360; P.dashN = dashMax(W); } else return pitFall(W, 'lava'); }
+  if (W.rise && W.rise.on && P.y + 12 > W.rise.y && riseAt(W, P.x)) { if (P.over > 0) { P.vy = -360; P.dashN = dashMax(W); } else return pitFall(W, 'lava'); }
   if (W.wall && W.wall.on && P.x < W.wall.x) return die(W, 'void');
 }
 function stepSpecial(W, P, inp, pr) {
@@ -479,7 +486,7 @@ function stepSpecial(W, P, inp, pr) {
     if (P.sT < .42) { P.y += (P.pd || 0) * 40 * DT; }
     else if (!P.warped) {
       P.warped = 1; if (P.stage) { W.state = 'win'; W.out = { warp: P.stage }; emit(W, 'warp', P.x, P.y); return; }
-      P.x = P.tx; P.y = P.ty + (P.td === 'D' ? 16 : 0); P.sx = P.x; P.sy = P.ty; P.px = P.x; P.py = P.y; emit(W, 'warped', P.x, P.y);
+      P.x = P.tx; P.y = P.ty + (P.td === 'D' ? 16 : 0); P.sx = P.x; P.sy = P.ty; P.px = P.x; P.py = P.y; warpWall(W, P); emit(W, 'warped', P.x, P.y);
     } else if (P.sT < .84) { if (P.td === 'D') P.y = Math.max(P.ty, P.y - 40 * DT); }
     else { P.st = 'play'; P.warped = 0; P.y = P.ty; P.vx = P.vy = 0; P.inv = Math.max(P.inv, .5); P.ground = 1; }
     return;
@@ -492,7 +499,7 @@ function winStage(W, secret, h) {
   if (W.state !== 'play') return;
   W.state = 'win'; W.stT = 0; W.out = { clear: 1, secret: secret ? 1 : 0, h: h || 0 };
   if (W.combo > 0) W.comboT = 0; W.P.st = 'win'; W.P.sT = 0; W.P.over = 0; W.P.dashT = 0; W.P.pound = 0; W.P.vx = clamp(W.P.vx, 0, 90); W.fever = 0;
-  if (h > .55) getCoins(W, h > .9 ? 25 : 10, W.P.x, W.P.y, 1);
+  if (h > .55) getCoins(W, h > .85 ? 25 : 10, W.P.x, W.P.y, 1);
   W.score += Math.round(h * 50) * 100; emit(W, 'goal', W.P.x + 5, W.P.y + 8, { h, secret });
 }
 
@@ -507,7 +514,7 @@ function stepWorld(W, inp) {
   }
   if (W.bloomT > 0) { W.bloomT -= DT; if (W.bloomT <= 0) { W.bloomT = 0; emit(W, 'bloomEnd', P.x, P.y); } }
   if (W.calm && inp) W.calm = 0;
-  if (W.rise && !W.calm) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && P.st !== 'bubble' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : far < 5.5 * T ? .4 : 1) * DT); } }
+  if (W.rise && !W.calm && riseAt(W, P.x)) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && P.st !== 'bubble' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : far < 5.5 * T ? .4 : 1) * DT); } }
   if (W.wall && !W.calm) { const V = W.wall; if (!V.on) { if (P.x > V.trig) { V.on = 1; V.x = Math.max(V.x, P.x - 13 * T); emit(W, 'wallStart', P.x, P.y); } } else if (P.st === 'play') { const far = P.x - V.x; V.x = Math.min(V.to, V.x + V.spd * (far > 9.5 * T ? 2.4 : far < 7 * T ? .45 : 1) * DT); } }
   P.px = P.x; P.py = P.y; P.rvy = 0;
   stepEnts(W, 1);

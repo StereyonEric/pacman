@@ -183,7 +183,23 @@ const mechBraz = (K, gr, lit) => spr('mkbraz' + K + gr + lit, 26, 24, g => {
   objE(g, 0, -16.8, 7.6, 1.6); objF(g, lit ? c[1] : '#1a1420'); if (!lit) for (const [X, Y] of [[-4, -17.6], [0, -18.2], [4, -17.5]]) { objE(g, X, Y, 2.7, 1.7, X * .1); objInk(g, '#4a3a40', '#1a1018', 1.2); }
 });
 DRAW.bars = () => {};                                // tiles.js draws them, as one gate
+// in the city they are dynamos: a coil under a globe. Asleep = an outlined bolt, awake = arcs around the globe
+const mechDyn = (gr, lit) => spr('mkdyn' + gr + lit, 26, 32, g => {
+  const c = objGrp(gr), E = '#0c0f24'; g.translate(13, 30); objR(g, -9, -6.4, 18, 6.4, 1.6); objInk(g, objG(g, 0, -6, 0, 0, '#5b678e', '#2b3354'), E, 2.2); for (const X of [-5.6, 5.6]) { objC(g, X, -3.2, 1.2); objF(g, lit ? c[2] : '#171c36'); }
+  objR(g, -3.2, -17, 6.4, 11, 1); objInk(g, '#232a48', E, 2); g.lineCap = 'round'; for (let i = 0; i < 4; i++) { const Y = -7.8 - i * 2.5; objL(g, -4.6, Y, 4.6, Y - .9, E, 2.9); objL(g, -4.6, Y, 4.6, Y - .9, lit ? c[1] : '#b3683c', 1.6); }
+  objC(g, 0, -21, 5.4); objInk(g, lit ? objRG(g, -1.4, -22.4, 7, '#ffffff', c[2], c[1]) : objRG(g, -1.4, -22.4, 7, '#7b86ae', '#3b4468', '#20274a'), E, 2.2); objC(g, -1.8, -22.8, 1.3); objF(g, 'rgba(255,255,255,.8)');
+});
+function dynamoDraw(g, e, W, x, y, t) {
+  const c = objGrp(e.g), lit = e.st ? 1 : 0, all = W.br && W.br[e.g], left = lit && e.dur && !all ? clamp((e.tm || 0) / e.dur, 0, 1) : 1, cx = x + 8, by = y + 18, gy = by - 21, id = e.id || 0, s = objSince(W, e, lit), f = Math.floor(t * 18); put(g, mechDyn((e.g | 0) % OBJ_GRP.length, lit), cx - 13, by - 30);
+  if (!lit) { const u = objPulse(t, .8, id); g.globalAlpha = .55 + .45 * u; g.save(); g.translate(cx, gy - 14 - u); g.lineJoin = 'round'; objP(g, 1.6, -7, -4.2, 1, -.6, 1, -1.8, 7, 4.2, -1.2, .6, -1.2, 2.6, -7); objS(g, 'rgba(10,10,30,.8)', 3); objS(g, c[1], 1.4); g.restore(); g.globalAlpha = 1; if (e.dur) objC2(g, cx + 10, gy - 14, c[1]); objLight(cx, gy, 30, c[1], .4); return; }
+  const z = .55 + .45 * left, low = left < .3 && !all && e.dur ? Math.sin(t * 26) > -.3 : 1; objGlow(g, cx, gy, 30 * z, c[0], .55); g.lineCap = g.lineJoin = 'round';
+  if (low) for (let k = 0; k < (all ? 4 : 3); k++) { const a = hash2(f + k * 7, id) * TAU, r0 = 5, r1 = (11 + hash2(f, k) * 6) * z, m = (r0 + r1) / 2, w = (hash2(f, k + 9) - .5) * 1.1; g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, gy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a + w) * m, gy + Math.sin(a + w) * m); g.lineTo(cx + Math.cos(a) * r1, gy + Math.sin(a) * r1); objS(g, c[0], 2.6); objS(g, '#ffffff', .9); }
+  if (s < .5) { const k = s / .5; g.globalAlpha = 1 - k; objC(g, cx, gy, 6 + k * 30); objS(g, c[2], 3 * (1 - k) + .4); g.globalAlpha = 1; }
+  if (e.dur && !all) { const R = 13.4; g.beginPath(); g.arc(cx, gy, R, 0, TAU); objS(g, 'rgba(10,10,30,.55)', 4.2); g.beginPath(); g.arc(cx, gy, R, -Math.PI / 2, -Math.PI / 2 + TAU * left); objS(g, left < .3 && Math.sin(t * 26) > 0 ? '#ffffff' : c[1], 2.4); }
+  objLight(cx, gy, 84 * z, c[0], .9);
+}
 DRAW.brazier = (g, e, W, x, y, t) => {
+  if (objTK(W) === 'volt') return dynamoDraw(g, e, W, x, y, t);
   const K = objTK(W), c = objGrp(e.g), lit = e.st ? 1 : 0, all = W.br && W.br[e.g], left = lit && e.dur && !all ? clamp((e.tm || 0) / e.dur, 0, 1) : 1, cx = x + 8, by = y + 18, fy = by - 16, s = objSince(W, e, lit), id = e.id || 0; objBraz(g, K, e, cx, by, lit);
   if (!lit) {                                              // unlit: an outline of the flame that belongs here
     const u = objPulse(t, .8, id); g.globalAlpha = .34 + .3 * u; g.save(); g.translate(cx, fy + .4); const z = .9 + .08 * u; g.scale(z, z); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-8.4, -1, -6.6, -8.4, -2.4, -11); g.quadraticCurveTo(-.2, -13, .6, -17); g.quadraticCurveTo(2.6, -13.6, 4.4, -10.4); g.bezierCurveTo(8, -5, 6, -.6, 0, 0); g.closePath(); objF(g, c[0]); g.globalAlpha = .75 + .25 * u; g.lineJoin = 'round'; objS(g, 'rgba(14,8,26,.75)', 3); objS(g, c[1], 1.3); g.restore(); g.globalAlpha = 1; if (e.dur) objC2(g, cx, fy - 7, c[1]);

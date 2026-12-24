@@ -40,7 +40,7 @@ const Game = {
   bank() { const W = this.W; if (!W) return; Save.sync(); const c = W.coinsGot - this.sent; if (c > 0) { Save.d.coins += c; Save.d.earned += c; this.sent = W.coinsGot; } if (this.id !== 'run') Save.st(this.id).r |= W.relics; Save.write(); },
   // the page may be about to go away: a stage that is already won (or a boss that has taken the last blow) counts now, otherwise keep what was picked up
   keep() { const W = this.W; if (W && this.id === 'run') { this.bank(); this.run.keep(W); return; } if (W && W.state !== 'win' && bossWon(W)) { UI.pause(false); this.paused = false; winStage(W, 0, 1); } if (W && W.state === 'win') this.finish(); else this.bank(); },
-  sync() { if (Save.sync()) { applyOpts(); if (this.mode !== 'play' && !UIZ.stack.length && !UIZ.wipe && this.mode !== 'results' && this.mode !== 'ending') UI.redraw(); } },
+  sync() { if (Save.sync()) { applyOpts(); if (this.mode !== 'play' && !UIZ.stack.length && !UIZ.wipe && !['results', 'ending', 'grand'].includes(this.mode)) UI.redraw(); } },
   finish() {
     if (this.id === 'run') { this.bank(); this.run.won(this.W); return; }
     Save.sync(); const W = this.W, id = this.id, s = Save.st(id), ms = Math.round(W.time * 1000), old = { t: s.t, s: s.s, k: s.k || 0, r: this.had, medal: Save.medal(id) };                 // relics are banked the moment they are touched: compare with what was there at the start
@@ -50,7 +50,7 @@ const Game = {
     const st = Save.d.stats; st.deaths += W.deaths; st.kills += W.kills; st.time += ms / 1000; st.combo = Math.max(st.combo, W.best);
     const nx = Save.next(id), un = []; for (const n of nextOf(id).slice().reverse()) if (Save.unlock(n)) un.push(n); if (W.glyphs === 31) s.g = 1; let sec = null; if (W.out.secret) { sec = W.L.def.secretTo || null; Save.d.secrets[id] = 1; if (sec && Save.unlock(sec)) un.push(sec); }
     if (un.length) Save.d.last = un[un.length - 1]; if (id === '8-4') Save.d.done = Math.max(1, Save.d.done); if (id === '16-8') Save.d.done = 2; const medal = timed ? Save.medal(id, ms) : 0, bonus = (first ? 25 : 0) + (medal > old.medal ? [0, 10, 25, 50][medal] : 0); W.coinsGot += bonus; const got = W.relics; this.bank();
-    const r = { id, name: W.L.def.name, ms, best, timed, old, medal, score: W.score, combo: W.best, fever: this.fv, coins: W.coinsGot, bonus, relics: s.r, newRelics: got & ~old.r, deaths: W.deaths, first, unlocked: un, secret: sec, next: W.out.secret && sec ? sec : nx, timeBonus, par: PAR[id] };
+    const r = { id, name: W.L.def.name, ms, best, timed, old, medal, score: W.score, combo: W.best, fever: this.fv, coins: W.coinsGot, bonus, relics: s.r, newRelics: got & ~old.r, deaths: W.deaths, first, unlocked: un, secret: sec, glyphs: W.glyphs, next: W.out.secret && sec ? sec : nx, timeBonus, par: PAR[id] };
     if (typeof Feats !== 'undefined') r.feats = Feats.finish(r, W);
     this.W = null; Input.show(false); UI.results(r);
   },

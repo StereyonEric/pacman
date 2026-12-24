@@ -175,7 +175,7 @@ function khTip(W, e, x, far) {
   addCombo(W, 'kick', x, e.y, 200, 6); emit(W, 'crush', e.x + 11, e.y + 20); emit(W, 'screech', e.x + 11, e.y);
 }
 EN.capKhepra = {
-  kind: 'boss', name: 'Khepra', title: 'The Sunroller', w: 22, h: 22, hp: 5, make(e) { e.wake = 60 * T; },
+  kind: 'boss', hi: 1, name: 'Khepra', title: 'The Sunroller', w: 22, h: 22, hp: 5, make(e) { e.wake = 60 * T; },
   init(W, e) { khAt(W, 0); e.u = KH.w - 30; e.d = -1; e.n = e.v = e.go = e.dz = 0; e.cr = 1; e.did = spawn(W, 'khdisc', 0, 0, {}).id; khSeat(W, e); },
   upd(W, e, P) {
     bossPen(W, P); const A = arenaOf(W), gy = A.y1 - 48, ph = e.ph || 1;

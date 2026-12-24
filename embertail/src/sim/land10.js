@@ -236,7 +236,7 @@ EN.gulppod = {
 // States  10 intro · 0 up, watching · 1 sinking .45 s · 2 under the mud .8 s (bubbles run to e.tx) · 3 rising .55 s · 7 attack tell (e.k) · 9 attack
 //         4 lifts her arms, vines grow, thorns peep out 1.6 s · 5 singing, hood OPEN 3.4/3.2/3.0 s · 6 hood shuts .5 s · 8 hit, reels .9 s
 //         11 phase 3: the marsh rises over the ground (3.4 s): lily pads float up with it, the vines stay
-// hp 7 → phases: 1 = G R, the ground on your side of her stays clear · 2 = + S, both sides of her are thorns, four vines · 3 = the flood
+// hp 6 → phases: 1 = G R, the ground on your side of her stays clear · 2 = + S, both sides of her are thorns, four vines · 3 = the flood
 // ============================================================================
 ARENAS.bossMire = [`
 ##################################
@@ -268,7 +268,7 @@ function mireThorns(W, i, warn, life) { const A = arenaOf(W), s = MIRE_SX[i], fl
 const mireWipe = (W, all) => { for (const o of W.ents) if (!o.dead && (o.t === 'mirethorn' && (all || o.tm < o.warn + o.life) || all && (o.t === 'mireglob' || o.t === 'mirewave'))) { if (o.t === 'mirethorn') { o.life = 0; o.warn = Math.min(o.warn, o.tm); } else { o.dead = 1; emit(W, 'puff', o.x + 6, o.y + 6); } } };
 function mireVines(W, list, y, stay) { const A = arenaOf(W); for (const i of list) { let has = 0; for (const o of W.ents) if (o.t === 'mirevine' && o.i === i && !o.dead) has = 1; if (!has) spawn(W, 'mirevine', A.x0 + MIRE_VX[i] - 6, y - 6, { i, stay: stay ? 1 : 0, hold: 3.6, life: stay ? 1e9 : 5.6 }); } }
 EN.bossMire = {
-  kind: 'boss', name: 'Mother Mire', title: 'Who Keeps Her Guests', w: 38, h: 20, hp: 7, m: 1,
+  kind: 'boss', name: 'Mother Mire', title: 'Who Keeps Her Guests', w: 38, h: 20, hp: 6, m: 1,
   make(e) { e.wake = 60 * T; },
   upd(W, e, P) {
     const A = arenaOf(W), S = mireS(W), ph = e.ph || 1; bossPen(W, P);
@@ -281,10 +281,10 @@ EN.bossMire = {
     if (e.st !== 2 && e.tm < .05 || e.st === 0 || e.st === 7) e.dir = faceP(e, P);
     if (e.st === 10) { if (e.tm > .9) { if (e.u === 0) emit(W, 'rumble', cx, S); e.u = Math.min(1, e.u + DT / .8); } if (e.tm > 2.3) { go(0); emit(W, 'roar', cx, e.y); } }
     else if (e.st === 0) { if (e.tm > .45) { const q = MIRE_PAT[ph]; e.k = q[e.n++ % q.length]; go(7); emit(W, e.k === 'R' ? 'rumble' : 'snort', cx, e.y); } }
-    else if (e.st === 7) { if (e.tm > (e.k === 'S' ? .75 : .65)) { go(9); e.i = 0; } }
+    else if (e.st === 7) { if (e.tm > (e.k === 'S' ? .9 : .75)) { go(9); e.i = 0; } }
     else if (e.st === 9) {
       if (e.k === 'G') { const n = Math.min(2 + ph, 4); if (e.i < n && e.tm > e.i * .28) { const o = [0, 58, -58, 100][e.i] * (P.vx < 0 ? -1 : 1), tx = clamp(px + o, A.x0 + 24, A.x1 - 24), vy = -210 - e.i * 16, g = 430, sx = cx + e.dir * 22, sy = e.y + 26, tt = (-vy + Math.sqrt(vy * vy + 2 * g * Math.max(8, S - 8 - sy))) / g; spawn(W, 'mireglob', sx - 6, sy - 6, { vx: (tx - sx) / tt, vy, tx, ty: S }); emit(W, 'spit', sx, sy); e.i++; } if (e.tm > n * .28 + .9) go(4); }
-      else if (e.k === 'R') { const n = ph === 2 ? 3 : 2; if (e.i < n && e.tm > e.i * .8) { let i = mireNear(W, P); if (!mireThorns(W, i, .95, .65)) { i = clamp(i + (px > A.x0 + MIRE_SX[i][0] + MIRE_SX[i][1] / 2 ? 1 : -1), 0, 3); mireThorns(W, i, .95, .65); } emit(W, 'crackle', A.x0 + MIRE_VX[i], S); e.i++; } if (e.tm > n * .8 + .75) go(4); }
+      else if (e.k === 'R') { const n = ph === 2 ? 3 : 2; if (e.i < n && e.tm > e.i * .8) { let i = mireNear(W, P); if (!mireThorns(W, i, 1.15, .6)) { i = clamp(i + (px > A.x0 + MIRE_SX[i][0] + MIRE_SX[i][1] / 2 ? 1 : -1), 0, 3); mireThorns(W, i, 1.15, .6); } emit(W, 'crackle', A.x0 + MIRE_VX[i], S); e.i++; } if (e.tm > n * .8 + .75) go(4); }
       else { const n = ph === 3 ? 2 : 1; if (e.i < n && e.tm > e.i * 1.05) { e.i++; emit(W, 'crush', cx, S); for (const d of [-1, 1]) spawn(W, 'mirewave', cx - 9 + d * 26, S - 20, { d }); } if (e.tm > n * 1.05 + .55) go(4); }
       if (e.st === 4) { emit(W, 'mireSing', cx, e.y); if (!e.mud) mireVines(W, ph === 1 ? [e.pl, e.pl + 1] : [0, 1, 2, 3], S - 128); }
     } else if (e.st === 4) {
@@ -310,7 +310,7 @@ EN.bossMire = {
       if (open || how === 'over') ouch(); else if (e.hitT <= 0) emit(W, 'clank', x, e.y); P.hook = 0; if (top) bounceBoss(W, P, e, open ? 320 : 300); else { P.dashT = 0; P.vx = s * 150; P.vy = -230; P.lock = .15; P.dashN = 1; } P.ground = 0; return 1;
     }
     if (open || e.hitT > .3 || e.st === 8 || e.st === 6) return 1;
-    if (boxHit(P, e, 6)) hurt(W, 'boss', cx); return 1;
+    if (boxHit(P, e, 9)) hurt(W, 'boss', cx); return 1;
   },
 };
 // thorns over a whole strip of ground (or a pad): shoots peep out for e.warn seconds, stand for e.life, then wither .25 s

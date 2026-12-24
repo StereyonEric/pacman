@@ -16,14 +16,22 @@ function spawn(W, t, x, y, o) {
   if (MIR) { e.y = y = W.h * T - y - e.h; e.vy = -e.vy; }
   e.px = x; e.py = y; W.ents.push(e); return e;
 }
+// Sleeping things cost nothing: a full pass over all entities notes who is awake (W.awk: indexes, never changed in place because clones share it) and how far
+// the hero has to move before the next sleeper could wake (W.wsl). Until then, and as long as nobody was removed, woken or put to sleep, only those are visited.
+// W.awkE = the list of entities the notes belong to, W.awkN = how many there were.
+let AWR = null;
 function stepEnts(W, platPass) {
   const P = W.P, E = W.ents;
   if (platPass) {
     PL = []; RL = []; HK = [];
-    for (let i = 0; i < E.length; i++) {
-      let e = E[i]; const d = Math.abs(e.x + e.w / 2 - P.x), df = EN[e.t];
-      if (!e.aw) { if (d > (e.wake || WAKE) || Math.abs(e.y - P.y) > 24 * T + (e.t === 'rail' ? e.h : 0)) continue; e = E[i] = { fz: 0, ...e, aw: 1 }; if (df.init) df.init(W, e, P); }
-      else if (d > SLEEP + (e.w > 400 ? e.w : 0) && df.kind !== 'boss' && e.t !== 'core') { e.aw = 0; continue; }
+    const all = W.awkE !== E || Math.max(Math.abs(P.x - W.awkX), Math.abs(P.y - W.awkY)) >= W.wsl - 8, old = all ? null : W.awk, n0 = all ? 0 : W.awkN; let A = all ? [] : old, sl = 1e9, stir = 0;
+    if (all) { W.awkX = P.x; W.awkY = P.y; }
+    const m = all ? 0 : old.length;
+    for (let k = 0; k < m + E.length - n0; k++) {
+      const i = k < m ? old[k] : n0 + k - m; let e = E[i]; const d = Math.abs(e.x + e.w / 2 - P.x), df = EN[e.t];
+      if (!e.aw) { const dy = Math.abs(e.y - P.y) - 24 * T - (e.t === 'rail' ? e.h : 0), dx = d - (e.wake || WAKE); if (dx > 0 || dy > 0) { const q = Math.max(dx, dy); if (q < sl) sl = q; if (!all) stir = 1; continue; } e = E[i] = { fz: 0, ...e, aw: 1 }; if (df.init) df.init(W, e, P); }
+      else if (d > SLEEP + (e.w > 400 ? e.w : 0) && df.kind !== 'boss' && e.t !== 'core') { e.aw = 0; stir = 1; if (k >= m) { if (A === old) A = old.slice(); A.push(i); } continue; }
+      if (k >= m) { if (A === old) A = old.slice(); A.push(i); }
       e.px = e.x; e.py = e.y; if (e.t === 'rail') RL.push(e); else if (e.t === 'hook') HK.push(e);
       if (df.kind === 'plat') {
         df.upd(W, e, P); if (!e.off) PL.push(e);
@@ -36,12 +44,13 @@ function stepEnts(W, platPass) {
         }
       }
     }
-    for (const e of E) if (e.aw && !e.dead && EN[e.t].kind !== 'plat' && (e.fz > 0 || (EN[e.t].top && EN[e.t].top(e)))) PL.push(e);
+    W.awk = A; W.awkN = E.length; W.awkE = stir ? null : E; AWR = E; if (all) W.wsl = sl;
+    for (let k = 0; k < A.length; k++) { const e = E[A[k]]; if (e.aw && !e.dead && EN[e.t].kind !== 'plat' && (e.fz > 0 || (EN[e.t].top && EN[e.t].top(e)))) PL.push(e); }
     return;
   }
-  let dead = 0;
-  for (let i = 0, n = E.length; i < n; i++) {
-    const e = E[i]; if (!e.aw || e.dead) { dead |= e.dead; continue; }
+  let dead = 0; const same = AWR === E, A = W.awk, m = same ? A.length : 0, n0 = same ? W.awkN : 0; AWR = null;      // the hero may have come back to a checkpoint in between: another list
+  for (let k = 0, n = m + E.length - n0; k < n; k++) {               // what is born in this pass moves from the next step on
+    const e = E[k < m ? A[k] : n0 + k - m]; if (!e.aw || e.dead) { dead |= e.dead; continue; }
     const df = EN[e.t]; if (df.kind === 'plat') continue;
     if (e.fz > 0) { e.fz -= DT; e.fo = (e.fo || 0) + DT; if (e.fz <= 0) { e.fz = 0; emit(W, 'thaw', e.x + e.w / 2, e.y + e.h / 2); if (P.ride === e.id && !df.stomp) bounceOff(W, P, e.y); } }      // thawing under your feet tosses you clear
     else if (df.walker && flowAt(W, e.x + e.w / 2, e.y + e.h / 2) === FL_ANTI) { flipE(W, e); MIR = 1; df.upd(W, e, P); MIR = 0; flipE(W, e); e.up = 1; }       // walkers in upside-down gravity stroll along the ceiling

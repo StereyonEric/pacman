@@ -180,7 +180,7 @@ const HUD = {
       case 'key': { Z.keyT = 0; const s = Save.d.seen; if (!s.key) { s.key = 1; this.say('A key! It opens any lock you touch', 'key', 'gold', 3); } break; }
       case 'unlock': Z.keyT = 0; break;
       case 'letter': Z.letT = 0; Z.li = e.i; if (e.all) this.say('EMBER! All five letters', 'flame', 'ember', 2.6); break;
-      case 'light': case 'snuff': { const b = W.ents.find(o => o.t === 'brazier' && Math.abs(o.x + 8 - e.x) < 3 && Math.abs(o.y + 5 - e.y) < 4); if (b && !(W.br && W.br[b.g] && e.t === 'snuff')) { Z.brg = b.g; Z.brT = 0; Z.brd = b.dur || 0; Z.bra = W.L.br[b.g]; } break; }
+      case 'light': case 'snuff': { const b = W.ents.find(o => o.t === 'brazier' && Math.abs(o.x + 8 - e.x) < 3 && Math.abs(o.y + 5 - e.y) < 4); if (b && !(W.br && W.br[b.g] && e.t === 'snuff')) { Z.brg = b.g; Z.brT = 0; Z.brd = b.dur || 0; Z.bra = Math.min(W.L.br[b.g] > 20 ? W.ents.filter(o => o.t === 'brazier' && o.g === b.g && !o.dead).length : W.L.br[b.g], 20); } break; }
       case 'barsOpen': this.say('The bars sink away', 'lit', 'gold'); break;
       case 'respawn': Z.brg = null; Z.iris = 0; Z.nT = Z.bankT = 9; Z.mShow = 0; break;
       case 'warped': Z.iris = .12; break;

@@ -98,6 +98,8 @@ EN.bossRoc2 = {
     if (e.ws === 0) { if (e.wt > roc2Calm(ph) && !(ph === 1 && e.st > 5) || own) { e.ws = 1; e.wt = 0; emit(W, 'wallJump', e.wd > 0 ? A.x0 + 20 : A.x1 - 20, gy - 60, { d: e.wd, wind: 1 }); } }
     else if (e.ws === 1) { if (e.wt > 1) { e.ws = 2; e.wt = 0; emit(W, 'jet', mid, gy - 90, { wind: e.wd }); } } else if (e.wt > 2.4) { e.ws = 0; e.wt = 0; e.wd *= -1; }
     if (P.st === 'play' && e.wp > 0) P.wx = e.wd * e.wp * (36 + ph * 6) * (e.st === 5 ? 1.25 : e.st >= 6 ? .6 : 1) * (P.ground ? .65 : 1);
+    // ---- the storm does not let go so easily: a fall into the gap is thrown back up, once every 3.5 s. Falling again at once costs what a fall costs
+    if (P.st === 'play' && W.arena === 1 && !(e.sv > W.t) && P.y > gy + 34 && P.vy > 0) { e.sv = W.t + 3.5; P.vy = -440; P.jumping = 0; P.cut = 0; P.pound = 0; P.dashT = 0; P.dashN = dashMax(W); P.jets = 1; P.vx = ps * 70; emit(W, 'jet', P.x + 5, P.y + 15, { wind: ps }); emit(W, 'spring', P.x + 5, P.y + 15, { v: 440 }); }
     // ---- phase 3: the eyewall closes in. It never hurts, it only throws you back into the eye
     e.cl = toward(e.cl, ph === 3 ? 1 : 0, DT * .4); if (e.cl > 0 && P.st === 'play') { const d = 16 + 48 * e.cl, l = A.x0 + d - P.x, r = P.x + 10 - A.x1 + d, k = Math.max(l, r); if (k > 0) { P.wx = (l > r ? 1 : -1) * Math.min(150, 60 + k * 6); if (!P.ground && P.vy > -90) P.vy -= 1500 * DT; } }
     const next = () => { const q = ROC2_SEQ[ph], c = q[e.k % q.length]; if (c === 'G' && e.ws === 2) { e.tm = 1; return; } e.k++; e.rep = 0; if (c === 'G') return set(4); if (c === 'C') { e.cs = ps; return set(6); } e.side = e.ws ? -e.wd : -ps; e.lane = c === 'H' ? 1 : 0; e.rep = c === 'D' ? 1 : 0; set(1); };      // she always comes with the wind, or from the far side

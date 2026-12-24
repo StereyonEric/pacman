@@ -94,11 +94,12 @@ function camera(W, dt, a, snap) {
   const fall = !P.ground && !P.swim && P.vy > 200 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
   const flw = (W.flow || W.L.flow)[clamp(Math.floor(py / T), 0, W.h - 1) * W.w + clamp(Math.floor(px / T), 0, W.w - 1)];
   const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .3 ? h * .2 : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * 3.2);
-  let ty = V.cy - h * (W.arena === 1 ? .38 : .60) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
+  V.ga = snap ? +(P.grav < 0) : (V.ga || 0) + ((P.grav < 0) - (V.ga || 0)) * Math.min(1, dt * 2.4); let ty = V.cy - h * (W.arena === 1 ? .38 : .60 - .2 * V.ga) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
   if (P.crouch && P.sT > .5 && P.ground) ty += 26;
+  if (W.arena === 1 && !snap) { let b = null; for (const e of W.ents) if (EN[e.t].hi && !e.dead) b = e; const up = b ? clamp(y1 + pad - h - b.y + 12, 0, 34) : 0; V.bu = (V.bu || 0) + (up - (V.bu || 0)) * Math.min(1, dt * 3); } else V.bu = 0;       // a boss who takes to the ceiling keeps her head in the picture
   tx = x1 - x0 <= w ? (x0 + x1 - w) / 2 : clamp(tx, x0, x1 - w);
   if (V.touch && W.arena !== 1) ty += h * .12 * clamp((112 - px + tx) / 28, 0, 1);        // against the left end of a level the arrow buttons would cover Cinder: hold him above them
-  ty = y1 + pad - y0 <= h ? y1 + pad - h : clamp(ty, y0, y1 + pad - h);
+  ty = y1 + pad - y0 <= h ? y1 + pad - h : clamp(ty, y0, Math.max(y0, y1 + pad - h - (V.bu || 0)));
   // a bounce off a boss or a goal leap may carry you over the top edge: under open sky the view follows, so the hero is never out of sight
   if (W.arena === 1 || y0 <= 0 && tAt(W, clamp(Math.floor(px / T), 0, W.w - 1), 0) === AIR) ty = Math.min(ty, py - 24);
   if (snap) { V.tx = V.x0 = tx; V.ty = V.y0 = ty; }

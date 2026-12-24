@@ -73,7 +73,7 @@ ARENAS.bossLumen2 = [`
 ##############################
 ##############################
 ##############################`, { arena: 1, B: ['bossLumen2'], P: ['plat', { n: 2, dx: 0, dy: 0 }] }];
-const LSH_G = 'lsh', LSH_POD = [[7.5, 11], [21.5, 11], [14.5, 8], [5.5, 6], [23.5, 6]], LSH_SET = ['', [0, 1, 2], [0, 1, 3, 4], [0, 1, 2, 3, 4]], LSH_TELL = [0, .85, .76, .68], LSH_PAT = ['', 'BBS', 'LSBBS', 'GBSLBS'], LSH_GAP = [0, 1.5, 1.2, 1], LSH_NIB = .05;
+const LSH_G = 'lsh', LSH_POD = [[7.5, 11], [21.5, 11], [14.5, 8], [5.5, 6], [23.5, 6]], LSH_SET = ['', [0, 1, 2], [0, 1, 3, 4], [0, 1, 3, 4]], LSH_TELL = [0, .85, .76, .68], LSH_PAT = ['', 'BBS', 'LSBBS', 'GBSLBS'], LSH_GAP = [0, 1.5, 1.2, 1], LSH_NIB = .05;
 const lshPods = W => W.ents.filter(o => o.t === 'brazier' && o.g === LSH_G && !o.dead);
 const lshMouth = e => [e.x + 27 + e.dir * 22, e.y + 26];
 function lshOut(W, o) { if (!o.st) return; o.st = 0; W.brn = { ...W.brn, [LSH_G]: Math.max(0, (W.brn && W.brn[LSH_G] || 0) - 1) }; emit(W, 'snuff', o.x + 8, o.y + 4); }
@@ -105,7 +105,7 @@ EN.lshlure = {                                     // a false light: floats to i
   shot(W, e) { e.dead = 1; emit(W, 'pop', e.x + 7, e.y + 7, { b: 1 }); return 1; },
 };
 EN.bossLumen2 = {
-  kind: 'boss', name: "Lady Lumen's Shadow", title: 'She Who Cannot Bear a Light', w: 54, h: 40, hp: 7,
+  kind: 'boss', name: "Lady Lumen's Shadow", title: 'She Who Cannot Bear a Light', w: 54, h: 40, hp: 6,
   make(e, L) { e.wake = 60 * T; L.br[LSH_G] = 99; },        // (99: the group never counts as finished, so lamps can go out again)
   init(W) { lumFill(W, 0, 0); },
   upd(W, e, P) {
