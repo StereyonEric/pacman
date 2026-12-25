@@ -116,7 +116,7 @@ function ikbX(g, e, W, x, y, t, him) {
   const q = e.tm - e.sl, f = 1 - clamp((q - .16) / .29, 0, 1), z = q < .05 ? 1.35 - q * 7 : 1; g.globalAlpha = f; glow(g, cx, cy, 46, '#ff5a3a', .7 * f); bossAPut(g, 'iRX', cx, cy, 0, z * (.98 + .04 * f), z, clamp(1 - q / .1, 0, 1)); light(cx, cy, 70, '#ff6a4a', .8 * f);
   if (q < .2) { g.lineCap = 'round'; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + .2, r = 26 + q * 150; g.globalAlpha = 1 - q * 5; bossALine(g, '#fff3dc', 1.8, cx + Math.cos(a) * r, cy + Math.sin(a) * r, cx + Math.cos(a) * (r + 9), cy + Math.sin(a) * (r + 9)); } }
 }
-DRAW.redx = (g, e, W, x, y, t) => { const b = bossOf(W); if (!b || b.t !== 'capRedact' || b.dead) ikbX(g, e, W, x, y, t, 0); };      // he paints his crosses himself, so that they lie over him too
+DRAW.redx = (g, e, W, x, y, t) => { const b = bossOf(W); if (!b || b.t !== 'capRedact' || b.dead || W.arena !== 1) ikbX(g, e, W, x, y, t, 0); };      // he paints his crosses himself, so that they lie over him too
 
 // ---- a line of print you can stand on
 const ikbWords = (n, v) => { const L = INK_WORDS[n] || ['', '', ['so', 'or', 'if', 'no'], ['a line', 'a word', 'a pause', 'a gap'], ['and then', 'but then', 'just then', 'until then'], ['the end is', 'the sea was', 'the night of', 'the door to']][Math.min(5, n)] || INK_WORDS[6]; return L[v % L.length]; };

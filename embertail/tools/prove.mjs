@@ -20,7 +20,7 @@ for (const id of ids) {
   if (only.includes('walk')) A.push(['walk', id, ['solve.mjs', id, '--walk', '--secs', secs]]);
   if (only.includes('fuzz')) B.push(['fuzz', id, ['fuzz.mjs', id, '--runs', '12', '--secs', '30']]);
   if (only.includes('boss') && S.STAGES[id].boss) B.push(['boss', id, ['bossbot.mjs', id, '--secs', '140', '--k', '16', '--from', path.join(dir, id + '.json'), '--json', path.join(dir, id + '.full.json')]]);
-  if (only.includes('softlock')) for (let k = 0; k < 2; k++) B.push(['softlock', id, ['softlock.mjs', id, '--part', k + '/2']]);
+  if (only.includes('softlock')) for (let k = 0; k < 2; k++) B.push(['softlock', id, ['softlock.mjs', id, '--part', k + '/2', '--wall', String(90 * Math.max(1, SCALE))]]);
 }
 for (const q of [A, B]) await Promise.all(Array.from({ length: +val('jobs', 4) }, async () => { while (q.length) judge(await run(...q.shift())); }));
 console.log(bad.length ? `${bad.length} FAILED: ${bad.join(', ')}` : 'ALL PROVEN'); process.exit(bad.length ? 1 : 0);

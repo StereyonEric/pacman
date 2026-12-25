@@ -171,7 +171,7 @@
       g.restore(); light(cx, cy, limp ? 70 : 84, limp ? '#ffd08a' : '#8fd8ff', .55);
       // each stroke throws a crescent of air ahead of her
       if (st === 5) for (let i = 0; i < 3; i++) { const q = fr(t * 1.18 + i / 3), X = cx + d * (26 + q * 130), R = 12 + q * 30; g.globalAlpha = Math.sin(q * Math.PI) * .7; g.strokeStyle = '#ffffff'; g.lineWidth = 3.4 * (1 - q) + .6; g.lineCap = 'round'; g.beginPath(); g.ellipse(X - d * R * .6, cy + 4 + q * 26, R * .7, R, 0, d > 0 ? -1 : Math.PI - 1, d > 0 ? 1 : Math.PI + 1); g.stroke(); } g.globalAlpha = 1;
-      if (st === 9) { bossAStars(g, cx + d * 27, cy - 17, 14, t, 1.15); for (let i = 0; i < 3; i++) { const q = fr(t * .5 + i / 3); g.globalAlpha = (1 - q) * .5; g.fillStyle = '#cfc8dc'; bossAEll(g, cx - d * 14 + i * d * 12, cy - 16 - q * 24, 2 + q * 3.6, 2 + q * 3); g.fill(); } g.globalAlpha = 1; }
+      if (st === 9) { bossAStars(g, cx + d * 27, cy - 17, 14, t, 1.15); bossBOpen(g, cx - d * 6, cy - 48, t, clamp((3.7 - ph * .2 - tm) * 4, 0, 1)); for (let i = 0; i < 3; i++) { const q = fr(t * .5 + i / 3); g.globalAlpha = (1 - q) * .5; g.fillStyle = '#cfc8dc'; bossAEll(g, cx - d * 14 + i * d * 12, cy - 16 - q * 24, 2 + q * 3.6, 2 + q * 3); g.fill(); } g.globalAlpha = 1; }
       if (st === 10 || st === 8) for (let i = 0; i < 6; i++) { const q = fr(t * 1.1 + i / 6), a1 = i * 2.4; g.globalAlpha = (1 - q) * .9; bossAPut(g, 'D3Pf' + Math.min(2, c), cx + Math.cos(a1) * (14 + q * 46), cy + Math.sin(a1) * (10 + q * 20) + q * q * 16, a1 + q * 3, .55 * (1 - q)); } g.globalAlpha = 1;
     };
     const inWall = st === 2, shut = objSince(W, { id: 'd3w' + e.id }, W.arena), rim = dy ? 1 - ez(dk * 1.6) : W.arena === 0 ? 0 : ez(shut / .8); if (!inWall && st !== 3) body();

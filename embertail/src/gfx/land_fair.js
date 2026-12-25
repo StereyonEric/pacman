@@ -247,7 +247,7 @@ Object.assign(THEMES.fair, {
   // ------------------------------------------------------------------ ROOMS: where there is a roof you are backstage, inside the tents: striped canvas, poles, posters, and flaps tied open on the night
   let FI_ = null; const finf = W => {
     const L = W.L; if (FI_ && FI_.L === L) return FI_; const w = W.w, h = W.h, tl = L.tiles, I = FI_ = { L, w, h, cap: new Int16Array(w), own: new Uint8Array(w), runs: [], any: 0 };
-    for (let c = 0; c < w; c++) { let r = 0; while (r < h && TF[tl[r * w + c]] & F_SOL) r++; I.cap[c] = r; for (const a of L.areas) if (c * T >= a.l && c * T < a.r) I.own[c] = (a.def.theme || L.def.theme) === 'fair' ? (I.any = 1) : 0; }
+    I.cap.set(roofs(L, 1)); for (let c = 0; c < w; c++) { for (const a of L.areas) if (c * T >= a.l && c * T < a.r) I.own[c] = (a.def.theme || L.def.theme) === 'fair' ? (I.any = 1) : 0; }
     for (let c = 0, e; c < w; c = e) { for (e = c + 1; e < w && !I.cap[e] === !I.cap[c] && I.own[e] === I.own[c]; e++); if (I.cap[c] && I.own[c] && e - c > 5) I.runs.push([c, e]); }
     return I;
   };

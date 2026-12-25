@@ -7,7 +7,7 @@
 .mode .t{font-size:1.4em;color:#fff}
 .mode .sb{font-size:.88em;color:var(--dim);line-height:1.22;min-height:2.4em}
 .mode .b{flex:1 0 auto;min-height:4.7em;display:flex;flex-direction:column;justify-content:flex-end;gap:.28em}
-.mode .kv{display:flex;justify-content:space-between;align-items:baseline;gap:.5em;font-size:.9em;color:var(--dim)}.mode .kv b{font:900 1.12em/1 var(--disp);color:var(--gold);white-space:nowrap}.mode .kv b.ok{color:#9df05e}
+.mode .kv{display:flex;justify-content:space-between;align-items:baseline;gap:.5em;font-size:.9em;color:var(--dim)}.mode .kv b{font:900 1.12em/1 var(--disp);color:var(--gold);white-space:nowrap;display:inline-flex;align-items:center;gap:.25em}.mode .kv b.ok{color:#9df05e}
 .mode .btn{margin-top:.35em;flex:none}
 .mode.shut{filter:saturate(.35) brightness(.8)}
 .mods{display:flex;gap:.35em;flex-wrap:wrap}

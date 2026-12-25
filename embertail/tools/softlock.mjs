@@ -16,6 +16,6 @@ for (const id of av.filter(a => /^\d+-\d+$/.test(a))) {
   const on = w => rest(w) && route.has(cell(w)) || w.state === 'win', all = [...spots.values()].filter((_, i) => i % parts === part), stuck = [], t0 = Date.now(); let n = 0;
   for (const w of all) { if (Date.now() - t0 > val('wall', 50) * 1000) break; n++; for (let i = 0; i < 500 && (w.P.sand || w.P.st !== 'play') && w.state === 'play'; i++) { w.P.hp = 3; S.stepWorld(w, i < 200 ? 0 : IN.J * (i & 8 ? 1 : 0)); calm(w); } w.hits = 0; w.ev = []; if (w.state !== 'play' || on(w)) continue; const [F] = fields(w);      // under quicksand: let it take its heart first
     let q = search(w, F, on, { secs: +val('secs', 3), weight: 2 }); if (!q.ok) q = search(w, F, on, { secs: 2 * val('secs', 3), weight: 1.2 }); if (!q.ok) q = travel(w, tg, done, { secs: +val('goal', 25) }); if (!q.ok) stuck.push(`${(w.P.x / T).toFixed(1)},${(w.P.y / T).toFixed(1)} → closest ${q.best} at ${q.at}`); }
-  console.log(id, stuck.length ? 'POSSIBLE SOFTLOCKS' : n < all.length ? 'ok (partly: give it more --wall)' : 'ok', `${n}/${all.length} spots tested`, `(route ${rc.length} cells)`); stuck.forEach(s => console.log('   ', s)); bad += stuck.length;
+  console.log(id, stuck.length ? 'POSSIBLE SOFTLOCKS' : n < all.length / 2 ? 'TOO FEW SPOTS TESTED: give it more --wall' : n < all.length ? 'ok (partly)' : 'ok', `${n}/${all.length} spots tested`, `(route ${rc.length} cells)`); stuck.forEach(s => console.log('   ', s)); bad += stuck.length || n < all.length / 2;
 }
 process.exit(bad ? 1 : 0);

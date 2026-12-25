@@ -12,7 +12,7 @@ for (const id of av) {
   if (new Set(warps.map(e => e.name).filter(Boolean)).size !== warps.filter(e => e.name).length) er.push('duplicate pipe/door names');
   if (!D.boss && n('check') < 1) er.push('no checkpoint'); if (cols > 90 && n('check') < 2 && !D.boss) wn.push('only one checkpoint for ' + cols + ' cols');
   for (const e of E) {
-    const c = Math.floor((e.x + e.w / 2) / T), r = Math.floor((e.y + e.h / 2) / T), t = r >= 0 ? L.tiles[r * L.w + c] : 0, inSolid = TF[t] & F_SOL && !['chain', 'cannon', 'laser', 'pipe', 'snap', 'gear', 'plat', 'bars'].includes(e.t);
+    const c = Math.floor((e.x + e.w / 2) / T), r = Math.floor((e.y + e.h / 2) / T), t = r >= 0 ? L.tiles[r * L.w + c] : 0, inSolid = TF[t] & F_SOL && !['chain', 'cannon', 'laser', 'pipe', 'snap', 'gear', 'plat', 'bars', 'bookworm'].includes(e.t);
     if (inSolid) er.push(`${e.t} inside solid at ${c},${r}`);
     if (['check', 'goal', 'door', 'bud', 'spring', 'sign', 'burr', 'roller', 'ram', 'spitter', 'grub', 'boost', 'brazier'].includes(e.t) && !e.free && !L.flow[r * L.w + c]) { const q = Math.floor((e.y + e.h + 2) / T), b = q < L.h ? L.tiles[q * L.w + c] : 0; if (!(TF[b] & (F_SOL | 2 | 4 | 32)) && !E.some(o => S.EN[o.t].kind === 'plat' && Math.abs(o.y - e.y - e.h) < 6 && o.x < e.x + e.w && o.x + o.w > e.x)) (e.t === 'grub' || e.t === 'spring' ? wn : er).push(`${e.t} floating at ${c},${r}`); }
   }

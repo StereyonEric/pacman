@@ -2,11 +2,11 @@
 // sim/zz_endless.js : the side modes, simulation side (endless run, boss rush, daily trial).
 // No clock, no dates, no chance of its own: everything follows from a seed.
 //   An endless run is a chain of ordinary compiled worlds ("stretches"):
-//     [the gate you came through] six chunks [camp: two charms, a berry, the next gate]
+//     [the gate you came through] six to ten chunks [camp: two charms, a berry, the next gate]
 //   Gate and ground are at the same height everywhere, so the hero runs from one world
 //   into the next without losing a step (runCarry). Memory stays that of one small stage.
 // ============================================================================
-const CHUNKS = [], RUN_H = 18, RUN_G = 5, RUN_N = 6;          // rows of a run, how many of them lie below the surface, chunks between two camps
+const CHUNKS = [], RUN_H = 18, RUN_G = 5, RUN_N = i => 6 + Math.min(4, Math.max(0, i - 2) >> 1);          // rows of a run, how many of them lie below the surface, chunks between two camps: six, from the fourth gate on slowly more, ten in the end
 // name · difficulty 1-4 · tag the land must carry, or its name ('' = at home everywhere) · blueprint (first and last three columns are plain ground, its surface in the third row from below)
 // · keys · {ph:'tick'|'jump'|'seal' how its phase blocks change, need:['foe'] left out while that foe does not exist, roof:1 solid above, g:rows below the surface if not 3, not:'moon turbo' trials it is left out of}
 function echunk(k, d, tag, txt, keys, o = {}) { CHUNKS.push({ k, d, tag, txt, keys: keys || {}, ph: o.ph || '', need: o.need || null, roof: o.roof || 0, g: o.g || 3, not: o.not || '' }); }
@@ -18,8 +18,9 @@ const RUNLAND = {
   void: [4, 'anti lava', 'jump'], magma: [4, 'lava'], nul: [4, 'anti moon', 'jump'], sun: [4, 'lava wind'],
 };
 const RUNPOW = ['plasma', 'frost', 'cloak', 'volt', 'terra', 'tide', 'echo'];
-// what a camp can offer: effects of W.ch (the shop's charms do the same), and two gifts that work at once
-const BOONS = ['keeper', 'blaze', 'kindle', 'luck', 'claw', 'feather', 'cushion', 'grip', 'tail', 'quake', 'magnet', 'fur', 'wind', 'heal', 'purse'];
+// what a camp can offer: effects of W.ch (the shop's charms do the same), and two gifts that work at once. Not the cushion: where pits cost nothing, a run would never end
+const BOONS = ['keeper', 'blaze', 'kindle', 'luck', 'claw', 'feather', 'grip', 'tail', 'quake', 'magnet', 'fur', 'wind', 'heal', 'purse'];
+const runSpeed = n => 1 + .03 * Math.min(n, 8) + .01 * clamp(n - 8, 0, 12);           // the whole game runs a little faster behind every gate, up to a third
 const runHash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 0x5bd1e995); return (h ^ h >>> 13) >>> 0; };
 const runRng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -27,7 +28,7 @@ const runRng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 
 const runRows = (txt, roof, g = 3) => { const r = txt.split('\n').filter(q => q.trim()), w = Math.max(...r.map(q => q.length)), o = r.map(q => q.padEnd(w, '.')); for (; g < RUN_G; g++) o.push(o[o.length - 1].replace(/[^.]/g, '#')); while (o.length < RUN_H) o.unshift((roof ? '#' : '.').repeat(w)); return o.join('\n'); };
 const RUNG = n => ('#'.repeat(n) + '\n').repeat(3), RUNGX = 18;                                          // plain ground; column of the open gate at the head of a stretch
 const runHead = n => n ? '.'.repeat(RUNGX) + 'A.@...\n' + RUNG(RUNGX + 6) : '........@....T..........\n' + RUNG(24);
-// the camp: a lantern, two gifts hanging too high to be taken by accident, a berry, the gate, and as much ground behind it as a screen can show
+// the camp: a lantern, two gifts hanging too high to be taken by accident, a berry (from the fourth camp on in every second one), the gate, and as much ground behind it as a screen can show
 const RUNCAMP = `
 ................................................................
 ................................................................
@@ -45,10 +46,10 @@ function runStretch(seed, n, owned, mod, only) {
   for (let i = 0; ; i++) {
     const R = runRng(runHash(seed + ':' + i)), tier = Math.min(4, 1 + Math.floor(i * .75)), pick = L => L[Math.floor(R() * L.length)];
     const land = pick(Object.keys(RUNLAND).filter(k => RUNLAND[k][0] <= tier && RUNLAND[k][0] >= tier - 2 && !last.includes(k))), [, tg, tk] = RUNLAND[land], tags = tg.split(' '); last.push(land); if (last.length > 5) last.shift();
-    const swap = tk || (i > 1 && R() < .4 ? pick(['tick', 'jump', 'seal']) : ''), lo = Math.min(3, .8 + i * .45), hi = Math.min(4, 1.5 + i * .6), L = [];
+    const swap = tk || (i > 1 && R() < .4 ? pick(['tick', 'jump', 'seal']) : ''), lo = Math.min(3.6, .8 + i * .5), hi = Math.min(4.4, 1.5 + i * .65), L = [];
     const pool = CHUNKS.filter(c => (!mod || !c.not.includes(mod)) && (!c.need || c.need.every(t => EN[t])) && (!c.tag || c.tag === land || tags.includes(c.tag)) && (!c.ph || c.ph === swap));
-    for (let j = 0; j < RUN_N; j++) {
-      const want = lo + (hi - lo) * j / (RUN_N - 1); let best = null, bs = 1e9;
+    for (let j = 0, N = RUN_N(i); j < N; j++) {
+      const want = lo + (hi - lo) * j / (N - 1); let best = null, bs = 1e9;
       for (const c of pool) { if (L.includes(c)) continue; const old = used.lastIndexOf(c.k), s = Math.abs(c.d - want) * 1.5 + R() * 1.6 + (old < 0 ? 0 : 2.4 - (used.length - old) * .08) - (c.tag === land ? 1.6 : c.tag ? .7 : 0) - (c.ph ? 1 : 0); if (s < bs) { bs = s; best = c; } }
       L.push(best); used.push(best.k); if (used.length > 24) used.shift();
     }
@@ -57,7 +58,7 @@ function runStretch(seed, n, owned, mod, only) {
     return {
       n, land, chunks: ch.map(c => c.k), boons: two, def: {
         id: 'run', name: '', world: 0, num: n + 1, theme: land, power: pick(RUNPOW), phase: swap === 'tick' ? { period: 2 } : swap || undefined, bloom: 9, h: RUN_H,
-        main: [[runRows(runHead(n)), { A: ['egate', { st: 2 }] }], ...ch.map(c => [runRows(c.txt, c.roof, c.g), c.keys]), [runRows(RUNCAMP), { E: ['boon', { k: two[0] }], F: ['boon', { k: two[1] }], G: ['egate', {}] }]],
+        main: [[runRows(runHead(n)), { A: ['egate', { st: 2 }] }], ...ch.map(c => [runRows(c.txt, c.roof, c.g), c.keys]), [runRows(n > 2 && n % 2 ? RUNCAMP.replace('+', '.') : RUNCAMP), { E: ['boon', { k: two[0] }], F: ['boon', { k: two[1] }], G: ['egate', {}] }]],
       },
     };
   }

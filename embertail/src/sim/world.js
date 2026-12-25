@@ -31,7 +31,7 @@ function initHazards(W) {
   if (W.rise && W.cp.n && riseAt(W, W.cp.x)) W.rise.y = Math.min(W.L.h * T, Math.max(W.rise.y, 0), W.cp.y + 9 * T) || W.rise.y;
   if (W.rise && W.cp.n && riseAt(W, W.cp.x)) W.rise.y = Math.max(W.cp.y + 10 * T, W.rise.to);
   if (W.wall && W.cp.n) { W.wall.x = W.cp.x - 15 * T; W.wall.trig = Math.max(W.wall.trig, W.cp.x + 10); }   // the chaser waits for your first step to the right
-  W.calm = W.cp.n && (W.rise || W.wall) ? 1 : 0;                  // back at a checkpoint the chase waits for your first input
+  W.calm = 1;                                                    // at the start and back at a checkpoint the chase waits for your first input, and nothing hurts you
 }
 const riseAt = (W, x) => W.rise.a1 === undefined || x > W.rise.a0 && x < W.rise.a1;
 // through a door or pipe: a chasing wall never follows into another room. Back on the main road it waits 15 tiles behind for your first step
@@ -215,7 +215,7 @@ function bonk(W, c, r, how) {
 const bossWon = W => { if (W.arena === 2) return 1; const b = W.arena === 1 && bossOf(W); return b && b.dying ? 1 : 0; };   // the last blow has landed: nothing can take the win away
 function hurt(W, src, fromX) {
   const P = W.P;
-  if (P.inv > 0 || P.over > 0 || P.roll > 0 || P.st !== 'play' || W.state !== 'play' || bossWon(W)) return 0;
+  if (P.inv > 0 || P.over > 0 || P.roll > 0 || P.st !== 'play' || W.state !== 'play' || W.calm || bossWon(W)) return 0;          // calm: nothing touches you until you make the first move
   P.hook = 0; P.rail = 0;
   W.hits++; W.combo = 0; W.comboT = 0; W.streak = 0;
   if (P.pow) { emit(W, 'hurt', P.x + 5, P.y + 8, { lost: P.pow, src }); if (W.ch.grip && !P.grip) P.grip = 1; else { P.pow = null; P.grip = 0; } }
@@ -386,9 +386,10 @@ function stepHero(W, inp) {
   P.ice = 0; P.conv = 0; let landed = 0; const vy0 = P.vy;
   if (wasG && P.vy >= 0 && P.dashT <= 0 && glue(W, P, dxm)) { landed = 1; }
   else {
-    const res = moveY(W, P, P.vy * DT, P.drop > 0);
+    const y0 = P.y, res = moveY(W, P, P.vy * DT, P.drop > 0);
     if (res > 0) landed = 1;
     else if (res < 0) headBump(W, P);
+    else if (P.vy < 0) hidBump(W, P, y0);
   }
   if (!landed) { landed = platLand(W, P, vy0); if (!landed && RL.length && P.vy >= 0 && P.nt <= 0 && !MIR && P.drop <= 0 && railLand(W, P, dxm)) return; } else P.ride = 0;
   if (landed) {
@@ -420,6 +421,11 @@ function headBump(W, P) {
   const a = Math.floor((P.x + 5) / T), order = [a, Math.floor((P.x + 1) / T), Math.floor((P.x + 9) / T)]; let hit = 0;
   for (const c of order) if (sol(W, c, r)) { hit = bonk(W, c, r, 'head'); break; }
   emit(W, 'bonk', P.x + 5, P.y, { hit }); P.vy = hit ? 30 : 20; P.cut = 0; P.jumping = 0; if (P.dashT > 0 && P.dy < 0) P.dashT = 0;
+}
+// an unseen box lets everything through, except a head that comes from below
+function hidBump(W, P, y0) {
+  const r = Math.floor(P.y / T), y = (r + 1) * T; if (y0 < y - EPS) return;
+  for (const x of [5, 2, 8]) { const c = Math.floor((P.x + x) / T); if (tAt(W, c, r) !== HIDDEN) continue; P.y = y; emit(W, 'bonk', P.x + 5, y, { hit: bonk(W, c, r, 'head') }); P.vy = 30; P.cut = 0; P.jumping = 0; if (P.dashT > 0 && P.dy < 0) P.dashT = 0; return; }
 }
 function poundLand(W, P) {
   const r = Math.floor((P.y + 15.5) / T), a = Math.floor((P.x + 1) / T), b = Math.floor((P.x + 9) / T); let through = 0;
@@ -513,7 +519,7 @@ function stepWorld(W, inp) {
     if (k !== W.phase) { W.phase = k; W.phT = 9; emit(W, 'phase', P.x, P.y, { p: k }); }
   }
   if (W.bloomT > 0) { W.bloomT -= DT; if (W.bloomT <= 0) { W.bloomT = 0; emit(W, 'bloomEnd', P.x, P.y); } }
-  if (W.calm && inp) W.calm = 0;
+  if (W.calm && inp) { W.calm = 0; if (P.inv < .9 && W.ents.some(e => !e.dead && Math.abs(e.x + e.w / 2 - P.x - 5) < 48 && Math.abs(e.y + e.h / 2 - P.y - 7) < 48 && ['foe', 'haz', 'shot'].includes(EN[e.t].kind))) P.inv = .9; }
   if (W.rise && !W.calm && riseAt(W, P.x)) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && P.st !== 'bubble' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : far < 5.5 * T ? .4 : 1) * DT); } }
   if (W.wall && !W.calm) { const V = W.wall; if (!V.on) { if (P.x > V.trig) { V.on = 1; V.x = Math.max(V.x, P.x - 13 * T); emit(W, 'wallStart', P.x, P.y); } } else if (P.st === 'play') { const far = P.x - V.x; V.x = Math.min(V.to, V.x + V.spd * (far > 9.5 * T ? 2.4 : far < 7 * T ? .45 : 1) * DT); } }
   P.px = P.x; P.py = P.y; P.rvy = 0;

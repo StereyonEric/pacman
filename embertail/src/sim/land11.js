@@ -190,7 +190,7 @@ function voltWalk(W, e, x, sp) { const d = x - e.x; e.vx = Math.abs(d) < 3 ? 0 :
 // GUARDIAN  O.R.A.C.L.E. — a smug eye as big as a house that finishes your sentences, and panics the first time you do something it did not foresee.
 // It computes where you WILL be (oraGuess: your speed × the seconds until it fires) and burns that spot. Keep going and it is right; stop or turn and it is wrong.
 // Run at a wall and it believes you will run on THROUGH the wall: if the relay there is lit it shoots its own relay, the charge comes home, it drops out of its gantry with the lid open (st 7).
-// hp 9: its own charge costs it .5, your stomp 1, so two rounds per phase. 1 single guesses, low scan bars, both relays · 2 your whole path in three guesses, low/high bars, every other future at once (columns), only ONE relay lit, they take turns
+// hp 8: its own charge costs it 1, your stomp 1: two rounds in phase 1, then one each if you never waste an opening. 1 single guesses, low scan bars, both relays · 2 your whole path in three guesses, low/high bars, every other future at once (columns), only ONE relay lit, they take turns
 //   · 3 it runs laps on its own rail behind the walls and bursts out of a hatch across the floor; a hard-light grind rail switches on for you
 // st 0 idle · 1 guessing (marks) · 2 scan bars · 3 columns · 4 runs to the end of the gantry, into the hatch (e.fd 1→0 = how far out of a hatch it is) · 5 lap (e.wp) · 6 falls · 7 OPEN 3.4 s · 8 climbs home 1.2 s · 9 new phase 1.9 s
 // ============================================================================
@@ -236,13 +236,13 @@ EN.oraMark = {
 };
 // both relays are lit (the one just burnt out rests until the next volley is over). In phase 2 they take turns, and the change shows as soon as a volley is over
 const oraTurn = (W, b, s) => { b.lit = s; for (const o of W.ents) if (o.t === 'oraRelay') { const on = (b.ph || 1) !== 2 || o.s === s ? 1 : 0; if (on && !o.on) emit(W, 'orbBack', o.x + 5, o.y + 40); o.on = on; } };
-function oraOver(W, b, m) { const A = arenaOf(W), r = oraLit(W, m.rl); oraTurn(W, b, -m.rl); r.on = 0; r.st = 1; r.tm = 0; const x = m.x + 5, y = m.y + 7, bx = b.x + 28, by = b.y + 28; oraWipe(W); if (b.ph === 3) oraRails(W, 0); b.st = 6; b.tm = 0; b.vy = 0; b.hitT = 0; bossDmg(W, b, .5, bx, b.y); b.hitT = .35; emit(W, 'crush', x, y); emit(W, 'zap', x, y, { pts: [x, y, (x + bx) / 2, Math.min(y, by) - 20, bx, by], n: 1 }); }
+function oraOver(W, b, m) { const A = arenaOf(W), r = oraLit(W, m.rl); oraTurn(W, b, -m.rl); r.on = 0; r.st = 1; r.tm = 0; const x = m.x + 5, y = m.y + 7, bx = b.x + 28, by = b.y + 28; oraWipe(W); if (b.ph === 3) oraRails(W, 0); b.st = 6; b.tm = 0; b.vy = 0; b.hitT = 0; bossDmg(W, b, 1, bx, b.y); b.hitT = .35; emit(W, 'crush', x, y); emit(W, 'zap', x, y, { pts: [x, y, (x + bx) / 2, Math.min(y, by) - 20, bx, by], n: 1 }); }
 // a bar of light that sweeps the room. hi 0: 26 px tall, jump it · hi 1: from the ceiling to 32 px above the floor, stay down
 EN.oraBar = { kind: 'haz', w: 10, h: 26, m: 2, boss: 1, upd(W, e) { const A = arenaOf(W), t0 = e.tm; e.tm += DT; if (e.tm < e.warn) return; if (t0 < e.warn) { e.st = 1; emit(W, 'laser', e.x + 5, e.y + e.h - 10, { st: 2 }); } e.x += e.dir * 165 * DT; if (e.dir > 0 ? e.x > A.x1 - 28 : e.x < A.x0 + 18) { e.dead = 1; emit(W, 'laserOff', e.x + 5, e.y + e.h - 10, { st: 0 }); } }, hit(W, e) { if (e.st) hurt(W, 'laser', e.x + 5 - e.dir * 4); } };
 // a column from gantry to floor. st 0 marked (e.warn) · 1 burning .28 s · 2 afterglow .25 s
 EN.oraCol = { kind: 'haz', w: 26, h: 160, m: 3, boss: 1, upd(W, e) { e.tm += DT; const k = e.tm - e.warn; if (k > 0 && !e.st) { e.st = 1; if (e.snd) emit(W, 'laser', e.x + 13, e.y + e.h, { st: 2 }); } if (k > .28) e.st = 2; if (k > .53) e.dead = 1; }, hit(W, e) { if (e.st === 1) hurt(W, 'laser', e.x + 13); } };
 EN.bossOracle = {
-  kind: 'boss', name: 'O.R.A.C.L.E.', title: 'It Knew You Would Come', w: 56, h: 46, hp: 9, m: 2,
+  kind: 'boss', name: 'O.R.A.C.L.E.', title: 'It Knew You Would Come', w: 56, h: 46, hp: 8, m: 2,
   upd(W, e, P) {
     const A = arenaOf(W), F = A.y1 - 3 * T, C = (A.x0 + A.x1) / 2, yT = A.y0 + ORA_Y, yB = F - e.h, ph = e.ph || 1, cx = e.x + 28; bossPen(W, P);
     if (e.go === undefined) { e.go = 0; e.y = yT; e.x = C - 28; e.n = 0; e.lit = 1; e.fd = 1; }

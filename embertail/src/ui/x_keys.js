@@ -66,7 +66,7 @@ if (uiO.settings && uiO.settings.body) {
 const KEYSC = { J: '#ffc06a', A: '#8fe8ff', F: '#ffa8f2' }, KEYSF = "900 7.4px ui-rounded,'SF Pro Rounded',Nunito,Quicksand,Roboto,system-ui,sans-serif", KEYSF0 = KEYSF.replace('900', '700');
 // text → words; a word is a list of parts: [text, action or ''] or [null, action] = its picture
 function keysWords(s) {
-  const seen = {}, on = (w, a, i) => { const pre = s.slice(0, i), post = s.slice(i + w.length), verb = /(press|push|hold|holding|tap|use)\s+$/i.test(pre); if (/[a-z]/.test(w[0])) return 'JAF'.includes(a) && verb; if (a === 'J' || a === 'A') return 1; if (a === 'F') return verb || /^ button/i.test(post); return verb || /(then|steer|keep|pull|and|or|\+)\s+$/i.test(pre) || !pre && /^ (in mid-air|on a|to )/.test(post); };
+  const seen = {}, on = (w, a, i) => { const pre = s.slice(0, i), post = s.slice(i + w.length), verb = /(press|push|hold|holding|tap|use)\s+$/i.test(pre); if (/[a-z]/.test(w[0])) return 'JAF'.includes(a) && verb; if (a === 'J' || a === 'A') return 1; if (a === 'F') return verb || /^ button/i.test(post); return verb || /(then|steer|keep|pull|with|and|or|\+)\s+$/i.test(pre) || /^ (lets go|drops)/.test(post) || !pre && /^ (in mid-air|on a|to )/.test(post); };
   const t = s.replace(/\{([LRUDJAF])\}|\b(jump|dash|power|up|down|left|right)\b/gi, (m, tok, w, i) => { if (tok) return '\u0001' + tok; const a = { j: 'J', d: /^da/i.test(w) ? 'A' : 'D', p: 'F', u: 'U', l: 'L', r: 'R' }[w[0].toLowerCase()]; if (!on(w, a, i) || seen[a]) return m; seen[a] = 1; return '\u0002' + a + w + '\u0003' + (Input.kind === 'touch' && KEYSC[a] ? '' : '\u0001' + a); });
   return t.split(' ').map(w => { const o = []; let k = '', cur = ''; const cut = () => { if (cur) o.push([cur, k]); cur = ''; }; for (let i = 0; i < w.length; i++) { const c = w[i]; if (c === '\u0001') { cut(); o.push([null, w[++i]]); } else if (c === '\u0002') { cut(); k = w[++i]; } else if (c === '\u0003') { cut(); k = ''; } else cur += c; } cut(); return o; });
 }
@@ -77,7 +77,11 @@ function keysLines(s, key) {                       // tightest box with the fewe
   const wrap = mx => { const l = [[]]; let x = 0; for (const w of W) { if (x && x + sp + w.w > mx) { l.push([]); x = 0; } if (x) x += sp; l[l.length - 1].push([w, x]); x += w.w; l[l.length - 1].w = x; } return l; };
   let mx = s.length > 60 ? 164 : 136, l = wrap(mx); for (let m = mx - 4; m > 40; m -= 4) { const q = wrap(m); if (q.length > l.length || q.some(r => r.w > m)) break; l = q; } L = { l, w: Math.max(...l.map(q => q.w || 0)) }; keysL.set(key, L); return L;
 }
+// the words wait until doors, lamp posts and rails are painted, so that none of them stands in the text; foes and Cinder still pass in front
+const keysQ = [], keysOut = g => { for (const [S, X, Y, k, o, bw, bh] of keysQ) { g.save(); g.globalAlpha = Math.min(1, o * 1.3); g.translate(X, Y); g.scale(k, k); put(g, S, -bw / 2 - 4, -bh - 9); g.restore(); } keysQ.length = 0; };
 if (DRAW.sign) {
+  for (const t in DRAW) if (EN[t] && ORDER[EN[t].kind] > 3) { const f = DRAW[t]; DRAW[t] = (g, ...a) => { if (keysQ.length && g !== NOG) keysOut(g); f(g, ...a); }; }
+  const hero = Hero.draw; Hero.draw = function (g, ...a) { if (keysQ.length) keysOut(g); return hero.call(this, g, ...a); };
   const post = DRAW.sign, bare = { t: 'sign', id: 0, s: '', k: '' }, ez = { id: '' }; DRAW.sign = (g, e, W, x, y, t) => {
     g.save(); bare.id = e.id; bare.x = e.x; bare.y = e.y; post(g, bare, W, x, y, t); g.restore(); if (!e.s) return;
     const P = W.P || {}, cx = x + 8, on = P.st === 'play' && Math.abs(P.x + 5 - cx) < 68 && Math.abs(P.y + 8 - y) < 76 ? 1 : 0; ez.id = 'k' + e.id; const o = objEase(W, ez, on, 11); if (o < .03) return;
@@ -86,6 +90,6 @@ if (DRAW.sign) {
       g.translate(4, 4); objR(g, 0, 0, bw, bh, 6); objS(g, '#ffd27a', 2.6); objP(g, bw / 2 - 4.5, bh - 1, bw / 2, bh + 5.4, bw / 2 + 4.5, bh - 1); objS(g, '#ffd27a', 2.6); objF(g, '#1b1230'); objR(g, 0, 0, bw, bh, 6); objF(g, objG(g, 0, 0, 0, bh, '#2c2048', '#1b1230')); g.textBaseline = 'middle';
       L.l.forEach((ln, i) => { const y0 = 4 + lh * (i + .5), x0 = (bw - ln.w) / 2; for (const [w, wx] of ln) for (const [q, a, px] of w.ps) { if (q === null) { g.save(); g.translate(x0 + wx + px, y0 - KEYSH / 2 - .2); hudCtl(g, a, KEYSH); g.restore(); } else { g.font = KEYSC[a] ? KEYSF : KEYSF0; g.fillStyle = KEYSC[a] || '#fff6e0'; g.fillText(q, x0 + wx + px, y0 + .3); } } });
     });
-    const vw = V.vw / V.zoom, X = clamp(cx, V.x + bw / 2 + 8, V.x + vw - bw / 2 - 8), Y = Math.max(y - 13 + Math.sin(t * 2) * .8, V.y + bh + 30), k = .7 + .3 * o; g.save(); g.globalAlpha = Math.min(1, o * 1.3); g.translate(X, Y); g.scale(k, k); put(g, S, -bw / 2 - 4, -bh - 9); g.restore(); objLight(X, Y - bh / 2, bw * .62, '#ffe0b0', .75 * o);
+    const vw = V.vw / V.zoom, X = clamp(cx, V.x + bw / 2 + 8, V.x + vw - bw / 2 - 8), Y = Math.max(y - 13 + Math.sin(t * 2) * .8, V.y + bh + 30), k = .7 + .3 * o; if (g !== NOG) keysQ.push([S, X, Y, k, o, bw, bh]); objLight(X, Y - bh / 2, bw * .62, '#ffe0b0', .75 * o);
   };
 }

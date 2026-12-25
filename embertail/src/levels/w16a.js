@@ -1085,7 +1085,7 @@ ${w16Rock(27, 18)}`, { K: ['ashknight', { d: -1 }], D: ['door', { name: 'sin', t
 
 // He has put out every light in the house for a thousand years. Learn how long a bowl burns before you meet him.
 stage('16-4', {
-  name: 'The Cold Throne', theme: 'sun', power: 'volt', h: 24, dark: .3, boss: 'capRegent', idea: 'He puts out every light. Keep three alight',
+  name: 'The Ash Regent', theme: 'sun', power: 'volt', h: 24, dark: .45, boss: 'capRegent', idea: 'He puts out every light. Keep three alight',
   main: [
     // — the forecourt: one cold bowl, one shut gate. Somebody left the awnings out (relic 1)
     [`
@@ -1129,10 +1129,10 @@ ${w16Rock(40, 7)}
 .....=====...o.....o....=====...########
 ..................................jj....
 ..................................jj....
-..A.............a...K.............jj....
+..A..........a.......K............jj....
 ########################################
 ########################################
-########################################`, { a: ['brazier', { g: 1, dur: 12 }], j: ['bars', { g: 1 }], A: ['sign', { s: 'These burn down. Keep all three alight!' }], K: ['ashknight', { d: -1 }] }],
+########################################`, { a: ['brazier', { g: 1, dur: 18 }], j: ['bars', { g: 1 }], A: ['sign', { s: 'These burn down. Keep all three alight!' }], K: ['ashknight', { d: -1, post: 1 }] }],
     // — two doors: the great hall, and the store where the candles wait. Then his
     [`
 ${w16Rock(31, 7)}
@@ -1156,7 +1156,7 @@ ${w16Rock(31, 7)}
     ARENAS.capRegent],
   rooms: {
     // from ring to ring, and every dash lights a lamp. One swing back and up: relic 2
-    hall: { name: 'Hall of Chandeliers', dark: .45, fill: '#', main: [
+    hall: { name: 'Hall of Chandeliers', dark: .55, fill: '#', main: [
     [`
 ##############################################################################
 ##############################################################################
@@ -1181,10 +1181,10 @@ ${w16Rock(31, 7)}
 ###########.............###.............###.............###...################
 ###########...g.......Y.###...s.......Y.###...g.......Y.###.Y.################
 ##############################################################################
-##############################################################################`, { j: ['bars', { g: 2 }], D: ['door', { name: 'h0', to: 'hin' }], A: ['sign', { s: 'Dash lets go of a ring, straight through a lamp' }], a: ['brazier', { g: 2, dur: 16 }], E: ['door', { to: 'hout' }], Y: ['spring', { pw: 1.2 }] }],
+##############################################################################`, { j: ['bars', { g: 2 }], D: ['door', { name: 'h0', to: 'hin' }], A: ['sign', { s: 'Dash lets go of a ring, straight through a lamp' }], a: ['brazier', { g: 2, dur: 24 }], E: ['door', { to: 'hout' }], Y: ['spring', { pw: 1.2 }] }],
     ] },
     // three lost embers: they queue up behind you and find the bowls by themselves (relic 3)
-    store: { name: 'Candle Store', dark: .5, fill: '#', main: [
+    store: { name: 'Candle Store', dark: .62, fill: '#', main: [
     [`
 ######################################################
 ######################################################

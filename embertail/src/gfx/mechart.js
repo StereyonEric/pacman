@@ -182,6 +182,16 @@ const mechBraz = (K, gr, lit) => spr('mkbraz' + K + gr + lit, 26, 24, g => {
   g.beginPath(); g.moveTo(-9.6, -15); g.quadraticCurveTo(-8, -7, 0, -7); g.quadraticCurveTo(8, -7, 9.6, -15); g.closePath(); objInk(g, objG(g, -9, 0, 9, 0, m[0], m[1], m[2]), th.edge, 2.4); objR(g, -10.4, -17.2, 20.8, 3.6, 1.7); objInk(g, objG(g, 0, -17, 0, -13, mix(m[0], '#ffffff', .4), m[1]), th.edge, 2.2); g.save(); g.translate(0, -10.8); objP(g, 0, -2.4, 1.9, 0, 0, 2.4, -1.9, 0); objInk(g, lit ? c[2] : c[1], th.edge, 1.4); g.restore();
   objE(g, 0, -16.8, 7.6, 1.6); objF(g, lit ? c[1] : '#1a1420'); if (!lit) for (const [X, Y] of [[-4, -17.6], [0, -18.2], [4, -17.5]]) { objE(g, X, Y, 2.7, 1.7, X * .1); objInk(g, '#4a3a40', '#1a1018', 1.2); }
 });
+// a copper grate in the floor; while it breathes, a soft column of steam stands on it
+const ventS = n => spr('ob:vent' + n, n * T + 4, 12, g => {
+  const w = n * T - 4; g.translate(4, 3); objR(g, -2.2, -1.4, w + 4.4, 9, 2.4); objF(g, '#1c0f1c'); objR(g, -1, -.2, w + 2, 6.4, 1.6); objF(g, objG(g, 0, 0, 0, 6, '#f2b478', '#b86a3c', '#6c3524'));
+  for (let i = 0; i < n * 3; i++) { objR(g, 2 + i * (w - 4) / (n * 3), 1.3, (w - 4) / (n * 3) - 1.8, 3, .9); objF(g, '#2a1216'); } g.fillStyle = 'rgba(255,236,206,.75)'; g.fillRect(0, .1, w, .7);
+}), ventP = () => spr('ob:ventp', 26, 26, g => { g.fillStyle = objRG(g, 13, 13, 13, 'rgba(255,255,255,.62)', 'rgba(244,240,255,.26)', 'rgba(232,228,255,0)'); g.fillRect(0, 0, 26, 26); });
+DRAW.steamvent = (g, e, W, x, y, t) => {
+  const n = e.n || 3, H = (e.hgt || 9) * T, k = (((W.t + (e.ph || 0)) % e.per) + e.per) % e.per, on = k < e.on, a = on ? Math.min(1, k * 7, (e.on - k) * 5) : 0, cx = x + e.w / 2; put(g, ventS(n), x - 4, y - 3);
+  if (a > 0) { const S = ventP(), m = n * 5; for (let i = 0; i < m; i++) { const h = (i * .618) % 1, u = (t * (1.1 + h * .5) + h * 5 + i / m) % 1; g.globalAlpha = a * Math.min(1, u * 8, (1 - u) * 2.4) * .8; putC(g, S, cx + (h - .5) * (e.w - 10) + Math.sin(t * 3 + i * 2) * 2.4, y - 4 - u * (H - 10), .62 + u * .9); } g.globalAlpha = 1; objGlow(g, cx, y, 26, '#ffd9b0', a * .35); }
+  else if (e.per - k < .62) { const S = ventP(); for (let i = 0; i < 3; i++) { const u = (t * 2.2 + i / 3) % 1; g.globalAlpha = (1 - u) * .8; putC(g, S, cx + (i - 1) * 9, y - 2 - u * 12, .3 + u * .3); } g.globalAlpha = 1; }
+};
 DRAW.bars = () => {};                                // tiles.js draws them, as one gate
 // in the city they are dynamos: a coil under a globe. Asleep = an outlined bolt, awake = arcs around the globe
 const mechDyn = (gr, lit) => spr('mkdyn' + gr + lit, 26, 32, g => {

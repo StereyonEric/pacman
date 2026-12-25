@@ -1,7 +1,7 @@
 // ============================================================================
 // ui/x_modes.js : side modes. Endless Ember, Daily Trial, Boss Rush.
 // A mode is Game.run (see main.js): it builds worlds under the id 'run' and keeps its results in Save.d.rec
-// (whole numbers only): eScore eDist eRuns eLand · dDay dStk dTop dN dBest dTry · rN rT rH (Boss Rush: foes, ms, hits)
+// (whole numbers only): eScore eDist eRuns eLand · dDay dStk dTop dN (won: last day, days in a row, longest row, total) dTry dBest (tried: day, best) dOn dSt (the trial of day dOn: stage number + 1, 0 = road) · rN rT rH (Boss Rush: foes, ms, hits) · cN cI cT cH cF cC (a round that waits: foes in it, next foe, ms, hits, falls, coins)
 // ============================================================================
 const MOD_INFO = { glass: ['Glass', 'One heart, no more'], moon: ['Moonlight', 'You weigh half as much'], turbo: ['Tailwind', 'You run faster'], dark: ['Lights Out', 'Only embers and lanterns glow'] };
 // what a camp can offer. Charms look as they do on the garland (ui/x_charms.js); the short line is for reading while you run
@@ -17,6 +17,7 @@ const BOONA = {
 };
 for (const k in BOON_INFO) HUDA['boon_' + k] = g => { const [a, b, d] = boonC(k), A = BOONA[k] || typeof CHMA !== 'undefined' && CHMA[k]; uiDisc(g, HUDINK, 16, 16, 15.4); const r = g.createRadialGradient(12, 10, 1, 16, 16, 14); r.addColorStop(0, a); r.addColorStop(.55, b); r.addColorStop(1, d); g.fillStyle = r; g.beginPath(); g.arc(16, 16, 13.4, 0, TAU); g.fill(); g.save(); g.translate(16, 16); g.scale(.62, .62); g.translate(-16, -16); if (A) A(g); else { hudStarP(g, 16, 17, 12, 5); g.fillStyle = '#fff'; g.fill(); } g.restore(); };
 const landName = k => (THEMES[k] || {}).name || '';
+const runCnt = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const runNum = n => Math.round(n).toLocaleString('en');
 const runRec = (k, v) => { const R = Save.d.rec; if (!(R[k] >= v)) { R[k] = Math.round(v); return 1; } return 0; };
 const runHearts = () => ({ maxHp: Save.d.opts.assist ? 5 : 3, assist: Save.d.opts.assist });
@@ -51,8 +52,10 @@ const RUNBASE = {
     if (Game.paused || W.state === 'win') return; g.setTransform(HUDV.R, 0, 0, HUDV.R, 0, 0); g.globalAlpha = clamp(HUDZ.intro * 3 - .2, 0, 1); this.info(g, W, HUDV.W - V.sa.r / HUDV.k - 122, V.sa.t / HUDV.k + 22, dt); g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0);
   }, info() {},
   acts: [['retry', 'replay', 'Start over']], stats() { return ''; },
+  ask() { return ''; },          // ask('quit' | 'retry'): what would be lost by leaving or starting over: then the pause menu asks first
   pauseHtml() {
-    return `<div class="ovl dimmed pause fadein"><div class="panel menu in"><div class="row" style="margin-bottom:.75em"><div class="h h1">Paused</div></div><div class="grid2">${uiBtn('resume', 'play', 'Resume', 'pri wide def big')}${this.acts.map(a => uiBtn(...a)).join('')}${uiBtn('open:layout', 'hand', 'Controls')}${uiBtn('open:settings', 'gear', 'Settings')}${uiBtn('quit', 'flag', this.quitTxt || 'Leave', 'ghost')}<div class="row">${uiBtn('mute', uiOpts().mute ? 'mute' : 'sound', '', 'round ghost', 'aria-label="Mute"')}${uiCanFull() ? uiBtn('full', 'full', '', 'round ghost', 'aria-label="Fullscreen"') : ''}</div></div></div>
+    const ask = k => (this.ask(k) ? 'ask:' : '') + k;
+    return `<div class="ovl dimmed pause fadein"><div class="panel menu in"><div class="row" style="margin-bottom:.75em"><div class="h h1">Paused</div></div><div class="grid2">${uiBtn('resume', 'play', 'Resume', 'pri wide def big')}${this.acts.map(a => uiBtn(a[0] === 'retry' ? ask('retry') : a[0], a[1], a[2])).join('')}${uiBtn('open:layout', 'hand', 'Controls')}${uiBtn('open:settings', 'gear', 'Settings')}${uiBtn(ask('quit'), 'flag', this.quitTxt || 'Leave', 'ghost')}<div class="row">${uiBtn('mute', uiOpts().mute ? 'mute' : 'sound', '', 'round ghost', 'aria-label="Mute"')}${uiCanFull() ? uiBtn('full', 'full', '', 'round ghost', 'aria-label="Fullscreen"') : ''}</div></div></div>
       <div class="col in" style="gap:.7em;animation-delay:.06s"><div class="dim h" style="font-size:1em">${this.name}</div>${this.stats()}</div></div>`;
   },
 };
@@ -70,15 +73,18 @@ function endlessRun(o = {}) {
   return Object.assign(Object.create(RUNBASE), {
     kind: 'endless', name: 'Endless Ember', quitTxt: 'End the run', acts: [['retry', 'replay', 'New run']], o, mods: o.mods || {}, W: null,
     world() {
-      if (Game.W && Game.W === this.W) this.keep(Game.W); this.seed = o.seed || this.fixed || 'e' + Math.floor(Math.random() * 1e9).toString(36); this.n = 0; this.base = 0; this.top = 0; this.sp = 1; this.nx = null; this.done = 0; this.flag = 0; this.old = { s: Save.d.rec.eScore || 0, m: Save.d.rec.eDist || 0 }; this.x0 = 0;
+      if (Game.W && Game.W === this.W) this.keep(Game.W); this.seed = o.seed || this.fixed || 'e' + Math.floor(Math.random() * 1e9).toString(36); this.n = 0; this.base = 0; this.top = 0; this.sp = runSpeed(0); this.bk = 0; this.nx = null; this.done = 0; this.flag = 0; this.pay = null; this.old = { s: Save.d.rec.eScore || 0, m: Save.d.rec.eDist || 0 }; this.x0 = 0;
       const q = runStretch(this.seed, 0, {}, this.mod()); this.land = q.land; return this.W = this.make(q, runHearts());
     },
     mod() { return this.mods.moon ? 'moon' : this.mods.turbo ? 'turbo' : ''; },
     make(q, h) { const L = runCompile(q.def); L.def.name = o.day ? 'Daily Trial' : 'Endless Ember'; if (this.mods.dark) runDark(L); const W = newWorld(L, { ...h, mods: this.mods }); this.gx = L.ents.find(e => e.t === 'egate' && !e.st).x + 8; return W; },
     began(W) { this.x0 = W.P.x + 5; HUDZ.goal = o.day ? this.sub : this.old.m ? `Your best: ${runNum(this.old.m)} m` : 'How far can one ember run?'; },
+    ask() { return !o.day && this.dist() >= 300 ? `You are ${runNum(this.dist())} m into this run. Its best marks are kept, but the run itself ends here.` : ''; },
     dist() { return Math.floor(this.top); }, score(W) { return W.score + this.dist() * 10; },
     step(W) {
       const P = W.P, m = this.base + (P.x + 5 - this.x0) / T; if (m > this.top) { this.top = m; if (!this.flag && !o.day && this.old.m > 20 && m > this.old.m) { this.flag = 1; HUD.say('Further than ever!', 'relic', 'gold', 2.4); AU.sfx('star', { n: 3 }); } }
+      if (this.bk !== this.n && P.x > this.x0 + 6 * T) { this.bk = this.n; Game.bank(); }      // the coins of the last stretch are safe, a moment after the gate
+      if (o.day && !this.pay && this.dist() >= o.goal) { this.pay = dailyDone(o, 1, this.dist()); HUD.say('Trial passed! Run on as far as you like', 'relic', 'gold', 3.2); AU.sfx('star', { n: 4 }); }      // counts at once, whatever happens now
       if (P.st === 'dead' && P.sT > 1) { this.end(W); return 1; } return 0;
     },
     event(e, W) {
@@ -95,7 +101,7 @@ function endlessRun(o = {}) {
     },
     next(W) {
       this.prep(W, 1); const N = this.nx, B = N.W, own = W.ch, two = runBoons(this.seed, this.n + 1, own); this.base += (this.gx - this.x0) / T; let i = 0; for (const e of B.ents) if (e.t === 'boon') e.k = two[i++];
-      const dx = runCarry(W, B); this.x0 = B.P.x + 5 - (W.P.x + 5 - this.gx); this.gx = N.gx; this.nx = null; this.n++; this.land = N.q.land; this.W = B; this.sp = Math.min(1.24, 1 + .03 * this.n); AU.sfx('warp');
+      const dx = runCarry(W, B); this.x0 = B.P.x + 5 - (W.P.x + 5 - this.gx); this.gx = N.gx; this.nx = null; this.n++; this.land = N.q.land; this.W = B; this.sp = runSpeed(this.n); AU.sfx('warp');
       V.x0 += dx; V.tx += dx; V.x += dx; for (let k = 0; k < fxN; k++) fxA[k].x += dx; for (const L of [fxO, HR.dots, HR.hist]) for (const q of L) q.x += dx; for (const q of fxT) if (q.k !== 'w') q.x += dx; for (const k of ['x', 'lx']) if (HR[k] !== undefined) HR[k] += dx; HR.ok = 0;
       Game.swap(B); if (N.ch && N.s === V.s) for (const [k, c] of N.ch) { c.u = V.t; CH.set(k, c); } HUD.say(`${landName(this.land)}`, 'flame', 'gold', 2.2); this.keep(B);
     },
@@ -109,12 +115,12 @@ function endlessRun(o = {}) {
     },
     stats() { const W = Game.W; return `<div class="h" style="font-size:1.75em;color:#fff">${landName(this.land)}</div>${runStat(uiIcon('flag'), runNum(this.dist()) + ' m')}${runStat(uiImg('relic'), runNum(this.score(W)))}${runStat(uiImg('coin'), W.coinsGot)}<div class="row" style="flex-wrap:wrap;max-width:14em">${Object.keys(W.ch).filter(k => BOON_INFO[k]).map(k => uiImg('boon_' + k)).join('')}</div>`; },
     // kept at every gate, on leaving and when the page goes away; the same run may be kept many times
-    keep(W) { const R = Save.d.rec; if (o.day) return; if (!this.done && this.dist() > 5) { this.done = 1; R.eRuns = (R.eRuns || 0) + 1; } runRec('eScore', this.score(W)); runRec('eDist', this.dist()); runRec('eLand', this.n + 1); Save.write(); },
+    keep(W) { const R = Save.d.rec; if (o.day) { if (this.dist() > 5) dailyDone(o, 0, this.dist()); return; } if (!this.done && this.dist() > 5) { this.done = 1; R.eRuns = (R.eRuns || 0) + 1; } runRec('eScore', this.score(W)); runRec('eDist', this.dist()); runRec('eLand', this.n + 1); Save.write(); },
     quit(W) { this.end(W); },
     end(W) {
       Game.bank(); this.keep(W); const s = this.score(W), m = this.dist(), r = { kind: 'endless', run: this, th: this.land, title: o.day ? 'Daily Trial' : 'Endless Ember', head: o.day ? m >= o.goal ? 'Trial passed!' : 'Not yet' : m > this.old.m || s > this.old.s ? 'A new best!' : 'The ember rests', happy: o.day ? m >= o.goal : m > this.old.m || s > this.old.s, rows: [
         ['Distance', runNum(m) + ' m', o.day ? `Goal: ${o.goal} m` : m > this.old.m ? '!New best' : `Best: ${runNum(this.old.m)} m`], ['Score', runNum(s), o.day ? '' : s > this.old.s ? '!New best' : `Best: ${runNum(this.old.s)}`], ['Best combo', String(W.best), `${W.kills} foe${W.kills === 1 ? '' : 's'}`], ['Lands', String(this.n + 1), landName(this.land)], ['Coins', uiImg('coin') + W.coinsGot, '']], again: o.day ? 'Try again' : 'Run again' };
-      if (o.day) dailyDone(o, m >= o.goal, m, r); this.leave(); UI.go('runend', r);
+      if (o.day) dailyRows(o, m >= o.goal, this.pay || dailyDone(o, m >= o.goal, m), r); this.leave(); UI.go('runend', r);
     },
   });
 }
@@ -122,49 +128,79 @@ function endlessRun(o = {}) {
 // ============================================================================
 // Boss Rush
 // ============================================================================
+const rushWaits = () => { const R = Save.d.rec; return R.cI > 0 && R.cN === bossList().length && R.cI < R.cN ? R.cI : 0; };      // the foe an unfinished round waits at (a newly beaten guardian changes the round: then it begins again)
 function rushRun() {
   return Object.assign(Object.create(RUNBASE), {
-    kind: 'rush', name: 'Boss Rush', acts: [['restart', 'flag', 'Try this foe again'], ['retry', 'replay', 'From the start']],
-    world() { this.list = bossList(); this.i = 0; this.time = 0; this.hits = 0; this.falls = 0; this.coins = 0; return this.make(); },
+    kind: 'rush', name: 'Boss Rush', acts: [['restart', 'flag', 'This foe again'], ['retry', 'replay', 'New round']],
+    world() {
+      const R = Save.d.rec, go = this.begun ? 0 : rushWaits(); this.begun = 1; this.list = bossList(); this.i = go; this.time = go ? R.cT / 1000 : 0; this.hits = go ? R.cH : 0; this.falls = go ? R.cF : 0; this.coins = go ? R.cC : 0; this.kept = 0; if (!go) this.wait();
+      this.old = Save.d.rec.rN === this.list.length ? Save.d.rec.rT : 0; return this.make(); },
     make() { const id = this.list[this.i], L = runCompile(rushDef(id)); L.def = { ...L.def, name: EN[L.def.boss].name || L.def.name }; for (const a of L.areas) if (a.name === 'main') a.def = L.def; const h = runHearts(); return newWorld(L, { ...h, relics: 7, charms: Game.worn() }); },
     began() { HUDZ.goal = `Foe ${this.i + 1} of ${this.list.length}`; },
+    ask(k) { return this.i && k === 'retry' ? `${this.i} of ${this.list.length} foes are beaten already. This would begin the whole round again.` : ''; },
+    // a round may take longer than a sitting: after every foe, on leaving and when the page goes away it is written down and waits there
+    wait(W) { const R = Save.d.rec, on = this.i > 0 && this.i < this.list.length; R.cN = on ? this.list.length : 0; R.cI = on ? this.i : 0; R.cT = on ? this.ms(W) : 0; R.cH = on ? this.bad(W) : 0; R.cF = on ? this.fall(W) : 0; R.cC = on ? this.coins : 0; Save.write(); },
+    note(tot, hits) { const R = Save.d.rec, n = this.list.length, best = !(R.rN > n) && (R.rN !== n || !R.rT || tot < R.rT); if (best) { R.rN = n; R.rT = tot; R.rH = hits; } if (!this.kept) { this.kept = 1; R.rRuns = (R.rRuns || 0) + 1; } Save.write(); return best; },
+    // the page goes away after the last blow: that foe is beaten, and after the last foe the round counts (his core would have been a few steps away)
+    keep(W) {
+      if (W.state !== 'win' && !bossWon(W)) { this.wait(W); return; } this.i++; this.wait(W); this.i--;
+      if (this.i === this.list.length - 1) this.note(Math.round(this.ms(W) + (W.state === 'win' ? 0 : 4000) + this.bad(W) * 5000), this.bad(W));
+    },
+    quit(W) { this.keep(W); this.leave(); UI.go('modes'); },
     ms(W) { return Math.round((this.time + (W ? W.time : 0)) * 1000); }, bad(W) { return this.hits + (W ? W.hits : 0); }, fall(W) { return this.falls + (W ? W.deaths : 0); },
     won(W) {
-      this.time += W.time; this.hits += W.hits; this.falls += W.deaths; this.coins += W.coinsGot; if (++this.i < this.list.length) { Game.swap(this.make(), 1); this.began(); return; }
-      const R = Save.d.rec, n = this.list.length, tot = Math.round(this.ms() + this.hits * 5000), old = R.rN === n ? R.rT : 0, best = !(R.rN > n) && (!old || tot < old); if (best) { R.rN = n; R.rT = tot; R.rH = this.hits; } R.rRuns = (R.rRuns || 0) + 1; Save.write();
+      this.time += W.time; this.hits += W.hits; this.falls += W.deaths; this.coins += W.coinsGot; this.i++; this.wait(); if (this.i < this.list.length) { Game.swap(this.make(), 1); this.began(); return; }
+      const n = this.list.length, tot = Math.round(this.ms() + this.hits * 5000), old = this.old, best = this.note(tot, this.hits) || !old || tot < old;
       const r = { kind: 'rush', run: this, th: landOf(this.list[n - 1]), title: 'Boss Rush', head: best && old ? 'A new best!' : `All ${n} beaten!`, happy: 1, rows: [['Clock', uiTime(this.ms()), `${n} foes`], ['Hits taken', String(this.hits), this.hits ? `+${this.hits * 5} s` : '!Untouched'], ['Result', uiTime(tot), best ? '!New best' : `Best: ${uiTime(old || R.rT)}`], ['Falls', String(this.falls), ''], ['Coins', uiImg('coin') + this.coins, '']], again: 'Once more' }; this.leave(); UI.go('runend', r);
     },
-    info(g, W, x, y) { hudNum(g, uiTime(this.ms(W)), x, y + .5, 17, 'w', 1); hudText(g, `Foe ${this.i + 1}/${this.list.length}`, x - 76, y + 21, 13, 'gold', 1); hudText(g, `${this.bad(W)} hits`, x, y + 21, 13, this.bad(W) ? 'pink' : 'dim', 1); },
-    stats() { const W = Game.W; return `<div class="h" style="font-size:1.75em;color:#fff">${uiEsc(W.L.def.name)}</div>${runStat(uiIcon('flag'), `Foe ${this.i + 1} of ${this.list.length}`)}${runStat(uiIcon('play'), uiTime(this.ms(W)))}${runStat(uiImg('heart'), `${this.bad(W)} hits · ${this.fall(W)} falls`)}<div class="dim" style="font-size:.9em;max-width:15em">Every hit adds 5 seconds. Only a full round counts.</div>`; },
+    info(g, W, x, y) { hudNum(g, uiTime(this.ms(W)), x, y + .5, 17, 'w', 1); hudText(g, `Foe ${this.i + 1}/${this.list.length}`, x - 76, y + 21, 13, 'gold', 1); hudText(g, runCnt(this.bad(W), 'hit'), x, y + 21, 13, this.bad(W) ? 'pink' : 'dim', 1); },
+    stats() { const W = Game.W; return `<div class="h" style="font-size:1.75em;color:#fff">${uiEsc(W.L.def.name)}</div>${runStat(uiIcon('flag'), `Foe ${this.i + 1} of ${this.list.length}`)}${runStat(uiIcon('play'), uiTime(this.ms(W)))}${runStat(uiImg('heart'), `${runCnt(this.bad(W), 'hit')} · ${runCnt(this.fall(W), 'fall')}`)}<div style="font-size:.9em;max-width:15em;color:#e9dcf6;text-shadow:0 1px 3px #1d0a22,0 0 6px #1d0a22">Every hit adds 5 seconds. You can leave between two foes or in a fight: the round waits for you.</div>`; },
   });
 }
 
 // ============================================================================
 // Daily Trial: the calendar is read here and nowhere else
 // ============================================================================
+// Won, lost and paid by calendar day of this device. A day "won" in the far future comes from a clock that was wrong: it does not block the trials until then (one day ahead is only a journey westwards)
+const dayWon = day => { const w = Save.d.rec.dDay || 0; return w === day || w === day + 1; };
 const dayNow = () => { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
 const DAYMODS = [['glass'], ['moon'], ['turbo'], ['dark'], ['glass', 'dark'], ['moon', 'dark'], ['turbo', 'dark'], ['glass', 'moon'], ['glass', 'turbo']];
 // the same for everybody: two days out of three a stage (the first of a shuffled list that you have cleared), otherwise, or for a young journey, an endless seed.
 // Every stage is proven to be possible unhurt, so one heart and darkness fit anywhere; moonlight and tailwind only where DAILYOK says so (tools/endless.mjs --daily)
+// The days of a block of 32 are drawn one after another from its first day on, so that neighbours differ: not the rules of yesterday, not a stage of the last seven days.
+const dailyFits = (id, slot) => STAGES[id] && !STAGES[id].boss && (!slot || DAILYOK[id] && DAILYOK[id][slot - 1]);
 function dailyPlan(day) {
-  const R = runRng(runHash('day' + day)), a = R(), ms = DAYMODS[Math.floor(R() * DAYMODS.length)], mods = {}; for (const m of ms) mods[m] = 1; const slot = mods.moon ? 1 : mods.turbo ? 2 : 0, g = R(), p = { day, mods, seed: 'day' + day };
-  const L = STAGE_IDS.filter(id => STAGES[id] && !STAGES[id].boss && (!slot || DAILYOK[id] && DAILYOK[id][slot - 1])).map(id => [runHash(day + id), id]).sort((x, y) => x[0] - y[0]), hit = L.find(q => (Save.d.stages[q[1]] || {}).c);
-  if (a < .67 && hit) { const id = p.id = hit[1], t = slot ? DAILYOK[id][slot - 1] * 1.9 + 6 : 0; if (g < .4 && !mods.glass) { p.clean = 1; p.text = 'Finish without being hit'; } else { p.time = Math.ceil(Math.max(t, PAR[id][1] * (mods.dark ? 1.15 : 1.05)) / 5) * 5; p.text = `Finish within ${uiSec(p.time)}`; } }
+  const seen = []; let p = null, was = -1;
+  for (let d = day - day % 32 - 1; d <= day; d++) {
+    const R = runRng(runHash('day' + d)), a = R(); let mi = Math.floor(R() * DAYMODS.length); if (mi === was) mi = (mi + 1 + Math.floor(R() * (DAYMODS.length - 1))) % DAYMODS.length; was = mi;
+    const mods = {}; for (const m of DAYMODS[mi]) mods[m] = 1; const slot = mods.moon ? 1 : mods.turbo ? 2 : 0, g = R(); let id = '';
+    if (a < .67) { let b = Infinity; for (const q of STAGE_IDS) if ((Save.d.stages[q] || {}).c && dailyFits(q, slot) && !seen.includes(q)) { const h = runHash(d + q); if (h < b) { b = h; id = q; } } }
+    seen.push(id); if (seen.length > 7) seen.shift(); p = { day: d, mods, slot, g, id, seed: 'day' + d };
+  }
+  const rc = Save.d.rec, { mods, slot, g } = p; if (rc.dOn === day) { const old = STAGE_IDS[(rc.dSt || 0) - 1] || ''; if (!old || dailyFits(old, slot)) p.id = old; }      // once begun, today's trial stays what it is, also when more stages are cleared meanwhile
+  const id = p.id; p.pin = id ? STAGE_IDS.indexOf(id) + 1 : 0;
+  if (id) { const t = slot ? DAILYOK[id][slot - 1] * 1.9 + 6 : 0; if (g < .4 && !mods.glass) { p.clean = 1; p.text = 'Finish without being hit'; } else { p.time = Math.ceil(Math.max(t, PAR[id][1] * (mods.dark ? 1.15 : 1.05)) / 5) * 5; p.text = `Finish within ${uiSec(p.time)}`; } }
   else { p.goal = (mods.glass ? 220 : 380) + Math.floor(g * 5) * 40; p.text = `Run ${p.goal} m in one life`; } return p;
 }
-const dailyStreak = day => { const R = Save.d.rec; return R.dDay >= day - 1 ? R.dStk || 0 : 0; };
-function dailyDone(p, ok, v, r) {
-  const R = Save.d.rec, day = p.day; if (R.dTry !== day) { R.dTry = day; R.dBest = 0; } if (v > (R.dBest || 0)) R.dBest = Math.round(v);
-  if (ok && !(R.dDay >= day)) { R.dStk = R.dDay === day - 1 ? (R.dStk || 0) + 1 : 1; R.dDay = day; R.dN = (R.dN || 0) + 1; runRec('dTop', R.dStk); const c = 40 + 10 * Math.min(R.dStk, 11); Save.d.coins += c; Save.d.earned += c; r.rows.push(['Reward', uiImg('coin') + '+' + c, `!${R.dStk} day${R.dStk > 1 ? 's' : ''} in a row`]); } else if (ok) r.rows.push(['Streak', String(R.dStk || 1), 'Come back tomorrow for the next one']); Save.write();
+const dailyStreak = day => { const R = Save.d.rec; return dayWon(day) || R.dDay === day - 1 ? R.dStk || 0 : 0; }, dailyPrize = n => 40 + 10 * Math.min(n, 11);
+// write down a try (v: metres, or 1 for a stage that was won). The first win of a day pays; returns what it paid and the row of days
+function dailyDone(p, ok, v) {
+  const R = Save.d.rec, day = p.day; let c = 0; if (R.dTry !== day) { R.dTry = day; R.dBest = 0; } if (v > (R.dBest || 0)) R.dBest = Math.round(v);
+  if (ok && !dayWon(day)) { R.dStk = R.dDay === day - 1 ? (R.dStk || 0) + 1 : 1; R.dDay = day; R.dN = (R.dN || 0) + 1; runRec('dTop', R.dStk); c = dailyPrize(R.dStk); Save.d.coins += c; Save.d.earned += c; } Save.write(); return { c, n: R.dStk || 1 };
 }
+function dailyRows(p, ok, q, r) { if (ok) r.rows.push(q.c ? ['Reward', uiImg('coin') + '+' + q.c, `!${q.n} day${q.n > 1 ? 's' : ''} in a row`] : ['Streak', String(q.n), dayNow() > p.day ? "Today's trial is waiting" : 'Come back tomorrow for the next one']); }
 function dailyRun(p) {
-  if (!p.id) { const R = endlessRun({ day: p.day, seed: p.seed, mods: p.mods, goal: p.goal }); R.name = 'Daily Trial'; R.sub = p.text; R.acts = [['retry', 'replay', 'Start over']]; return R; }
+  if (!p.id) { const R = endlessRun({ day: p.day, seed: p.seed, mods: p.mods, goal: p.goal }); R.name = 'Daily Trial'; R.day = p.day; R.sub = p.text; R.acts = [['retry', 'replay', 'Start over']]; return R; }
   return Object.assign(Object.create(RUNBASE), {
-    kind: 'stage', name: 'Daily Trial', sub: p.text, acts: [['restart', 'flag', 'Checkpoint'], ['retry', 'replay', 'Start over']],
-    world() { const L = trialLevel(p.id, p.mods), h = runHearts(), W = newWorld(L, { ...h, relics: 7, charms: Game.worn(), mods: p.mods }); W.ents = W.ents.filter(e => e.t !== 'relic' && e.t !== 'letter'); return W; },
+    kind: 'stage', name: 'Daily Trial', day: p.day, sub: p.text, acts: [['restart', 'flag', 'Checkpoint'], ['retry', 'replay', 'Start over']],
+    world() { this.pay = null; this.told = 0; const L = trialLevel(p.id, p.mods), h = runHearts(), W = newWorld(L, { ...h, relics: 7, charms: Game.worn(), mods: p.mods }); W.ents = W.ents.filter(e => e.t !== 'relic' && e.t !== 'letter'); return W; },
+    // won and written down at once, also when the page goes away during the celebration
+    real: W => !W.out.warp && !W.out.secret, ok(W) { return this.real(W) && (p.clean ? !W.hits && !W.deaths : Math.round(W.time * 1000) <= p.time * 1000); }, keep(W) { if (W.state === 'win' && !this.pay) this.pay = dailyDone(p, this.ok(W), this.ok(W) ? 1 : 0); },
+    // the goal is out of reach: say so once, instead of letting somebody run on for nothing
+    step(W) { if (!this.told && W.state === 'play' && (p.clean ? W.hits || W.deaths : W.time > p.time)) { this.told = 1; HUD.say(p.clean ? 'Hit! Pause and start over for a new try' : 'Time is up. Pause and start over for a new try', 'flag', 'w', 3); } return 0; },
     won(W) {
-      const out = W.out, real = !out.warp && !out.secret, ms = Math.round(W.time * 1000), ok = real && (p.clean ? !W.hits && !W.deaths : ms <= p.time * 1000), r = { kind: 'stage', run: this, th: landOf(p.id), title: 'Daily Trial', head: ok ? 'Trial passed!' : real ? 'Not yet' : 'That way does not count', happy: ok, rows: [['Stage', uiEsc(STAGES[p.id].name), stageLabel(p.id)], ['Time', uiTime(ms), p.time ? `Goal: ${uiTime(p.time * 1000)}` : ''], ['Hits taken', String(W.hits), p.clean ? 'Goal: none' : ''], ['Falls', String(W.deaths), ''], ['Coins', uiImg('coin') + W.coinsGot, '']], again: 'Try again' };
-      dailyDone(p, ok, ok ? 1 : 0, r); this.leave(); UI.go('runend', r);
+      this.keep(W); const real = this.real(W), ms = Math.round(W.time * 1000), ok = this.ok(W), r = { kind: 'stage', run: this, th: landOf(p.id), title: 'Daily Trial', head: ok ? 'Trial passed!' : real ? 'Not yet' : 'That way does not count', happy: ok, rows: [['Stage', uiEsc(STAGES[p.id].name), stageLabel(p.id)], ['Time', uiTime(ms), p.time ? `Goal: ${uiTime(p.time * 1000)}` : ''], ['Hits taken', String(W.hits), p.clean ? 'Goal: none' : ''], ['Falls', String(W.deaths), ''], ['Coins', uiImg('coin') + W.coinsGot, '']], again: 'Try again' };
+      dailyRows(p, ok, this.pay, r); this.leave(); UI.go('runend', r);
     },
     info(g, W, x, y) { const t = W.time; if (p.time) { const ok = t <= p.time; hudNum(g, uiTime(t * 1000), x, y + .5, 17, ok ? 'gold' : 'dim', 1); hudNum(g, '/ ' + uiSec(p.time), x, y + 21, 13, 'dim', 1); } else { const n = W.hits + W.deaths; hudText(g, n ? `${n} hit${n > 1 ? 's' : ''}` : 'Untouched', x, y, 16, n ? 'pink' : 'gold', 1); } },
     stats() { const W = Game.W; return `<div class="h" style="font-size:1.75em;color:#fff;max-width:11em">${uiEsc(STAGES[p.id].name)}</div><div class="gold">${p.text}</div>${runStat(uiIcon('play'), uiTime(W.time * 1000))}${runStat(uiImg('heart'), `${W.hits} hits · ${W.deaths} falls`)}${modeMods(p.mods)}`; },
@@ -177,24 +213,25 @@ function dailyRun(p) {
 const modeMods = m => `<div class="mods">${Object.keys(m).map(k => `<span class="mod m_${k}" title="${MOD_INFO[k][1]}">${MOD_INFO[k][0]}</span>`).join('')}</div>`;
 const modeOpen = { endless: () => clearedN() >= 3, daily: () => clearedN() >= 3, rush: () => bossList().length >= 2 };
 uiS.modes = {
-  fresh: () => modeOpen.daily() && !(Save.d.rec.dDay >= dayNow()),       // the map marks the button while today's trial is still open
+  fresh: () => modeOpen.daily() && !dayWon(dayNow()),       // the map marks the button while today's trial is still open
   music: 'map',
   html() {
-    const R = Save.d.rec, day = dayNow(), p = this.plan = dailyPlan(day), done = R.dDay >= day, st = dailyStreak(day), nb = bossList().length, c = clearedN();
-    const card = (k, ic, t, sub, body, lock) => { const on = modeOpen[k](); return `<div class="panel mode in m-${k}${on ? '' : ' shut'}"><div class="ic1">${ic}</div><div class="h t">${t}</div><div class="sb">${on ? sub : lock}</div><div class="b">${on ? body : ''}</div>${on ? uiBtn('run:' + k, 'play', k === 'daily' && done ? 'Play again' : 'Start', 'pri' + (k === 'endless' ? ' def' : '')) : uiBtn('back', 'lock', 'Locked', 'ghost')}</div>`; };
+    const R = Save.d.rec, day = dayNow(), p = this.plan = dailyPlan(day), done = dayWon(day), st = dailyStreak(day), nb = bossList().length, c = clearedN(), rw = nb >= 2 ? rushWaits() : 0;
+    const card = (k, ic, t, sub, body, lock) => { const on = modeOpen[k](); return `<div class="panel mode in m-${k}${on ? '' : ' shut'}"><div class="ic1">${ic}</div><div class="h t">${t}</div><div class="sb">${on ? sub : lock}</div><div class="b">${on ? body : ''}</div>${on ? uiBtn('run:' + k, 'play', k === 'daily' && done ? 'Play again' : k === 'rush' && rw ? 'Continue' : 'Start', 'pri' + (k === 'endless' ? ' def' : '')) : uiBtn('back', 'lock', 'Locked', 'ghost')}</div>`; };
     return `<div class="scr modes fadein"><div class="top">${uiBtn('back', 'map', '', 'round ghost', 'aria-label="Map"')}<div class="h h1">Ember Games</div><div class="sp"></div><div class="pill">${uiImg('coin')}<span>${Save.d.coins}</span></div>${uiBtn('mute', uiOpts().mute ? 'mute' : 'sound', '', 'round ghost', 'aria-label="Mute"')}</div><div class="cards">
       ${card('endless', '<canvas class="mc" data-k="endless"></canvas>', 'Endless Ember', 'One life, new roads every time. Pick a gift at every camp.', R.eDist ? `<div class="kv"><span>Best run</span><b>${runNum(R.eDist)} m</b></div><div class="kv"><span>Best score</span><b>${runNum(R.eScore)}</b></div>` : '<div class="kv"><span>No run yet</span></div>', `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
-      ${card('daily', '<canvas class="mc" data-k="daily"></canvas>', 'Daily Trial', p.id ? `${stageLabel(p.id)} ${uiEsc(STAGES[p.id].name)}` : 'Endless road of the day', `${modeMods(p.mods)}<div class="kv"><span>${p.text}</span>${done ? '<b class="ok">Done</b>' : ''}</div><div class="kv"><span>Streak</span><b>${st} day${st === 1 ? '' : 's'}</b></div>`, `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
-      ${card('rush', '<canvas class="mc" data-k="rush"></canvas>', 'Boss Rush', `${nb} foes in a row, full hearts each time. A hit adds 5 seconds.`, R.rN ? `<div class="kv"><span>Best round</span><b>${uiTime(R.rT)}</b></div><div class="kv"><span>${R.rN} foes</span><b>${R.rH} hits</b></div>` : '<div class="kv"><span>No round yet</span></div>', `Beat ${2 - nb} more guardian${2 - nb === 1 ? '' : 's'} to open this`)}
+      ${card('daily', '<canvas class="mc" data-k="daily"></canvas>', 'Daily Trial', `<b>${p.id ? `${stageLabel(p.id)} ${uiEsc(STAGES[p.id].name)}` : 'Endless road of the day'}</b><br>${Object.keys(p.mods).map(k => MOD_INFO[k][1]).join('. ')}.`, `${modeMods(p.mods)}<div class="kv"><span>${p.text}</span>${done ? '<b class="ok">Done</b>' : `<b>${uiImg('coin')}+${dailyPrize(st + 1)}</b>`}</div><div class="kv"><span>${!p.id && !done && R.dTry === day && R.dBest ? `Best today: ${runNum(R.dBest)} m` : 'Streak'}</span><b>${st} day${st === 1 ? '' : 's'}</b></div>`, `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
+      ${card('rush', '<canvas class="mc" data-k="rush"></canvas>', 'Boss Rush', rw ? `<b>Your round waits: foe ${rw + 1} of ${nb}</b><br>${uiTime(R.cT)}, ${R.cH} hit${R.cH === 1 ? '' : 's'} so far` : `${nb} foes in a row, full hearts each time. A hit adds 5 seconds.`, R.rN ? `<div class="kv"><span>Best round</span><b>${uiTime(R.rT)}</b></div><div class="kv"><span>${R.rN} foes</span><b>${R.rH} hits</b></div>` : '<div class="kv"><span>No round yet</span></div>', `Beat ${2 - nb} more guardian${2 - nb === 1 ? '' : 's'} to open this`)}
     </div></div>`;
   },
-  enter(d, root) { this.cv = [...root.querySelectorAll('.mc')]; this.day = this.plan.day; },
-  back() { UI.go('map'); }, at() { return this.from || [V.cw / 2, V.ch / 2]; },
+  enter(d, root) { this.cv = [...root.querySelectorAll('.mc')]; this.day = this.plan.day; if (!d.again) this.back0 = d.from || ''; this.sec = 0; },
+  back() { UI.go(this.back0 && uiS[this.back0] ? this.back0 : 'map'); }, at() { return this.from || [V.cw / 2, V.ch / 2]; },
   act(n, a, el) {
     if (n !== 'run') return; const k = a[0]; if (!modeOpen[k]()) { uiSfx('ui_no'); return 1; } if (el) { const b = el.getBoundingClientRect(); this.from = [b.left + b.width / 2, b.top + b.height / 2]; } uiSfx('ui_start');
-    if (k === 'daily' && dayNow() !== this.day) { UI.redraw(); UI.toast('A new day, a new trial'); return 1; } Game.run = k === 'endless' ? endlessRun() : k === 'daily' ? dailyRun(this.plan) : rushRun(); UI.play('run'); return 1;
+    if (k === 'daily' && dayNow() !== this.day) { UI.redraw(); UI.toast('A new day, a new trial'); return 1; } if (k === 'daily') { const R = Save.d.rec; R.dOn = this.day; R.dSt = this.plan.pin; Save.write(); } Game.run = k === 'endless' ? endlessRun() : k === 'daily' ? dailyRun(this.plan) : rushRun(); UI.play('run'); return 1;
   },
   frame(g, dt, T0) {
+    if ((this.sec += dt) > 1) { this.sec = 0; if (dayNow() !== this.day && !UIZ.stack.length && !UIZ.wipe) { UI.redraw(); UI.toast('A new day, a new trial'); } }      // midnight
     const th = this.th || (this.th = landOf(Save.d.last) || 'vale'); try { Sky.menu(g, th, T0, T0 * 30); } catch (e) {} uiCss(g); uiShade(g, .5, 't'); uiHill(g, th, T0 * .5); uiShade(g, .45); uiEmbers(g, T0, 26);
     for (const c of this.cv || []) { const z = Math.round(c.clientWidth * Math.min(devicePixelRatio || 1, 2)), h = Math.round(c.clientHeight * Math.min(devicePixelRatio || 1, 2)); if (!z) continue; if (c.width !== z || c.height !== h) { c.width = z; c.height = h; } const q = c.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, z, h); const k = h / 60; q.setTransform(k, 0, 0, k, z / 2, 0); modeArt[c.dataset.k](q, T0); }
   },
@@ -211,7 +248,7 @@ uiS.runend = {
   },
   enter(r, root) { this.r = r; this.t = r.seen ? 9 : 0; r.seen = 1; this.n = 0; this.rows = [...root.querySelectorAll('.rw')]; },
   back() { uiSfx('ui_ok'); UI.go('modes'); }, at() { return [V.cw * .17, V.ch * .7]; },
-  act(n) { if (n === 'skip') { this.t = 9; return 1; } if (this.t < .5) return 1; if (n === 'again') { uiSfx('ui_start'); Game.run = this.r.run; UI.play('run'); return 1; } if (n === 'games') { uiSfx('ui_ok'); UI.go('modes'); return 1; } if (n === 'tomap') { uiSfx('ui_ok'); UI.go('map'); return 1; } },
+  act(n) { if (n === 'skip') { this.t = 9; return 1; } if (this.t < .5) return 1; if (n === 'again') { if (this.r.run.day && this.r.run.day !== dayNow()) { uiSfx('ui_ok'); UI.go('modes'); UI.toast('A new day, a new trial'); return 1; } uiSfx('ui_start'); Game.run = this.r.run; UI.play('run'); return 1; } if (n === 'games') { uiSfx('ui_ok'); UI.go('modes'); return 1; } if (n === 'tomap') { uiSfx('ui_ok'); UI.go('map'); return 1; } },
   frame(g, dt, T0) {
     const t = this.t += dt, k = INPV.k, W = V.cw, H = V.ch, th = this.r.th; try { Sky.menu(g, th, T0, T0 * 26); } catch (e) {} uiCss(g); uiShade(g, .35, 't'); uiHill(g, th, 3); uiShade(g, .5); const vis = Math.min(this.rows.length, Math.floor((t - .25) / .16) + 1); while (this.n < vis) { this.rows[this.n].classList.remove('hid'); if (this.n < this.rows.length - 1) uiSfx('tick', { p: this.n / 6 }); if (++this.n === this.rows.length) UI.focus(UI.first(), 1); }
     const fx = W * .165 + V.sa.l * .5, fy = H - 40 * k; glow(g, fx, fy - 56 * k, 190 * k, '#ff9a4a', .7); uiFox(g, fx, fy, Math.min(8 * k, (fx - V.sa.l) / 21), T0, this.r.happy ? 'win' : 'idle'); uiEmbers(g, T0, 30);
@@ -220,5 +257,6 @@ uiS.runend = {
 // called once by main.js when everything is loaded
 function modesBoot() {
   Object.defineProperty(STAGES, 'run', { value: { name: 'run' }, writable: true, configurable: true, enumerable: false });
-  const P = uiO.pause, html = P.html; P.html = d => Game.run && Game.id === 'run' ? Game.run.pauseHtml() : html.call(P, d);
+  const P = uiO.pause, html = P.html, act = P.act; P.html = d => Game.run && Game.id === 'run' ? Game.run.pauseHtml() : html.call(P, d);
+  P.act = function (n, a, el, ev) { if (n !== 'ask') return act ? act.call(this, n, a, el, ev) : 0; uiSfx('ui_ok'); const go = a[0]; UI.confirm(go === 'quit' ? 'Leave now?' : 'Start again?', Game.run.ask(go), go === 'quit' ? 'Leave' : 'Start again', () => UI.act(go, [], null)); return 1; };
 }

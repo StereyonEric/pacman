@@ -34,7 +34,9 @@ const Save = {
     const q = r.opts, lim = { music: [0, 1], sfx: [0, 1], q: [.4, 1], size: [.8, 1.35], alpha: [.15, 1], speed: [.7, 1] }; for (const k in lim) q[k] = num(q[k], n.opts[k], ...lim[k]); for (const k of ['mute', 'haptic', 'shake', 'stick', 'swap', 'assist', 'ghost', 'timer', 'sprint']) q[k] = q[k] && q[k] !== '0' ? 1 : 0; if (!['auto', 'ultra', 'high', 'battery'].includes(q.quality)) q.quality = 'auto';
     const P = ob(q.pos); q.pos = Object.keys(P).length ? { lx: num(P.lx, 0, -1, 1), ly: num(P.ly, 0, -1, 1), rx: num(P.rx, 0, -1, 1), ry: num(P.ry, 0, -1, 1) } : null; return r;
   },
-  write() { try { const s = JSON.stringify(this.d); localStorage.setItem(SKEY, s); this.raw = s; this.ok = true; } catch (e) { if (this.ok) UI.toast('Saving stopped working. Copy your save code in Settings', 6); this.ok = false; this.link(); } },
+  // a full storage gives up the best-run ghosts before it gives up the journey
+  room() { let n = 0; for (const k of Object.keys(localStorage)) if (k.startsWith('embertail.ghost.')) { localStorage.removeItem(k); n++; } return n; },
+  write() { const s = JSON.stringify(this.d), put = () => { localStorage.setItem(SKEY, s); this.raw = s; this.ok = true; }; try { try { put(); } catch (e) { if (!this.room()) throw e; put(); } } catch (e) { if (this.ok) UI.toast('Saving stopped working. Copy your save code in Settings', 6); this.ok = false; this.link(); } },
   // another tab may have written a newer journey: take it over before changing anything, so an old tab can never bring back old progress
   sync() { try { const s = localStorage.getItem(SKEY); if (!s || s === this.raw) return 0; this.d = this.fix(JSON.parse(s)); this.raw = s; return 1; } catch (e) { return 0; } },
   st(id) { return this.d.stages[id] || (this.d.stages[id] = { c: 0, r: 0, t: 0, s: 0, k: 0, d: 0, g: 0 }); },
@@ -53,8 +55,9 @@ const Save = {
   },
   sum(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); },
   parse(code) {                                     // returns save object or throws Error(message)
-    const q = String(code).replace(/\s+/g, ''), m = q.match(/^EMBER1\.([\w-]+)\.(\w+)$/); if (!m && !/^EMBER1\./.test(q)) throw new Error('That does not look like an Embertail code.'); if (!m || this.sum(m[1]) !== m[2]) throw new Error('The code is incomplete or was changed. Copy all of it and try again.');
-    const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))), n = v => parseInt(v || '0', 36) || 0, d = newSave();
+    // chat apps break it into lines, wrap it in quotes or invisible marks, people paste it twice or with a greeting around it: the first whole code in the text counts
+    const q = String(code).replace(/[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]+/g, ''), m = q.split('EMBER1.').slice(1).map(k => /^([\w-]+)\.([0-9a-z]+)/.exec(k)).find(k => k && k[2].startsWith(this.sum(k[1]))); if (!/EMBER1\./.test(q)) throw new Error('That does not look like an Embertail code.'); if (!m) throw new Error('The code is incomplete or was changed. Copy all of it and try again.');
+    const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))) || {}, n = v => parseInt(v || '0', 36) || 0, d = newSave();
     d.coins = +o.c || 0; d.earned = +o.e || 0; d.last = STAGES[o.l] ? o.l : '1-1'; d.skins = o.k; d.trails = o.a; d.skin = o.u; d.trail = o.w; d.done = o.f; d.stats = o.s; d.opts = o.o; d.seen = o.n || {}; d.charms = o.h; d.worn = o.i; d.feats = o.j; d.rec = o.q;
     String(o.z).split(';').forEach((q, i) => { if (!q || !STAGE_IDS[i]) return; const id = STAGE_IDS[i], v = q.split(',').map(n), f = v[0]; if (f & 16) d.unlocked[id] = 1; if (f & 32) d.secrets[id] = 1; if (v.length > 1 || f & 79) d.stages[id] = { c: f & 1, r: f >> 1 & 7, t: v[1] || 0, s: v[2] || 0, k: v[3] || 0, d: v[4] || 0, g: f & 64 ? 1 : 0 }; });
     return this.fix(d);

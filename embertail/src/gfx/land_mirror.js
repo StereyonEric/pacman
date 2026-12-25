@@ -240,7 +240,7 @@ Object.assign(THEMES.mirror, {
   // ------------------------------------------------------------------ MIRROR HALLS: under a roof you are inside the palace. Arched glasses between pilasters, a rose window here and there
   let HI = null; const hall = W => {                                             // per level: roofed runs that belong to this land, and the pieces standing in the background
     const L = W.L; if (HI && HI.L === L) return HI; const w = W.w, h = W.h, tl = L.tiles, I = HI = { L, w, h, cap: new Int16Array(w), own: new Uint8Array(w), runs: [], back: [], any: 0, ar: L.arena || null, mim: L.ents.filter(e => e.t === 'mimic') };
-    for (let c = 0; c < w; c++) { let r = 0; while (r < h && TF[tl[r * w + c]] & F_SOL) r++; I.cap[c] = r; for (const a of L.areas) if (c * T >= a.l && c * T < a.r) I.own[c] = (a.def.theme || L.def.theme) === 'mirror' ? (I.any = 1) : 0; }
+    I.cap.set(roofs(L, 1)); for (let c = 0; c < w; c++) { for (const a of L.areas) if (c * T >= a.l && c * T < a.r) I.own[c] = (a.def.theme || L.def.theme) === 'mirror' ? (I.any = 1) : 0; }
     if (!I.any) return I; for (let c = 0, e; c < w; c = e) { for (e = c + 1; e < w && !I.cap[e] === !I.cap[c] && I.own[e] === I.own[c]; e++); if (I.cap[c] && I.own[c] && e - c > 5) I.runs.push([c, e]); }
     const inn = new Uint8Array(w); for (const [a, b] of I.runs) inn.fill(1, a, b); const at = (c, r) => c < 0 || c >= w || r >= h ? SOLID : r < 0 ? AIR : tl[r * w + c], busy = L.ents.filter(e => !['foe', 'relic'].includes(EN[e.t].kind)).map(e => [e.x / T, (e.y + e.h) / T]);
     for (let r = 2; r < h; r++) for (let c = 2, last = -99; c < w - 2; c++) {                     // room to stand, no lamp or sign behind it, and never crowded

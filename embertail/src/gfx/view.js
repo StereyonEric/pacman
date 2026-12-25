@@ -136,7 +136,7 @@ function drawWorld(W, a, dt) {
   Tiles.backWall && Tiles.backWall(g, W, th);
   const vis = [], x0 = V.x - 80, x1 = V.x + V.vw / V.zoom + 80, y0 = V.y - 90, y1 = V.y + V.vh / V.zoom + 90;
   for (const e of W.ents) if (e.x + e.w > x0 && e.x < x1 && e.y + e.h > y0 && e.y < y1 || EN[e.t].kind === 'boss' || e.t === 'gear' || e.t === 'pendulum' || e.t === 'laser' || e.t === 'goal' || e.t === 'saw') vis.push(e);
-  vis.sort((p, q) => ORDER[EN[p.t].kind] - ORDER[EN[q.t].kind]);
+  vis.sort((p, q) => ORDER[EN[p.t].kind] - ORDER[EN[q.t].kind] || (p.t === 'sign') - (q.t === 'sign'));          // words over doors
   const de = e => { const d = DRAW[e.t]; if (!d) return; const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' || e.t === 'item' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
   const tent = W.L.def.theme === 'fair';             // painted canvas walls are part of the tiles there: lanterns hang in front of them
   let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) if (!tent || vis[i].t !== 'lamp') de(vis[i]);

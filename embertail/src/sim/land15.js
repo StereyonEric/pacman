@@ -178,7 +178,7 @@ function refCopy(W, e, A, P) {
   if (!e.q || ++e.qk >= 4) { e.qk = 0; const b = (P.face > 0 ? 1 : 0) | (P.ground ? 2 : 0) | (P.dashT > 0 ? 4 : 0) | (P.pound === 2 ? 8 : 0) | (P.crouch ? 16 : 0) | (e.sq ? 32 : 0); e.sq = 0; e.q = (e.q ? e.q.slice(e.q.length >= REF_LAG * 3 ? 3 : 0) : []).concat(P.x + 5, P.y + 15, b); }      // never changed in place: snapshots share it
   const q = e.q, i = q.length > 3 ? 3 : 0, k = q.length >= REF_LAG * 3 ? e.qk / 4 : 0; return [clamp(A.x0 + A.x1 - lerp(q[0], q[i], k), A.x0 + 24, A.x1 - 24), lerp(q[1], q[i + 1], k), q[2]];
 }
-function refShow(e, x, y, b) { e.vx = (x - 7 - e.px) / DT; e.vy = (y - 15 - e.py) / DT; e.x = x - 7; e.y = y - 15; e.dir = b & 1 ? -1 : 1; e.gr = b & 2 ? 1 : 0; e.da = b & 4 ? 1 : 0; e.pd = b & 8 ? 1 : 0; e.cw = b & 16 ? 1 : 0; }
+function refShow(e, x, y, b) { e.vx = (x - 7 - e.px) / DT; e.vy = clamp((y - 15 - e.py) / DT, -330, 330); e.x = x - 7; e.y = y - 15; e.dir = b & 1 ? -1 : 1; e.gr = b & 2 ? 1 : 0; e.da = b & 4 ? 1 : 0; e.pd = b & 8 ? 1 : 0; e.cw = b & 16 ? 1 : 0; }
 function refShafts(W, e, A) {
   const mid = (A.x0 + A.x1) / 2, cx = e.x + 7, s = cx > mid ? 1 : -1, lo = 34, hi = (A.x1 - A.x0) / 2 - 36, u = (cx - mid) * s, d = 54 + rnd(W) * 34, ok = [u - d, u + d].filter(v => v > lo && v < hi), t = ok.length ? ok[Math.floor(rnd(W) * ok.length)] : u > 90 ? lo : hi;
   const add = (x, own, warn) => spawn(W, 'refshaft', x - 18, A.y0 + 16, { h: refF(W) - A.y0 - 16, own, warn, dur: .8, gx: A.x0 + A.x1 - x }); add(mid + s * t, 1, 1.5); if (e.ph > 1) add(clamp(W.P.x + 5, A.x0 + 36, A.x1 - 36), 0, 1.2); emit(W, 'crackle', mid + s * t, refF(W));
@@ -253,13 +253,14 @@ const vitGlass = (W, k, up) => W.ents.find(o => o.t === 'vitglass' && o.k === k 
 function vitFlow(W, n) { if (!n) { W.flow = null; return; } const A = arenaOf(W), f = W.L.flow.slice(), c0 = A.x0 / T, r0 = Math.round(A.y0 / T); for (let r = 4; r <= n; r++) for (let c = 1; c < (A.x1 - A.x0) / T - 1; c++) f[(r0 + r) * W.w + c0 + c] = FL_ANTI; W.flow = f; }
 // ---------------------------------------------------------------- her mirrors. sh 1 = shut (frosted, you walk past it) · gl 1 = going in now would send her flying · to = the mirror it leads to
 EN.vitglass = {
-  kind: 'trig', w: 16, h: 34, m: 0, make(e) { e.wake = 60 * T; e.up = e.up || 0; e.gl = 0; e.sh = 1; e.to = (e.k + 1) % 3; }, upd(W, e) { if (e.tm > 0) e.tm -= DT; },
+  kind: 'trig', w: 16, h: 34, m: 0, make(e) { e.wake = 60 * T; e.up = e.up || 0; e.gl = 0; e.sh = 1; e.to = (e.k + 1) % 3; }, upd(W, e) { if (e.tm > 0) e.tm -= DT; else e.wq = 0; },
   hit(W, e, P) {
-    if (e.tm > 0) { e.tm = .12; return; }                                                                       // one passage at a time: step out of the glass before it takes you again
-    const b = bossOf(W); if (W.arena !== 1 || !b || b.dying || !b.in || b.st >= 30 || b.shut || P.nt > 0 || P.st !== 'play' || P.grav * (e.up ? 1 : -1) > 0) return;
+    const b = bossOf(W); if (W.arena === 1 && b && b.shut && P.st === 'play') { e.tm = .12; e.wq = 1; return; }                     // whoever stands before a frosted glass when it clears is not swallowed by surprise, unless it is the golden one he was waiting for
+    if (e.tm > 0 && !(e.wq && e.gl)) { e.tm = .12; return; }                                                                       // one passage at a time: step out of the glass before it takes you again
+    if (W.arena !== 1 || !b || b.dying || !b.in || b.st >= 30 || P.nt > 0 || P.st !== 'play' || P.grav * (e.up ? 1 : -1) > 0) return;
     if (vitAt(b, e.k, e.up)) { if (b.st === 1) { e.tm = .3; vitShove(W, b, P, e); } return; }
     const o = vitGlass(W, b.ph === 3 ? e.k : (e.k + 1) % 3, b.ph === 3 ? 1 - e.up : 0); if (!o) return; const fx = e.x + 8, fy = e.y + 17, x = o.x + 3, F = vitF(W), d = clamp(e.up ? P.y - vitC(W) : F - P.y - 15, .02, 30), y = o.up ? vitC(W) + d : F - 15 - d;
-    if (o.up !== e.up) P.vy = -P.vy; P.x = P.px = x; P.y = P.py = y; P.nt = .34; o.tm = .34; P.inv = Math.max(P.inv, .28); P.ride = P.ground = P.coy = P.pound = P.jumping = P.cut = 0; P.dashN = dashMax(W); P.jets = 1;
+    if (o.up !== e.up) P.vy = -P.vy; P.x = P.px = x; P.y = P.py = y; P.nt = .34; o.tm = .34; o.wq = 0; P.inv = Math.max(P.inv, .28); P.ride = P.ground = P.coy = P.pound = P.jumping = P.cut = 0; P.dashN = dashMax(W); P.jets = 1;
     emit(W, 'portal', x + 5, y + 8, { fx, fy, far: 0 }); if (vitAt(b, o.k, o.up)) vitShove(W, b, P, o);
   },
 };

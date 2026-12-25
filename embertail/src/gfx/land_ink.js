@@ -283,7 +283,7 @@ Object.assign(THEMES.ink, {
   // ------------------------------------------------------------------ INDOORS: reading rooms, panelled, with tall windows on the great hall
   let IN_ = null; const RW = 80, RH = 96, inf = W => {
     const L = W.L; if (IN_ && IN_.L === L) return IN_; const w = W.w, h = W.h, tl = L.tiles, I = IN_ = { L, w, h, cap: new Int16Array(w), own: new Uint8Array(w), runs: [], any: 0, m: [], mx: -99, n: 0 };
-    for (let c = 0; c < w; c++) { let r = 0; while (r < h && TF[tl[r * w + c]] & F_SOL) r++; I.cap[c] = r; for (const a of L.areas) if (c * T >= a.l && c * T < a.r && (a.def.theme || L.def.theme) === 'ink') I.any = I.own[c] = 1; }
+    I.cap.set(roofs(L, 1)); for (let c = 0; c < w; c++) { for (const a of L.areas) if (c * T >= a.l && c * T < a.r && (a.def.theme || L.def.theme) === 'ink') I.any = I.own[c] = 1; }
     if (h < 30) for (let c = 0, e; c < w; c = e) { for (e = c + 1; e < w && !I.cap[e] === !I.cap[c] && I.own[e] === I.own[c]; e++); if (I.cap[c] && I.own[c] && e - c > 5) I.runs.push([c, e]); } return I;                       // climbs stay open: there the view is the point
   };
   const WD = ['#4d3541', '#6d4d54', '#2f1d2a'], roomS = k => spr('tl:ink:room' + k, RW, RH, g => {

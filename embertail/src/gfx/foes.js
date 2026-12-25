@@ -310,4 +310,4 @@ const foeFall = (g, e, W, x, y, t) => {
   if (e.off || e.ghost) g.globalAlpha = .35; const c = { foe: ['#ffb0b0', '#e84a4a', '#7a1420'], haz: ['#ffe0a0', '#ff7a2a', '#a02a10'], plat: ['#e8d0a8', '#b08a58', '#5a3e24'], boss: ['#e0b0ff', '#9040d0', '#3a1066'], shot: ['#fff6c0', '#ffd24a', '#a8681c'] }[EN[e.t] ? EN[e.t].kind : 'foe'] || ['#c0f8ff', '#3ac0e0', '#125a80'], w = e.w || 14, h = e.h || 14; objR(g, x, y, w, h, Math.min(w, h, 12) * .4); objInk(g, c[1], '#160a1c', 2.2); objR(g, x + 1, y + 1, w - 2, Math.min(4, h / 3), 2); objF(g, c[0]);
   if (EN[e.t] && (EN[e.t].kind === 'foe' || EN[e.t].kind === 'boss')) { const r = Math.min(5, w * .16); foeKO = 0; foeLook(W, x + w / 2, y + h / 2, 1); foeEye(g, x + w * .32, y + h * .4, r, foeBlink(t, e.id || 0)); foeEye(g, x + w * .68, y + h * .4, r, foeBlink(t, e.id || 0)); } if (e.fz > 0) foeIce(g, e, x, y);
 };
-for (const k in EN) if (k !== 'start') DRAW[k] ||= foeFall;
+for (const k in EN) if (k !== 'start') DRAW[k] ||= EN[k].kind === 'deco' ? () => {} : foeFall;          // a helper without a picture stays unseen

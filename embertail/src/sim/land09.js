@@ -187,7 +187,9 @@ EN.capKhepra = {
       if (e.tm > 1.15 - ph * .1) { const c = KH_PAT[ph][e.n++ % KH_PAT[ph].length], right = khAt(W, e.u).x > (A.x0 + A.x1) / 2; e.k = c; e.tm = 0; e.go = 0; e.em = 0; e.dir = right ? -1 : 1; if (c === 'B') { e.st = 4; e.i = 0; emit(W, 'snort', e.x + 11, e.y); } else { e.st = 1; e.d = c === 'U' ? -e.dir : e.dir; e.left = c === 'C' ? KH.w - 60 : c === 'F' ? 290 : KH.len; emit(W, 'rumble', e.x + 11, gy); } }
     } else if (e.st === 1) { khSeat(W, e); if (e.tm > .9 - ph * .05) { e.st = 2; e.tm = 0; emit(W, 'roar', e.x + 11, e.y); } }
     else if (e.st === 2) {
-      const k = roll(KH_V[ph]); if (k.s === 2 && (e.k !== 'C' || e.re)) { const a = Math.floor(Math.abs(k.x - A.x0) / (ph === 1 ? 92 : 76)); if (a !== e.em) { if (e.em && k.x > A.x0 + 40 && k.x < A.x1 - 40) spawn(W, 'khember', k.x - 5, k.y + 18, { gy, warn: .4 }); e.em = a; } } khSeat(W, e); if (khAt(W, e.u).s === 0) e.dir = e.d;
+      const k = roll(KH_V[ph]); if (k.s === 2 && (e.k !== 'C' || e.re)) { const a = Math.floor(Math.abs(k.x - A.x0) / (ph === 1 ? 92 : 76)); if (a !== e.em) { if (e.em && k.x > A.x0 + 40 && k.x < A.x1 - 40) spawn(W, 'khember', k.x - 5, k.y + 18, { gy, warn: .4 }); e.em = a; }
+        if (P.st === 'play' && P.ground && P.y + 15 < gy - 20 && (k.x - P.x - 5) * (e.pk || 0) < 0) spawn(W, 'khember', P.x, k.y + 18, { gy: P.y + 15, warn: .5 }); e.pk = k.x - P.x - 5; } else e.pk = 0;          // the ledges are no place to sleep: passing overhead she drips one on whoever stands there
+      khSeat(W, e); if (khAt(W, e.u).s === 0) e.dir = e.d;
       if (e.left <= 0) { if (e.k === 'F') { e.st = 3; e.tm = 0; e.v = 0; emit(W, 'skid', e.x + 11, gy); } else { e.st = 0; e.tm = 0; e.re = e.go = 0; emit(W, 'thud', e.x + 11, gy, { big: 1 }); } }
     } else if (e.st === 3) { khSeat(W, e); if (e.tm > .5) { e.d *= -1; e.dir = e.d; e.left = 290; e.k = 'C'; e.st = 2; e.tm = 0; e.go = 60; emit(W, 'roar', e.x + 11, e.y); } }
     else if (e.st === 4) {
@@ -293,7 +295,7 @@ EN.sekback = {
   land(W, e, P) { const b = bossOf(W); if (!b) return; const crown = Math.abs(P.x + 5 - b.x - 17) < 20; if (P.pound === 2) { emit(W, 'crush', P.x + 5, P.y + 15); sekTire(W, b, crown ? 1 : .5); } else emit(W, 'thud', P.x + 5, P.y + 15); },
 };
 EN.bossSekhara = {
-  kind: 'boss', name: 'Sekhara', title: 'The Dune Wyrm', w: 34, h: 24, hp: 8, make(e) { e.wake = 60 * T; },
+  kind: 'boss', name: 'Sekhara', title: 'The Dune Wyrm', w: 34, h: 24, hp: 6, make(e) { e.wake = 60 * T; },
   init(W, e) { e.bx = e.tx = sekX(W, 3); e.tire = e.n = e.flow = e.fall = e.rg = 0; e.fx = e.bx; e.a = 3; e.d = -1; e.nh = 1; e.D = 1.2; e.back = spawn(W, 'sekback', e.x, e.y, { off: 1 }).id; e.y = sekF(W) + 20; },
   upd(W, e, P) {
     bossPen(W, P); const A = arenaOf(W), F = sekF(W), ph = e.ph || 1, px = P.x + 5; if (bossIdle(W, e)) { e.flow = 0; return; }
@@ -311,7 +313,7 @@ EN.bossSekhara = {
       const uh = e.tm / e.D, u0 = uh - DT / e.D; for (let i = 1; i <= e.nh; i++) if (u0 < i && uh >= i || i < e.nh && u0 < i + .1 && uh >= i + .1) { const x = sekX(W, e.a + e.d * i); emit(W, 'splash', x, F, { sand: 1, v: 260 }); if (ph === 3 && u0 < i) for (const d of [-1, 1]) if (x + d * 50 > A.x0 + 20 && x + d * 50 < A.x1 - 20) sekSpit(W, x + d * 8, F - 8, x + d * 50, F, .95); }
       if (ride) { e.rg = .2; sekTire(W, e, DT / (.8 + ph * .15)); if (e.tm % .25 < DT) emit(W, 'crackle', px, P.y + 15); }
       if (e.fall) { e.fall += DT; if (e.fall > .5) { e.bx = e.tx = sekX(W, node); e.dir = px > e.bx ? 1 : -1; to(8, 'rumble'); } }
-      else if (uh > e.nh + SEK_N * SEK_DS) { e.bx = e.tx = sekX(W, e.a + e.d * e.nh); e.tire = Math.min(1, e.tire + .2); if (e.tire >= 1) { e.bx = e.tx = sekX(W, node); e.dir = px > e.bx ? 1 : -1; to(8, 'rumble'); } else to(0); }
+      else if (uh > e.nh + SEK_N * SEK_DS) { e.bx = e.tx = sekX(W, e.a + e.d * e.nh); e.tire = Math.min(1, e.tire + .34); if (e.tire >= 1) { e.bx = e.tx = sekX(W, node); e.dir = px > e.bx ? 1 : -1; to(8, 'rumble'); } else to(0); }
     } else if (e.st === 3) { if (e.tm > .5) to(4, 'snort', F - 78); } else if (e.st === 4) { if (e.tm > .65) to(5, 'roar', F - 78); }
     else if (e.st === 5) {
       const n = 2 + ph; if (e.i < n && e.tm > e.i * .2) { const h = sekSeg(W, e, 0), i = e.i++, tx = clamp(px + clamp(P.vx * .35, -40, 40) + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 58, A.x0 + 26, A.x1 - 26), x = h.x + e.dir * 14, y = h.y + 2, gy = !(i & 1) && P.ground && !P.ride && P.y + 15 < F - 20 && Math.abs(tx - px) < 40 ? P.y + 15 : F; sekSpit(W, x, y, tx, gy, 1.05); emit(W, 'spit', x, y); }

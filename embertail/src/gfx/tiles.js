@@ -6,6 +6,18 @@
 // slopes), wall/ceiling growths and hash-placed decals. Everything repeated is
 // a cached device-resolution sprite. Private names live inside this closure.
 // ============================================================================
+// where the open sky ends: for every column the row below its roof, 0 = open to the sky. Doors, bars and loose bricks are no rock: behind them it goes on.
+// In a tall stage a floor from wall to wall (a shaft may lead through it) is a roof for all that lies under it: `deep`, or both in one with `one`
+function roofs(L, one) {
+  const { w, h, tiles: tl } = L, cap = new Int16Array(w), deep = new Int16Array(w), rock = i => TF[tl[i]] & F_SOL && tl[i] !== BARS && tl[i] !== LOCK && tl[i] !== CRACK && tl[i] !== GATE && tl[i] !== BRICK;
+  for (let c = 0; c < w; c++) { let r = 0; while (r < h && rock(r * w + c)) r++; cap[c] = r; }
+  if (h >= 36) for (const a of L.areas) {
+    const c0 = Math.max(0, Math.round(a.x0 / T)), c1 = Math.min(w, Math.round(a.x1 / T)); let R = 0, n = 0;
+    for (let r = Math.round(a.y0 / T); r < h && !R; r++) { let hole = 0; for (let c = c0; c < c1; c++) if (!(TF[tl[r * w + c]] & F_SOL)) hole++; if (hole > 8) n = 0; else if (++n > 2) R = r; }
+    if (!R || R > h - 6) continue; for (let c = c0; c < c1; c++) if (!cap[c]) for (let k = Math.max(c0, c - 5); k < Math.min(c1, c + 6); k++) { let r = R; while (r < h && rock(r * w + k)) r++; if (r < h) deep[k] = Math.max(cap[k], r); }
+  }
+  if (one) for (let c = 0; c < w; c++) if (deep[c]) cap[c] = deep[c]; return one ? cap : [cap, deep];
+}
 const Tiles = (() => {
   const P = 192, M = 8;                              // period of strips & textures, strip margin (world px)
   const KEY = new Map(Object.keys(THEMES).map(k => [THEMES[k], k]));
@@ -53,7 +65,7 @@ const Tiles = (() => {
     const dg = 1.41; for (let y = 1; y < dh; y++) for (let x = 1; x < dw - 1; x++) { const i = y * dw + x; if (d[i]) d[i] = Math.min(d[i], d[i - 1] + 1, d[i - dw] + 1, d[i - dw - 1] + dg, d[i - dw + 1] + dg); }
     for (let y = dh - 2; y >= 0; y--) for (let x = dw - 2; x > 0; x--) { const i = y * dw + x; if (d[i]) d[i] = Math.min(d[i], d[i + 1] + 1, d[i + dw] + 1, d[i + dw + 1] + dg, d[i + dw - 1] + dg); }
     // indoors: columns roofed by rock from the very top get a painted cave wall instead of the open sky; daylight leaks 4 tiles in
-    I.cap = new Int16Array(w); I.day = new Float32Array(w + 1).fill(1); for (let c = 0; c < w; c++) { let r = 0; while (r < h && TF[L.tiles[r * w + c]] & F_SOL) r++; I.cap[c] = r; }
+    [I.cap, I.deep] = roofs(L); I.day = new Float32Array(w + 1).fill(1);
     for (let c = 0, e; c < w; c = e) { for (e = c + 1; e < w && !I.cap[e] === !I.cap[c]; e++); if (I.cap[c] && e - c < 6) I.cap.fill(0, c, e); }   // a lone hanging block is not a cave
     for (let c = 0, q = 9; c <= w; c++) { q = c && !I.cap[c - 1] ? 0 : q; I.day[c] = Math.min(1, q / 4); q++; } for (let c = w, q = 9; c >= 0; c--) { q = c < w && !I.cap[c] ? 0 : q; I.day[c] = Math.min(I.day[c], q / 4); q++; }
     I.d = d; I.dw = dw; I.dh = dh; I.dp = p; I.dpy = py;
@@ -61,16 +73,21 @@ const Tiles = (() => {
     for (let i = 0; i < w * h; i++) if (L.tiles[i] === FAKE && I.fid[i] < 0) { const id = I.fakes.length, A = { c0: 1e9, r0: 1e9, c1: 0, r1: 0, cells: [], a: 1, S: null }; const q = [i]; I.fid[i] = id; while (q.length) { const j = q.pop(), c = j % w, r = j / w | 0; A.cells.push(c, r); A.c0 = Math.min(A.c0, c); A.c1 = Math.max(A.c1, c); A.r0 = Math.min(A.r0, r); A.r1 = Math.max(A.r1, r); for (const [x, y] of [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]) if (x >= 0 && y >= 0 && x < w && y < h && L.tiles[y * w + x] === FAKE && I.fid[y * w + x] < 0) { I.fid[y * w + x] = id; q.push(y * w + x); } } I.fakes.push(A); }
     I.S0 = S0; buildLiq(I, L.tiles);
     // wind / current runs along their direction
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const f = L.flow[r * w + c]; if (!f || f > FL_DOWN) continue; const v = f === FL_UP || f === FL_DOWN, pr = v ? (r ? L.flow[(r - 1) * w + c] : 0) : (c ? L.flow[r * w + c - 1] : 0); if (pr === f) continue; let n = 1; while (v ? r + n < h && L.flow[(r + n) * w + c] === f : c + n < w && L.flow[r * w + c + n] === f) n++; I.flow.push({ f, c, r, n, v, wet: L.tiles[r * w + c] === WATER }); }
+    flowRuns(I, L.flow);
     zones(I); gates(I); placeDecor(W); return I;
   }
   // odd gravity: open cells merged into rectangles, plus the upright borders where it begins and ends
+  function flowRuns(I, fl) {
+    const { w, h } = I; I.wf = fl; I.flow = [];
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const f = fl[r * w + c]; if (!f || f > FL_DOWN) continue; const v = f === FL_UP || f === FL_DOWN, pr = v ? (r ? fl[(r - 1) * w + c] : 0) : (c ? fl[r * w + c - 1] : 0); if (pr === f) continue; let n = 1; while (v ? r + n < h && fl[(r + n) * w + c] === f : c + n < w && fl[r * w + c + n] === f) n++; I.flow.push({ f, c, r, n, v, wet: I.L.tiles[r * w + c] === WATER }); }
+  }
   function zones(I) {
     const { w, h } = I, { flow: fl, tiles: tl } = I.L, on = (c, r) => { if (c < 0 || r < 0 || c >= w || r >= h) return 0; const i = r * w + c, f = fl[i]; return f > FL_DOWN && !(TF[tl[i]] & F_SOL) && tl[i] !== FAKE ? f : 0; }, open = new Map(); I.zone = []; I.zedge = [];
     for (let r = 0; r <= h; r++) { const now = new Map(); if (r < h) for (let c = 0, e; c < w; c = e) { const f = on(c, r); e = c + 1; if (!f) continue; while (e < w && on(e, r) === f) e++; const k = f + ',' + c + ',' + e, z = open.get(k); if (z) { z.n++; now.set(k, z); } else { const q = { f, c, e, r, n: 1 }; I.zone.push(q); now.set(k, q); } } open.clear(); for (const [k, z] of now) open.set(k, z); }
     const rock = (c, r) => c < 0 || c >= w || TF[tl[r * w + c]] & F_SOL || tl[r * w + c] === FAKE;
     for (let c = 0; c <= w; c++) for (let r = 0; r < h; r++) { const a = on(c - 1, r), b = on(c, r); if (a === b || rock(c - 1, r) || rock(c, r)) continue; const f = b || a, l = I.zedge[I.zedge.length - 1]; if (l && l.c === c && l.r + l.n === r && l.f === f && l.d === (b ? 1 : -1)) l.n++; else I.zedge.push({ c, r, n: 1, f, d: b ? 1 : -1 }); }
     I.zlev = []; for (let r = 1; r < h; r++) for (let c = 0; c < w; c++) { const a = on(c, r - 1), b = on(c, r); if (a === b || TF[tl[(r - 1) * w + c]] & F_SOL || TF[tl[r * w + c]] & F_SOL || tl[(r - 1) * w + c] === FAKE || tl[r * w + c] === FAKE) continue; const f = b || a, d = b ? 1 : -1, l = I.zlev[I.zlev.length - 1]; if (l && l.r === r && l.c + l.n === c && l.f === f && l.d === d) l.n++; else I.zlev.push({ c, r, n: 1, f, d }); }
+    for (const z of [...I.zone, ...I.zedge]) if (z.r + z.n === h) z.n += 4;          // the camera may look a little below the last row
   }
   // doors with locks and barred gates: connected cells act (and vanish) as one
   function gates(I) {
@@ -168,9 +185,10 @@ const Tiles = (() => {
       const cp = I.cap[c]; e = c + 1; while (e <= ce && I.cap[e] === cp) e++; if (!cp || cp >= h) continue; const y0 = Math.max(r0 * T, cp * T - 6); if (y0 >= y1) continue; let lit = 0;
       const G = g.createLinearGradient(c * T, 0, e * T, 0); for (let k = c; k <= e; k++) { lit += I.day[k]; G.addColorStop((k - c) / (e - c), M(I.day[k])); } if (!lit) continue; any = 1; g.fillStyle = G; g.fillRect(c * T, y0, (e - c) * T + (I.day[e] === 1 ? .6 : 0), y1 - y0);
     }
+    for (let c = Math.max(0, c0), e, ce = Math.min(w - 1, c1); c <= ce; c = e) { const d = I.deep[c]; e = c + 1; while (e <= ce && I.deep[e] === d) e++; const y0 = Math.max(r0 * T, d * T - 6); if (!d || y0 >= y1) continue; any = 1; g.fillStyle = M(1); g.fillRect(c * T, y0, (e - c) * T + .6, y1 - y0); }   // far below ground: no daylight at all
     if (any && key === 'frost') frozen(g, I, c0, r0, c1, y1, H, S);
     if (any) for (let r = r0 - 2; r <= r1 + 2; r++) for (let c = c0 - 2; c <= c1 + 2; c++) {   // strata, pebbles and hollows, kept faint so the way ahead stays clear
-      if (c < 0 || c >= w || !I.cap[c] || r < I.cap[c]) continue; const al = Math.min(I.day[c], I.day[c + 1]); if (al < .6) continue; const q = hash2(c * 13 + 1, r * 7 + 5), x = c * T + hash2(c, r * 3) * T, y = r * T + hash2(c * 3, r) * T; g.globalAlpha = al * .3;
+      const dp = c >= 0 && c < w && I.deep[c] && r >= I.deep[c]; if (c < 0 || c >= w || !dp && (!I.cap[c] || r < I.cap[c])) continue; const al = dp ? 1 : Math.min(I.day[c], I.day[c + 1]); if (al < .6) continue; const q = hash2(c * 13 + 1, r * 7 + 5), x = c * T + hash2(c, r * 3) * T, y = r * T + hash2(c * 3, r) * T; g.globalAlpha = al * .3;
       if (q < (key === 'frost' ? .05 : .16)) { g.fillStyle = S; g.beginPath(); g.ellipse(x, y, 7 + q * 60, 3 + q * 22, q * 9, 0, TAU); g.fill(); g.globalAlpha = al * .2; g.strokeStyle = H; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y + 1, 7 + q * 60, 3 + q * 22, q * 9, .3, 2.6); g.stroke(); }
       else if (q >= .16 && q < .3) { g.fillStyle = H; g.beginPath(); g.ellipse(x, y, 2.4 + (q - .16) * 16, 1.8 + (q - .16) * 9, q * 20, 0, TAU); g.fill(); }
       else if (q >= .3 && q < .36) { g.strokeStyle = S; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 12, y); g.quadraticCurveTo(x, y + (q - .33) * 200, x + 13, y + 2); g.stroke(); }
@@ -748,7 +766,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
   function zoneDraw(g, I, t, front) {
     if (!I.zone.length) return; const x0 = V.x, x1 = V.x + V.vw / V.zoom, y0 = V.y, y1 = V.y + V.vh / V.zoom, L = I.L; let low = 0, anti = 0, lx = 1e9, rx = -1e9, ty = 1e9, by = -1e9;
     for (const z of I.zone) { const a = Math.max(z.c * T, x0), b = Math.min(z.e * T, x1), c = Math.max(z.r * T, y0), d = Math.min((z.r + z.n) * T, y1); if (a >= b || c >= d) continue; if (z.f === FL_LOW) low = 1; else anti = 1; lx = Math.min(lx, a); rx = Math.max(rx, b); ty = Math.min(ty, c); by = Math.max(by, d); if (!front) { g.fillStyle = rgba(ZC[z.f][0], z.f === FL_LOW ? .13 : .16); g.fillRect(a, c, b - a, d - c); } }
-    if (!low && !anti) return; const at = (x, y) => { const c = Math.floor(x / T), r = Math.floor(y / T); if (c < 0 || r < 0 || c >= I.w || r >= I.h) return 0; const i = r * I.w + c; return TF[L.tiles[i]] & F_SOL ? 0 : L.flow[i]; };
+    if (!low && !anti) return; const at = (x, y) => { const c = Math.floor(x / T), r = Math.floor(y / T); if (c < 0 || r < 0 || c >= I.w || r >= I.h + 4) return 0; const i = Math.min(r, I.h - 1) * I.w + c; return TF[L.tiles[i]] & F_SOL ? 0 : L.flow[i]; };
     if (!front) {
       if (anti) { const C = zChev(), K = zStrk(); for (let c = Math.floor(lx / 34); c * 34 < rx; c++) { const h = hash2(c, 53), x = c * 34 + 6 + h * 20, o = (t * (26 + h * 12) + h * 300) % 54; for (let y = Math.ceil((ty + o) / 54) * 54 - o; y < by; y += 54) if (at(x, y + 6) === FL_ANTI && at(x, y - 4) === FL_ANTI) { g.globalAlpha = .6; put(g, C, x - 9, y - 5); }
           const q = (t * (74 + h * 40) + h * 700) % 128, X = x + 19; for (let y = Math.ceil((ty - 40 + q) / 128) * 128 - q; y < by; y += 128) if (at(X, y) === FL_ANTI && at(X, y + 38) === FL_ANTI) { g.globalAlpha = .6; put(g, K, X - 2, y); } } }
@@ -796,6 +814,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
   }
   function dynamic(g, W, th) {
     const I = info(W), key = keyOf(th), t = V.t, D = W.L.def, P0 = W.P, x0 = V.x - 20, x1 = V.x + V.vw / V.zoom + 20, y0 = V.y - 30, y1 = V.y + V.vh / V.zoom + 30, dim = W.L.def.dark || th.dark;
+    if ((W.flow || W.L.flow) !== I.wf) flowRuns(I, W.flow || W.L.flow);          // vents switch their draught on and off
     if (seen.L !== W.L) { seen.L = W.L; seen.ph = W.phase; seen.pt = -9; seen.bl = W.bloomT; seen.bp = W.bloomT > 0 ? 1 : 0; seen.ar = W.arena; seen.at = -9; }
     if (seen.ph !== W.phase) { seen.ph = W.phase; seen.pt = t; } if (seen.ar !== W.arena) { seen.ar = W.arena; seen.at = t; }
     seen.bp += ((W.bloomT > 0 ? 1 : 0) - seen.bp) * Math.min(1, (V.dt || .016) * (W.bloomT > 0 ? 9 : 6));

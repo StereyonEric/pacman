@@ -132,7 +132,7 @@ Object.assign(THEMES.volt, {
   // facts about the running level, worked out once: first roof below the sky per column, room walls, steam vents
   let VI_ = null; function vinf(W) {
     const L = W.L; if (VI_ && VI_.L === L) return VI_; const w = W.w, h = W.h, tl = L.tiles, I = VI_ = { L, w, h, roof: new Int16Array(w), cap: new Int16Array(w), own: new Uint8Array(w), runs: [], vents: [], any: 0 }, rock = (c, r) => c < 0 || c >= w || r < 0 || r >= h ? 1 : tl[r * w + c] === SOLID ? 1 : 0, air = (c, r) => c >= 0 && c < w && r >= 0 && r < h && tl[r * w + c] === AIR;
-    for (let c = 0; c < w; c++) { let r = 0; while (r < h && tl[r * w + c] === AIR) r++; I.roof[c] = r; r = 0; while (r < h && TF[tl[r * w + c]] & F_SOL) r++; I.cap[c] = r; for (const a of L.areas) if (c * T >= a.l && c * T < a.r) I.own[c] = (a.def.theme || L.def.theme) === 'volt' ? (I.any = 1) : 0; }
+    I.cap.set(roofs(L, 1)); for (let c = 0; c < w; c++) { let r = 0; while (r < h && tl[r * w + c] === AIR) r++; I.roof[c] = r; for (const a of L.areas) if (c * T >= a.l && c * T < a.r) I.own[c] = (a.def.theme || L.def.theme) === 'volt' ? (I.any = 1) : 0; }
     for (let c = 0, e; c < w; c = e) { for (e = c + 1; e < w && !I.cap[e] === !I.cap[c] && I.own[e] === I.own[c]; e++); if (!I.cap[c] || !I.own[c]) continue; if (e - c < 6) I.cap.fill(0, c, e); else I.runs.push([c, e]); }
     let last = -9; for (let c = 3; c < w - 3; c++) if (I.own[c] && c - last > 7) for (let r = 4; r < h; r++) if (rock(c, r) && rock(c - 1, r) && rock(c + 1, r) && air(c, r - 1) && air(c, r - 2) && air(c, r - 3) && air(c - 1, r - 1) && air(c + 1, r - 1) && hash2(c * 7 + 1, r * 3 + 2) < .07) { I.vents.push([c * T + 8, r * T, hash2(c, r)]); last = c; break; }
     return I;

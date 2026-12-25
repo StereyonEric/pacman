@@ -83,7 +83,7 @@ function hudLoadFont() {
 
 // ---------------------------------------------------------------- sprite cache in HUD units (R = device px per unit)
 const HUDV = { R: 1, k: 1, W: 997, H: 448, c: new Map() };
-function hudScale() { const k = clamp(Math.min(V.ch / 448, V.cw / 900), .84, 1.8), R = V.dpr * k; HUDV.k = k; HUDV.W = V.cw / k; HUDV.H = V.ch / k; if (Math.abs(R - HUDV.R) > 1e-4) { HUDV.R = R; HUDV.c.clear(); } }
+function hudScale() { const k = Math.max(.84, inpScale(V.cw, V.ch)), R = V.dpr * k; HUDV.k = k; HUDV.W = V.cw / k; HUDV.H = V.ch / k; if (Math.abs(R - HUDV.R) > 1e-4) { HUDV.R = R; HUDV.c.clear(); } }
 function hudS(key, w, h, fn) { let S = HUDV.c.get(key); if (S) { S.u = V.t; return S; } if (HUDV.c.size > 320) for (const [k, q] of HUDV.c) if (q.u < V.t - 9) HUDV.c.delete(k); const R = HUDV.R, cv = mkCanvas(w * R, h * R), g = cv.getContext('2d'); g.scale(R, R); fn(g, w, h); S = { cv, w, h, u: V.t }; HUDV.c.set(key, S); return S; }
 const hudLin = (g, x0, y0, x1, y1, ...st) => { const r = g.createLinearGradient(x0, y0, x1, y1); st.forEach((c, i) => r.addColorStop(i / (st.length - 1), c)); return r; };
 const HUDINK = '#1d0a22';
@@ -260,8 +260,8 @@ const HUD = {
     const z = V.s * V.zoom / HUDV.R, a = Z.act, h = 23, w = hudCtl(null, a, h), S = hudS('ctl' + Input.kind + a + (Input.kind === 'key' ? Input.keyName(Input.keyFor(a)) : inpPS()) + hudFontOk, w + 2, h + 2, q => { q.translate(1, 1); hudCtl(q, a, h); }), k = .6 + .4 * hudBack(Z.actT / .22), dn = Math.sin(V.t * 9) > .3 && a !== 'U' ? 1.5 : 0, x = clamp((Z.ax - V.x) * z, w / 2 + 6, HUDV.W - w / 2 - 6), y = Math.max((Z.ay - V.y) * z + dn, 64);
     g.globalAlpha = Z.actO; glow(g, x, y, h * 1.15, '#7df0ff', .32); g.drawImage(S.cv, x - S.w * k / 2, y - S.h * k / 2, S.w * k, S.h * k); g.globalAlpha = 1;
   },
-  boss(g, W, b, mid, y, dt) {
-    const Z = HUDZ, E = EN[b.t], max = E.hp || 1, hp = clamp((b.hp === undefined ? max : b.hp) / max, 0, 1), bw = Math.min(330, HUDV.W * .34), en = clamp(Z.bossI / .9, 0, 1); Z.bossHp = hp; Z.bossLag += (hp - Z.bossLag) * Math.min(1, dt * (Z.bossT < .35 ? 0 : 4)); if (Z.bossLag < hp) Z.bossLag = hp;
+  boss(g, W, b, mid, y, dt) {                   // the bar gives way when many hearts, coins and keys reach for the middle
+    const Z = HUDZ, E = EN[b.t], max = E.hp || 1, hp = clamp((b.hp === undefined ? max : b.hp) / max, 0, 1), bw = Math.min(330, HUDV.W * .34, Math.max(180, 2 * (mid - Z.edge - 5))), en = clamp(Z.bossI / .9, 0, 1); Z.bossHp = hp; Z.bossLag += (hp - Z.bossLag) * Math.min(1, dt * (Z.bossT < .35 ? 0 : 4)); if (Z.bossLag < hp) Z.bossLag = hp;
     const u = HUDV.W * V.zoom / V.vw, over = (b.y - V.y - 14) * u < y + 32 && Math.abs((b.x + b.w / 2 - V.x) * u - mid) < bw / 2 + b.w * u / 2, al = g.globalAlpha; Z.bA = (Z.bA === undefined ? 1 : Z.bA) + ((over ? .5 : 1) - (Z.bA === undefined ? 1 : Z.bA)) * Math.min(1, dt * 6); g.globalAlpha = al * Math.min(Z.bA, 1 - .55 * Z.ov);   // see-through while a tall boss stands behind it
     const sh = Z.bossT < .25 ? Math.sin(Z.bossT * 90) * 3 * (1 - Z.bossT / .25) : 0, x = mid - bw / 2 + sh, by = y + 21; { const nm = E.name || 'Boss', nw = hudWid(nm, 16); hudText(g, nm, mid + sh, y + 8, 16, 'red', .5, Math.min(1, (bw + 60) / nw)); }
     const fr = hudS('bb' + Math.round(bw) + max, bw + 8, 18, q => { q.fillStyle = 'rgba(20,4,20,.85)'; q.beginPath(); q.roundRect(1, 1, bw + 6, 16, 8); q.fill(); q.lineWidth = 1.6; q.strokeStyle = '#ffb35c'; q.stroke(); }); g.drawImage(fr.cv, x - 4, by - 4, fr.w, fr.h);
