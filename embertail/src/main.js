@@ -87,7 +87,7 @@ const Game = {
   event(e, W) {
     if (e.t === 'box' || e.t === 'brick') tileChanged(W, Math.floor(e.x / T), Math.floor((e.y + (e.t === 'box' ? 2 : 0)) / T));
     if (e.cells) for (const i of e.cells) tileChanged(W, i % W.w, Math.floor(i / W.w));
-    if (e.t === 'respawn' || e.t === 'warped' || e.t === 'portal' && e.far) { this.snapCam = 1; retune(); if (e.t === 'respawn') { clearChunks(); FX.reset(); Hero.reset(); this.bank(); } AU.music(this.track()); }
+    if (e.t === 'respawn' || e.t === 'warped' || (e.t === 'portal' || e.t === 'echo') && (e.far || areaAt(W, e.x) !== areaAt(W, e.fx))) { this.snapCam = 1; retune(); if (e.t === 'respawn') { clearChunks(); FX.reset(); Hero.reset(); this.bank(); } AU.music(this.track()); }
     if (e.t === 'bossStart' || e.t === 'bossDead') AU.music(e.t === 'bossStart' ? this.track() : 'none');
     if (this.id !== 'run') {
       if (e.t === 'relic' || e.t === 'check' || e.t === 'letter' && e.all) { if (W.glyphs === 31) Save.st(this.id).g = 1; }

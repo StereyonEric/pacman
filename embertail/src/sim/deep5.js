@@ -73,7 +73,7 @@ ARENAS.bossLumen2 = [`
 ##############################
 ##############################
 ##############################`, { arena: 1, B: ['bossLumen2'], P: ['plat', { n: 2, dx: 0, dy: 0 }] }];
-const LSH_G = 'lsh', LSH_POD = [[7.5, 11], [21.5, 11], [14.5, 8], [5.5, 6], [23.5, 6]], LSH_SET = ['', [0, 1, 2], [0, 1, 3, 4], [0, 1, 3, 4]], LSH_TELL = [0, .85, .76, .68], LSH_PAT = ['', 'BBS', 'LSBBS', 'GBSLBS'], LSH_GAP = [0, 1.5, 1.2, 1], LSH_NIB = .05;
+const LSH_G = 'lsh', LSH_POD = [[7.5, 11], [21.5, 11], [14.5, 8], [5.5, 6], [23.5, 6]], LSH_SET = ['', [0, 1, 2], [2, 3, 4], [0, 2, 4]], LSH_TELL = [0, .85, .76, .68], LSH_PAT = ['', 'BBS', 'LSBBS', 'GBSLB'], LSH_GAP = [0, 1.5, 1.2, 1], LSH_NIB = .05;
 const lshPods = W => W.ents.filter(o => o.t === 'brazier' && o.g === LSH_G && !o.dead);
 const lshMouth = e => [e.x + 27 + e.dir * 22, e.y + 26];
 function lshOut(W, o) { if (!o.st) return; o.st = 0; W.brn = { ...W.brn, [LSH_G]: Math.max(0, (W.brn && W.brn[LSH_G] || 0) - 1) }; emit(W, 'snuff', o.x + 8, o.y + 4); }
@@ -156,7 +156,7 @@ EN.bossLumen2 = {
     } else if (e.st === 10) {                      // the great breath
       const [mx, my] = lshMouth(e), dx = mx - px, dy = my - py, d = Math.hypot(dx, dy) || 1, f = Math.min(1, e.tm / .5) * (42 + 42 * clamp(1 - d / 300, 0, 1)); if (Math.abs(dx) > 24) e.dir = faceP(e, P);
       if (P.st === 'play' && P.dashT <= 0) { P.wx = dx / d * f; if (!P.ground) P.vy += dy / d * 170 * DT; }
-      if (e.tm > .75 * ((e.ate || 0) + 1) && lit.length) { let b = lit[0]; for (const o of lit) if (Math.hypot(o.x - cx, o.y - cy) < Math.hypot(b.x - cx, b.y - cy)) b = o; lshOut(W, b); e.ate = (e.ate || 0) + 1; }
+      if (e.tm > 1.05 * ((e.ate || 0) + 1) && lit.length) { let b = lit[0]; for (const o of lit) if (Math.hypot(o.x - cx, o.y - cy) < Math.hypot(b.x - cx, b.y - cy)) b = o; lshOut(W, b); e.ate = (e.ate || 0) + 1; }
       if (e.tm > 2.4) lshSt(e, 0, -.2);
     } else if (e.st === 11) { if (e.tm > .3) lshSt(e, 12); }
     else if (e.st === 12) {                        // SOLID

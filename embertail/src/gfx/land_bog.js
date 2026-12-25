@@ -121,7 +121,7 @@ Object.assign(THEMES.bog, {
       } },
       { p: 900, y0: -46, y1: 216, k: .2, v: .22, m: 74, *paint(g, L, R) {                           // the old grove: caps you walk beneath
         const P = L.p, Y = 158, f = skyRidge(R, P, Y, 6, 3, 3), li = 'rgba(170,220,160,.26)';
-        snag(g, 208, Y + 2, 104, .1, '#1f5054', 'rgba(110,170,130,.4)', 71); giant(g, 60, Y + 4, 34, 22, 168, 56, 17, NEAR, { k: .07, b: 14, n: 40, st: 13, sk: .2 }); yield;
+        snag(g, 208, Y + 2, 104, .1, '#1f5054', 'rgba(110,170,130,.4)', 71); skyWrap(P, 34, 100, q => giant(g, q + 26, Y + 4, q, 22, 168, 56, 17, NEAR, { k: .07, b: 14, n: 40, st: 13, sk: .2 })); yield;
         giant(g, 470, Y + 4, 512, 8, 196, 52, 19, NEAR, { k: -.06, b: -20, n: 46, st: 15, sk: .22 }); giant(g, 436, Y + 6, 420, 88, 64, 25, 7, NEAR, { k: .08, n: 18, sk: .3 }); yield;
         skyWrap(P, 760, 90, q => giant(g, q, Y + 4, q - 22, 40, 132, 46, 13, NEAR, { k: .05, b: 10, n: 32, st: 11, sk: .22 })); snag(g, 640, Y + 2, 84, -.12, '#1f5054', 'rgba(110,170,130,.4)', 83); giant(g, 806, Y + 6, 822, 104, 52, 21, 6, NEAR, { k: -.08, n: 16, sk: .3 }); yield;
         threads(g, L, 34, 22, 168, .1, .07, 13, 30, 'rgba(190,232,150,.28)', 'rgba(224,255,180,.75)', skyRng(5)); threads(g, L, 512, 8, 196, .1, -.06, 15, 34, 'rgba(190,232,150,.28)', 'rgba(224,255,180,.75)', skyRng(6)); threads(g, L, 738, 40, 132, .1, .05, 9, 24, 'rgba(190,232,150,.28)', 'rgba(224,255,180,.75)', skyRng(7));

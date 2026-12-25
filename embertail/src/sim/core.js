@@ -175,6 +175,7 @@ function compileStage(id) {
   L.ents.filter(e => e.t === 'relic').sort((a, b) => a.x - b.x).forEach((e, i) => e.i = i);
   L.relics = L.ents.filter(e => e.t === 'relic').length;
   L.ents.filter(e => e.t === 'key').forEach((e, i) => { e.i = i; L.keys++; });
+  for (const e of L.ents) if (EN[e.t].walker && e.h > T) { const r = Math.floor((e.y + e.h - 1) / T); if (L.flow[r * Wd + Math.floor((e.x + e.w / 2) / T)] === FL_ANTI) e.y = e.py = r * T; }      // a tall walker in upside-down gravity hangs from the ceiling of its cell, not into it
   for (const e of L.ents) if (e.t === 'brazier') L.br[e.g] = (L.br[e.g] || 0) + 1;
   if (LETTERS[id]) LETTERS[id].forEach((p, i) => { const e = { t: 'letter', id: eid++, x: p[0] * T - 6, y: p[1] * T - 6, w: 12, h: 12, vx: 0, vy: 0, dir: 1, st: 0, tm: 0, i }; e.px = e.x; e.py = e.y; L.ents.push(e); });
   L.eid = eid;

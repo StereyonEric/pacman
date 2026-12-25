@@ -9,7 +9,7 @@
 // ============================================================================
 const EN = {};
 const WAKE = 26 * T, SLEEP = 44 * T;
-let PL = [], RL = [], HK = [];                     // platforms solid this step; grind rails and swing hooks in reach
+let PL = [], RL = [], HK = [], BO = [];            // platforms solid this step; grind rails, swing hooks and booster pads in reach
 
 function spawn(W, t, x, y, o) {
   const df = EN[t], e = { t, id: W.eid++, x, y, w: df.w || T, h: df.h || T, vx: 0, vy: 0, dir: 1, st: 0, tm: 0, fz: 0, aw: 1, ...(o || {}) };
@@ -23,7 +23,7 @@ let AWR = null;
 function stepEnts(W, platPass) {
   const P = W.P, E = W.ents;
   if (platPass) {
-    PL = []; RL = []; HK = [];
+    PL = []; RL = []; HK = []; BO = [];
     const all = W.awkE !== E || Math.max(Math.abs(P.x - W.awkX), Math.abs(P.y - W.awkY)) >= W.wsl - 8, old = all ? null : W.awk, n0 = all ? 0 : W.awkN; let A = all ? [] : old, sl = 1e9, stir = 0;
     if (all) { W.awkX = P.x; W.awkY = P.y; }
     const m = all ? 0 : old.length;
@@ -32,7 +32,7 @@ function stepEnts(W, platPass) {
       if (!e.aw) { const dy = Math.abs(e.y - P.y) - 24 * T - (e.t === 'rail' ? e.h : 0), dx = d - (e.wake || WAKE); if (dx > 0 || dy > 0) { const q = Math.max(dx, dy); if (q < sl) sl = q; if (!all) stir = 1; continue; } e = E[i] = { fz: 0, ...e, aw: 1 }; if (df.init) df.init(W, e, P); }
       else if (d > SLEEP + (e.w > 400 ? e.w : 0) && df.kind !== 'boss' && e.t !== 'core') { e.aw = 0; stir = 1; if (k >= m) { if (A === old) A = old.slice(); A.push(i); } continue; }
       if (k >= m) { if (A === old) A = old.slice(); A.push(i); }
-      e.px = e.x; e.py = e.y; if (e.t === 'rail') RL.push(e); else if (e.t === 'hook') HK.push(e);
+      e.px = e.x; e.py = e.y; if (e.t === 'rail') RL.push(e); else if (e.t === 'hook') HK.push(e); else if (e.t === 'boost') BO.push(e);
       if (df.kind === 'plat') {
         df.upd(W, e, P); if (!e.off) PL.push(e);
         if (P.ride === e.id) {
@@ -54,12 +54,12 @@ function stepEnts(W, platPass) {
     const df = EN[e.t]; if (df.kind === 'plat') continue;
     if (e.fz > 0) { e.fz -= DT; e.fo = (e.fo || 0) + DT; if (e.fz <= 0) { e.fz = 0; emit(W, 'thaw', e.x + e.w / 2, e.y + e.h / 2); if (P.ride === e.id && !df.stomp) bounceOff(W, P, e.y); } }      // thawing under your feet tosses you clear
     else if (df.walker && flowAt(W, e.x + e.w / 2, e.y + e.h / 2) === FL_ANTI) { flipE(W, e); MIR = 1; df.upd(W, e, P); MIR = 0; flipE(W, e); e.up = 1; }       // walkers in upside-down gravity stroll along the ceiling
-    else if (df.upd) df.upd(W, e, P);
+    else { if (df.walker) e.up = 0; if (df.upd) df.upd(W, e, P); }
     if (!e.dead && P.st === 'play' && W.state === 'play') {
       if (df.kind === 'foe' || df.kind === 'boss') foeContact(W, e, P, df);
       else if (df.hit && boxHit(P, e, df.m || 0)) df.hit(W, e, P);
     }
-    if (e.y > W.h * T + 60 && df.kind !== 'haz') e.dead = 1;
+    if ((e.y > W.h * T + 60 || df.walker && e.y < -120) && df.kind !== 'haz' && df.kind !== 'deco') e.dead = 1;
     dead |= e.dead;
   }
   if (dead) W.ents = W.ents.filter(e => !e.dead);
@@ -233,7 +233,7 @@ const LZD = { D: [0, 1], U: [0, -1], R: [1, 0], L: [-1, 0] };
 EN.laser = {
   kind: 'haz', make(e, L, c, r) { L.tiles[r * L.w + c] = HARD; e.d = e.d || 'D'; e.per = e.per || 3; e.on = e.on || 1.2; e.ph = e.ph || 0; e.c = c; e.r = r; e.len = 0; },
   upd(W, e, P) {
-    const [dx, dy] = LZD[e.d]; let n = 0; while (n < 24 && !sol(W, e.c + dx * (n + 1), e.r + dy * (n + 1)) && e.r + dy * (n + 1) < W.h && e.r + dy * (n + 1) >= 0) n++; e.len = n;
+    const [dx, dy] = LZD[e.d]; let n = 0; while (n < 40 && !sol(W, e.c + dx * (n + 1), e.r + dy * (n + 1)) && e.r + dy * (n + 1) < W.h && e.r + dy * (n + 1) >= 0) n++; e.len = n;
     const k = (W.t + e.ph) % e.per, st = k < e.on ? 2 : k > e.per - .55 ? 1 : 0; if (st !== e.st) { if (Math.abs(P.x - e.x) < 16 * T) emit(W, st === 2 ? 'laser' : 'laserOff', e.x + 8, e.y + 8, { st }); e.st = st; }
     if (st === 2) { const x0 = dx < 0 ? e.x - n * T : dx > 0 ? e.x + T : e.x + 5, y0 = dy < 0 ? e.y - n * T : dy > 0 ? e.y + T : e.y + 5; if (boxHit(P, { x: x0, y: y0, w: dx ? n * T : 6, h: dy ? n * T : 6 }, 0)) hurt(W, 'laser', e.x + 8); }
   },
@@ -270,8 +270,8 @@ EN.spring = {
   kind: 'trig', w: 16, h: 12, m: 0, upd(W, e) { if (e.tm > 0) e.tm -= DT; },
   hit(W, e, P) { if (P.vy < 0 && !e.vx0 || e.tm > .3 || P.py + 15 > e.y + 9 && P.vy < 200) return; const hi = P.pin & IN.J || P.pound === 2; e.tm = .35; P.y = Math.min(P.y, e.y - 15); P.vy = -(hi ? PH.springHi : PH.spring) * (e.pw || 1); if (e.vx0) { P.vx = e.vx0; P.lock = .25; } P.dashN = dashMax(W); P.jets = 1; P.ground = 0; P.jumping = 0; P.cut = 0; P.pound = 0; P.ride = 0; P.dashT = 0; P.lastWall = 0; P.coy = 0; if (W.combo > 0 || !P.ground) W.comboT = Math.max(W.comboT, .9); W.streak++; emit(W, 'spring', e.x + 8, e.y, { hi, n: W.combo }); },
 };
-EN.orb = { kind: 'trig', w: 14, h: 14, m: -2, upd(W, e) { if (e.tm > 0) { e.tm -= DT; if (e.tm <= 0) emit(W, 'orbBack', e.x + 7, e.y + 7); } }, hit(W, e, P) { if (e.tm > 0 || P.ground) return; e.tm = 2.6; P.dashN = dashMax(W); P.jets = 1; if (P.dashT <= 0) { P.vy = Math.min(P.vy, -170); P.pound = 0; P.cut = 0; } P.lastWall = 0; addCombo(W, 'orb', e.x + 7, e.y + 7, 50, 3); emit(W, 'orb', e.x + 7, e.y + 7); } };
-EN.launcher = { kind: 'trig', w: 24, h: 24, m: 4, make(e) { if (e.vx0 === undefined) e.vx0 = 260; if (e.vy0 === undefined) e.vy0 = -420; e.lk = e.lk || .45; }, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; e.tm = 1; P.st = 'launch'; P.sT = 0; P.fx = e.x + 7; P.fy = e.y + 4; P.tx = e.vx0; P.ty = e.vy0; P.tl = e.lk; P.dashT = 0; P.pound = 0; P.ride = 0; P.ground = 0; P.face = sgn(e.vx0) || P.face; emit(W, 'load', e.x + 12, e.y + 12); } };
+EN.orb = { kind: 'trig', w: 14, h: 14, m: -2, upd(W, e) { if (e.tm > 0) { e.tm -= DT; if (e.tm <= 0) emit(W, 'orbBack', e.x + 7, e.y + 7); } }, hit(W, e, P) { if (e.tm > 0 || P.ground) return; e.tm = 2.6; P.dashN = dashMax(W); P.jets = 1; if (P.dashT <= 0) { P.vy = P.grav < 0 ? Math.max(P.vy, 170) : Math.min(P.vy, -170); P.pound = 0; P.cut = 0; } P.lastWall = 0; addCombo(W, 'orb', e.x + 7, e.y + 7, 50, 3); emit(W, 'orb', e.x + 7, e.y + 7); } };
+EN.launcher = { kind: 'trig', w: 24, h: 24, m: 4, make(e) { if (e.vx0 === undefined) e.vx0 = 260; if (e.vy0 === undefined) e.vy0 = -420; e.lk = e.lk || .45; }, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; e.tm = 1; P.st = 'launch'; P.sT = 0; P.fx = e.x + 7; P.fy = e.y + 4; P.tx = e.vx0; P.ty = e.vy0; P.tl = e.lk; P.dashT = 0; P.pound = 0; P.ride = 0; P.ground = 0; P.hook = P.rail = P.roll = 0; P.face = sgn(e.vx0) || P.face; emit(W, 'load', e.x + 12, e.y + 12); } };
 EN.bud = { kind: 'trig', w: 16, h: 14, upd(W, e) { if (e.tm > 0) e.tm -= DT; }, hit(W, e, P) { if (e.tm > 0) return; if (P.vy > 0 && P.py + 15 <= e.y + 8 || P.dashT > 0) { e.tm = .5; W.bloomT = e.dur || W.L.def.bloom || 8; if (P.dashT <= 0) { bounceOff(W, P, e.y); P.vy = -PH.stomp; } emit(W, 'bloom', e.x + 8, e.y, { d: W.bloomT }); } } };
 // a lantern lights when you pass it: on foot, in the air up to 7 tiles above it with nothing solid between, or swimming. The respawn point is always at its foot
 EN.check = {
@@ -279,14 +279,14 @@ EN.check = {
   upd(W, e, P) {
     if (e.st || P.st !== 'play' || W.state !== 'play' || Math.abs(P.x - e.x - 3) > 22 || P.y > e.y + 31 || P.y < e.y - 7 * T) return;
     for (let c = Math.floor((e.x + 8) / T), r = Math.floor((P.y + 7) / T); r * T < e.y; r++) if (sol(W, c, r)) return;
-    e.st = 1; W.cpd = { ...W.cpd, [e.id]: 1 }; W.cp = { x: e.x + 3, y: e.y + 17, n: W.cp.n + 1 }; if (P.hp < W.maxHp) P.hp++; getCoins(W, 5, e.x + 8, e.y, 1); emit(W, 'check', e.x + 8, e.y + 4);
+    e.st = 1; W.cpd = { ...W.cpd, [e.id]: 1 }; W.cp = { x: e.x + 3, y: e.y + 17, n: W.cp.n + 1 }; P.sx = W.cp.x; P.sy = W.cp.y; if (P.hp < W.maxHp) P.hp++; getCoins(W, 5, e.x + 8, e.y, 1); emit(W, 'check', e.x + 8, e.y + 4);
   },
   init(W, e) { if (W.cpd && W.cpd[e.id]) e.st = 1; }
 };
 EN.goal = { kind: 'trig', w: 16, h: 16, make(e) { e.wake = 60 * T; }, upd(W, e, P) { const gy = e.y + e.h; if (P.st === 'play' && P.x + 5 > e.x + 4 && P.x < e.x + 40 && P.y + 15 <= gy + 4 && P.y > gy - 15 * T) { const h = clamp((gy - P.y - 15) / (8 * T), 0, 1); winStage(W, e.secret, h); } } };
 EN.relic = { kind: 'relic', w: 16, h: 16, m: -1, make(e) { e.wake = 40 * T; }, hit(W, e, P) { if (e.got) return; e.got = 1; W.relics |= 1 << e.i; W.score += 2000; addCombo(W, 'relic', e.x + 8, e.y + 8, 500, 14); getCoins(W, 10, e.x + 8, e.y, 1); emit(W, 'relic', e.x + 8, e.y + 8, { i: e.i, again: e.ghost }); } };
 EN.item = {
-  kind: 'trig', w: 14, h: 14, m: -1,
+  kind: 'trig', walker: 1, w: 14, h: 14, m: -1,
   upd(W, e, P) { e.tm += DT; if (e.still) return; if (e.tm < .25 && e.vy < 0) { e.vy += 500 * DT; if (moveY(W, e, e.vy * DT)) e.vy = 0; return; } const b = moveX(W, e, e.vx * DT); if (b) e.vx = -e.vx; e.vy = Math.min(e.vy + 700 * DT, 200); const inW = liqAt(W, e.x + 7, e.y + 7) === WATER; if (inW) e.vy = Math.min(e.vy, 30); if (moveY(W, e, e.vy * DT) > 0) { e.vy = -90; } if (e.tm > 14) e.dead = 1; },
   hit(W, e, P) { if (!e.still && e.tm < .18) return; e.dead = 1; givePower(W, e.k); },
 };

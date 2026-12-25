@@ -30,7 +30,7 @@ function initHazards(W) {
   if (W.rise && W.L.areas.length > 1) { const A = W.L.areas, o = D.rise.vert ? A[0] : A.find(a => W.rise.trig < a.r) || A[0]; W.rise.a0 = o.l; W.rise.a1 = o.r; }      // it rises in one room only: the rooms beside it stay dry
   if (W.rise && W.cp.n && riseAt(W, W.cp.x)) W.rise.y = Math.min(W.L.h * T, Math.max(W.rise.y, 0), W.cp.y + 9 * T) || W.rise.y;
   if (W.rise && W.cp.n && riseAt(W, W.cp.x)) W.rise.y = Math.max(W.cp.y + 10 * T, W.rise.to);
-  if (W.wall && W.cp.n) { W.wall.x = W.cp.x - 15 * T; W.wall.trig = Math.max(W.wall.trig, W.cp.x + 10); }   // the chaser waits for your first step to the right
+  if (W.wall && W.cp.n) { W.wall.x = W.cp.x - 15 * T; W.wall.trig = W.cp.x > W.L.areas[0].r ? 1e9 : Math.max(W.wall.trig, W.cp.x + 10); }   // the chaser waits for your first step to the right
   W.calm = 1;                                                    // at the start and back at a checkpoint the chase waits for your first input, and nothing hurts you
 }
 const riseAt = (W, x) => W.rise.a1 === undefined || x > W.rise.a0 && x < W.rise.a1;
@@ -401,11 +401,11 @@ function stepHero(W, inp) {
       for (const c of [Math.floor((P.x + 5) / T), Math.floor((P.x + 1) / T), Math.floor((P.x + 9) / T)]) { const t = tAt(W, c, P.slope ? r + 1 : r); if (t === ICE || (P.slope && tAt(W, c, r) !== AIR && D.iceSlopes)) P.ice = 1; if (t === CONVR) P.conv = 1; if (t === CONVL) P.conv = -1; if (t) break; }
       const c0 = Math.floor(P.x / T), c1 = Math.floor((P.x + 9.9) / T);
       if (!P.slope && TF[tAt(W, c0, r)] & F_SOL && TF[tAt(W, c1, r)] & F_SOL && TF[tAt(W, c0 - 1, r)] & F_SOL && TF[tAt(W, c1 + 1, r)] & F_SOL && TF[tAt(W, c0 + sgn(P.wx) * 3, r)] & F_SOL && W.gT > .15 && !P.conv && !P.sand && !MIR &&
-        !(TF[tAt(W, c0 - 1, r - 1)] & F_HURT) && !(TF[tAt(W, c1 + 1, r - 1)] & F_HURT)) { P.sx = P.x; P.sy = P.y; }
+        !(TF[tAt(W, c0 - 1, r - 1)] & F_HURT) && !(TF[tAt(W, c1 + 1, r - 1)] & F_HURT) && !(BO.length && BO.some(e => Math.abs(e.x + 8 - P.x - 5) < 40 && Math.abs(e.y - P.y - 7) < 14))) { P.sx = P.x; P.sy = P.y; }
     }
   } else { if (P.ground) { P.slope = 0; } P.ground = 0; P.ride = 0; }
 }
-const flowAt = (W, x, y) => { const c = Math.floor(x / T); let r = Math.floor(y / T); if (MIR) r = W.h - 1 - r; return c < 0 || r < 0 || c >= W.w || r >= W.h ? 0 : W.flow ? W.flow[r * W.w + c] : W.L.flow[r * W.w + c]; };
+const flowAt = (W, x, y) => { const c = Math.floor(x / T); let r = Math.floor(y / T); if (MIR) r = W.h - 1 - r; if (r < 0 && c >= 0 && c < W.w && (W.flow || W.L.flow)[c] === FL_ANTI) return FL_ANTI; return c < 0 || r < 0 || c >= W.w || r >= W.h ? 0 : W.flow ? W.flow[r * W.w + c] : W.L.flow[r * W.w + c]; };
 const slopeDir = (W, P) => { const c = Math.floor((P.x + 5) / T), r = Math.floor((P.y + 14) / T); for (const k of [0, 1, -1]) { const t = tAt(W, c, r + k); if (isSlope(t)) return t === SLR ? -1 : 1; } return 0; };   // downhill direction
 const onIceWall = (W, P) => tAt(W, Math.floor((P.wall > 0 ? P.x + 11 : P.x - 1) / T), Math.floor((P.y + 7) / T)) === ICE;
 function onThru(W, P) { if (P.ride) return 1; const r = Math.floor((P.y + 15.5) / T), a = Math.floor(P.x / T), b = Math.floor((P.x + 9.9) / T); return (oneway(W, a, r) || oneway(W, b, r)) && !sol(W, a, r) && !sol(W, b, r); }
@@ -452,7 +452,7 @@ function givePower(W, k) {
   const P = W.P, x = P.x + 5, y = P.y + 6;
   if (k === 'berry') { P.hp = Math.min(P.hp + 1, W.maxHp); }
   else if (k === 'over') { P.over = 9; W.combo = Math.max(W.combo, 0); }
-  else P.pow = k;
+  else { P.pow = k; P.grip = 0; }
   W.score += 500; emit(W, 'power', x, y, { k });
 }
 function touchTiles(W, P, inp) {
@@ -486,7 +486,7 @@ function stepSpecial(W, P, inp, pr) {
   if (P.st === 'dead') { if (P.sT > .28) { P.vy += 900 * DT; P.y += P.vy * DT; } if (P.sT > 1.05) respawn(W); return; }
   if (P.st === 'bubble') {
     const k = clamp(P.sT / .75, 0, 1), s = k * k * (3 - 2 * k); P.x = lerp(P.fx, P.sx, s); P.y = lerp(P.fy, P.sy, s) - Math.sin(k * Math.PI) * 40;
-    if (k >= 1) { P.st = 'play'; P.inv = 1.4; P.vx = P.vy = 0; P.y = P.sy; P.x = P.sx; P.px = P.x; P.py = P.y; P.ground = 1; P.dashN = dashMax(W); P.jets = 1; } return;
+    if (k >= 1) { P.st = 'play'; P.inv = 1.4; P.vx = P.vy = 0; P.y = P.sy; P.x = P.sx; P.px = P.x; P.py = P.y; P.ground = 1; P.wx = P.conv = 0; P.dashN = dashMax(W); P.jets = 1; } return;
   }
   if (P.st === 'pipe') {                             // sinking into / rising out of a pipe or door
     if (P.sT < .42) { P.y += (P.pd || 0) * 40 * DT; }
@@ -529,5 +529,5 @@ function stepWorld(W, inp) {
   stepCombo(W);
   const A = W.L.arena;
   if (A && W.arena === 1 && P.st === 'play') { const x = clamp(P.x, A.x0 + 1, A.x1 - 11); if (x !== P.x) { P.x = x; P.vx = 0; } }   // no climbing out over a gate
-  if (A && W.arena === 0 && P.st === 'play' && P.ground && P.x > A.x0 + 3.5 * T && P.x < A.x1) { W.arena = 1; if (P.sx < A.x0 + T) { P.sx = A.x0 + 2 * T; P.sy = A.y1 - 3 * T - 15; } emit(W, 'bossStart', P.x, P.y); }
+  if (A && W.arena === 0 && P.st === 'play' && P.ground && P.x > A.x0 + 3.5 * T && P.x < A.x1) { W.arena = 1; P.et = 0; if (P.sx < A.x0 + T) { P.sx = A.x0 + 2 * T; P.sy = A.y1 - 3 * T - 15; } emit(W, 'bossStart', P.x, P.y); }
 }

@@ -146,8 +146,9 @@ const Feats = {
 const ftMed = (f, on) => { const [a, b] = f.th ? [mix(THEMES[f.th].acc, '#ffffff', .15), mix(THEMES[f.th].mid, THEMES[f.th].acc, .3)] : FTCOL[f.cat], [k, x] = f.ic.includes(':') ? f.ic.split(':') : ['', f.ic]; return `<span class="ftm ${on ? 'on' : ''} ${k === 'd' ? 'dp' : ''}" style="--a:${a};--b:${b}">${k === 'i' ? uiImg(x) : k ? `<b>${x}</b>${k === 'd' ? uiIcon('down') : ''}` : uiIcon(x)}</span>`; };
 function ftSay(L, c) { if (L.length > 2) FT.q.push([FTI[L[0]], `${L.length} feats at once`, c]); else for (const id of L) FT.q.push([FTI[id], FTI[id].name, FTI[id].c]); if (!FT.on) ftShow(); }
 function ftShow() {
+  if (UIZ.base === 'feats') FT.q.length = 0;      // the list itself shows what is new
   const m = FT.q.shift(); if (!m) { FT.on = 0; return; } FT.on = 1; let e = FT.el; if (!e) { e = FT.el = document.createElement('div'); e.id = 'ftt'; e.setAttribute('role', 'status'); document.body.appendChild(e); }
-  e.innerHTML = `${ftMed(m[0], 1)}<div><span>Feat</span><b>${uiEsc(m[1])}</b></div><i>${uiImg('coin')}+${m[2]}</i>`; e.classList.toggle('low', UIZ.base === 'charms' && Game.mode !== 'play'); void e.offsetWidth; e.classList.add('on'); uiSfx('star', { n: 3 }); setTimeout(() => { e.classList.remove('on'); setTimeout(ftShow, 320); }, FT.q.length ? 2200 : 3200);
+  e.innerHTML = `${ftMed(m[0], 1)}<div><span>Feat</span><b>${uiEsc(m[1])}</b></div><i>${uiImg('coin')}+${m[2]}</i>`; e.classList.toggle('low', UIZ.base === 'charms' && Game.mode !== 'play'); e.classList.toggle('bar', UIZ.base === 'modes' && Game.mode !== 'play'); void e.offsetWidth; e.classList.add('on'); uiSfx('star', { n: 3 }); setTimeout(() => { e.classList.remove('on'); setTimeout(ftShow, 320); }, FT.q.length ? 2200 : 3200);
 }
 
 // ---------------------------------------------------------------- the list
@@ -157,7 +158,7 @@ uiS.feats = {
     const won = FEATS.filter(f => Save.d.feats[f.id]).length; return `<div class="scr fts"><div class="top">${uiBtn('back', 'back', '', 'round ghost', 'aria-label="Back"')}<div class="h h1">Feats</div><div class="seg">${Object.keys(FTC).map(k => { const L = FEATS.filter(f => f.cat === k); return `<button class="f ${k === this.tab ? 'on def' : ''}" data-tab="${k}" data-a="ftab:${k}">${FTC[k][0]}<small>${L.filter(f => Save.d.feats[f.id]).length}/${L.length}</small></button>`; }).join('')}</div><div class="sp"></div><span class="pill">${uiIcon('ft_cup')}<span>${won}/${FEATS.length}</span></span></div><div class="ftl scroll" id="ftL"></div></div>`;
   },
   enter(d, root) {
-    if (!d.again) { this.from = d.from || ''; Feats.check(); const n = [...FT.fresh].filter(id => Save.d.feats[id]); this.news = new Set(n); FT.fresh.clear(); if (n.length && !n.some(id => FTI[id].cat === this.tab)) this.tab = FTI[n[n.length - 1]].cat; UIZ.scr.innerHTML = this.html(); }
+    if (!d.again) { this.from = d.from || ''; if (FT.el) FT.el.classList.remove('on'); Feats.check(); const n = [...FT.fresh].filter(id => Save.d.feats[id]); this.news = new Set(n); FT.fresh.clear(); if (n.length && !n.some(id => FTI[id].cat === this.tab)) this.tab = FTI[n[n.length - 1]].cat; UIZ.scr.innerHTML = this.html(); }
     this.fill(); const e = document.querySelector('.ft .best'); if (e && !d.again) e.closest('.ft').scrollIntoView({ block: 'center' });
   },
   back() { const m = typeof uiM !== 'undefined' && uiM.fox && STAGE_IDS[uiM.sel]; if (this.from && uiS[this.from]) UI.go(this.from); else UI.go(uiFresh() ? 'title' : 'map', m ? { to: m } : {}); },

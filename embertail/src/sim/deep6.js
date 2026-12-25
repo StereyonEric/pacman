@@ -58,15 +58,15 @@ ARENAS.bossChron2 = [`
 |..............................|
 |...............F..............|
 |..............................|
-|...........========...........|
 |..............................|
+|...........========...........|
 |...=====..............=====...|
 |..............................|
 |....................B.........|
 ################################
 ################################
 ################################`, { arena: 1, B: ['bossChron2'], F: ['unwface'] }];
-const UNW_ST = [[168, 192], [344, 192], [256, 192], [104, 144], [408, 144], [256, 112]];         // where he can stand: middle x, feet y (relative to the arena)
+const UNW_ST = [[168, 192], [344, 192], [256, 192], [104, 144], [408, 144], [256, 128]];         // where he can stand: middle x, feet y (relative to the arena)
 const UNW_PAT = ['', 'RRG', 'RARG', 'RGRA'], UNW_REC = [0, 3, 3, 3.7], UNW_HZ = 30;               // spells per phase, seconds written down, samples per second
 const unwPack = (W, P, A) => String.fromCharCode(clamp(Math.round((P.x - A.x0 + 64) * 8), 0, 65000), clamp(Math.round((P.y - A.y0 + 256) * 8), 0, 65000), (P.face > 0 ? 1 : 0) | (P.ground ? 2 : 0) | (P.dashT > 0 ? 4 : 0) | (P.pound ? 8 : 0) | (Math.abs(P.vx) > 20 ? 16 : 0) | (P.vy < 0 ? 32 : 0));
 // sample i (may be fractional) of a trail: [x, y, flags] flags: 1 faces right · 2 on the ground · 4 dash · 8 pound · 16 running · 32 rising
@@ -112,7 +112,7 @@ EN.bossChron2 = {
     if (e.st !== 5 && e.st !== 6) e.dir = faceP(e, P);
     if (e.st === 10) { if (e.tm > 1.5) unwSt(e, 0); }
     else if (e.st === 0) {
-      if (e.newPh) { e.newPh = 0; e.n = 0; if (P.hp < W.maxHp && !P.pow) spawn(W, 'item', A.x0 + 249, A.y0 + 90, { k: 'berry', still: 1 }); }
+      if (e.newPh) { e.newPh = 0; e.n = 0; if (P.hp < W.maxHp && !P.pow) spawn(W, 'item', A.x0 + 249, A.y0 + 106, { k: 'berry', still: 1 }); }
       if (e.tm > .6 - ph * .08) {
         const k = UNW_PAT[ph][e.n++ % UNW_PAT[ph].length]; if (k === 'R') { unwSt(e, 1); e.q++; emit(W, 'unstone', cx, cy); } else if (k === 'G') { unwSt(e, 8); e.k = 0; emit(W, 'snort', cx, e.y); }
         else { unwSt(e, 9); const rec = e.rec.slice(-2.4 * UNW_HZ * 3); unwPlay(W, e, rec, .85, 0, 1); if (ph === 3) unwPlay(W, e, rec, 1.35, 1, 1); emit(W, 'roar', cx, e.y); }
@@ -127,11 +127,12 @@ EN.bossChron2 = {
       if (e.tg < 0 && e.tm > .15 && P.st === 'play' && boxHit(P, e, 4)) { e.tg = e.tm; e.hp = e.h0 - .05; emit(W, 'tick', cx, e.y); addCombo(W, 'echo', cx, cy, 100, 4); }
       const l = e.rt - e.tm; if (l < 1.2 && Math.floor(l / .3) !== e.tk) { e.tk = Math.floor(l / .3); emit(W, 'tick', cx, e.y); }
       if (e.tm > e.rt) { unwSt(e, 3); const rec = e.rec.slice(-Math.round(e.rt * UNW_HZ) * 3); unwPlay(W, e, rec, .7, 0, 1.2); if (ph > 1) unwPlay(W, e, rec, 1.05, 1, 1.1); emit(W, 'screech', cx, cy); }
-    } else if (e.st === 3) { if (e.tm > .35) { unwSt(e, 4); emit(W, 'roar', cx, e.y); } }
-    else if (e.st === 4) { if (!W.ents.some(o => o.t === 'unwshade' && !o.dead)) { e.hp = e.h0; unwAway(W, 'unwimg'); unwSt(e, 0, -.1); emit(W, 'snort', cx, e.y); } }      // a clean copy: he is pleased with himself
+    } else if (e.st === 3) { if (e.tm > .35) { unwSt(e, 4); e.k = 0; emit(W, 'roar', cx, e.y); } }
+    else if (e.st === 4) { if (e.k < ph && e.tm > .15 + e.k * .7 && W.ents.some(o => o.t === 'unwshade' && !o.dead)) { e.k++; unwCog(W, px, .9); }           // no resting in a corner while the past goes by: the floor under you cracks, once per phase
+      if (!W.ents.some(o => o.t === 'unwshade' && !o.dead)) { e.hp = e.h0; unwAway(W, 'unwimg'); unwSt(e, 0, -.1); emit(W, 'snort', cx, e.y); } }      // a clean copy: he is pleased with himself
     else if (e.st === 5) { e.vy = Math.min(e.vy + 700 * DT, 300); if (moveY(W, e, e.vy * DT, 1) > 0) { e.vy = 0; if (e.tm > .3) { unwSt(e, 6); emit(W, 'thud', cx, e.y + 48, { big: 1 }); emit(W, 'stone', cx, cy); } } }                        // struck by his own quotation
     else if (e.st === 6) { if (e.tm > 3.5 - ph * .25) { unwSt(e, 7); e.sp = -1; e.hp = e.h0; } }
-    else if (e.st === 7) { if (e.tm > .4 && e.sp !== 5) { e.sp = 5; e.x = e.px = A.x0 + 256 - 17; e.y = e.py = A.y0 + 96 - 48; emit(W, 'unstone', e.x + 17, e.y + 24); } if (e.tm > .8) { e.hp = e.h0; unwSt(e, 0); emit(W, 'tick', cx, e.y); } }           // winds himself up again, up at his dial
+    else if (e.st === 7) { if (e.tm > .4 && e.sp !== 5) { e.sp = 5; e.x = e.px = A.x0 + 256 - 17; e.y = e.py = A.y0 + 116 - 48; emit(W, 'unstone', e.x + 17, e.y + 24); } if (e.tm > .8) { e.hp = e.h0; unwSt(e, 0); emit(W, 'tick', cx, e.y); } }           // winds himself up again, up at his dial
     else if (e.st === 8) { const n = 2 + ph; if (e.k < n && e.tm > .35 + e.k * .45) { unwCog(W, px, .95); e.k++; } if (e.tm > .35 + n * .45 + 1) unwSt(e, 0, -.2); }
     else if (e.st === 9) { if (!W.ents.some(o => o.t === 'unwshade' && !o.dead)) unwSt(e, 0, -.2); }
   },

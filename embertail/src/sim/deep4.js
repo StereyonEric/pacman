@@ -110,12 +110,13 @@ EN.bossSlag2 = {
   },
   contact(W, e, how, P) {
     if (e.dying) return 1; const A = arenaOf(W), mid = (A.x0 + A.x1) / 2, open = slag2Open(e), s = P.x + 5 < e.x + e.w / 2 ? -1 : 1, home = P.x + 5 < mid ? -1 : 1, can = e.can > 0;
-    const fling = (vx, vy) => { P.dashT = P.pound = P.ground = P.ride = P.fly = 0; P.vx = vx; P.vy = vy; P.lock = .38; P.dashN = Math.max(1, P.dashN); P.jets = 1; P.jumping = P.cut = 0; e.can = 0; };
+    const shore = Math.max(225, (128 - Math.abs(P.x + 5 - mid) + 28) / .54), fling = (vx, vy) => { P.dashT = P.pound = P.ground = P.ride = P.fly = 0; P.vx = vx; P.vy = vy; P.lock = .56;      // whatever thumb is held down: the belch always lands him ashore
+      P.dashN = Math.max(1, P.dashN); P.jets = 1; P.jumping = P.cut = 0; e.can = 0; };
     const hit = n => { const d = bossDmg(W, e, n, P.x + 5, P.y + 8); if (d && !e.dying) { e.st = e.st === 10 ? 11 : 7; e.tm = 0; e.rep = 0; emit(W, 'splash', e.x + e.w / 2, e.y + 14, { lava: 1, v: 220 }); } return d; };
     if (how === 'shot' || how === 'frost' || how === 'shell') { if (open) bossDmg(W, e, .5); else emit(W, 'clank', P.x < e.x ? e.x : e.x + e.w, e.y + 14); return 1; }
-    if (open && (can || how === 'stomp' || how === 'pound' || how === 'dash' || how === 'over')) { hit(1); fling(home * 225, -345); return 1; }          // right down the throat; the belch carries you back ashore
-    if (how === 'over') { if (e.hitT <= 0) hit(1); fling(home * 225, -345); return 1; }
-    if (can || how === 'stomp' || how === 'pound') { emit(W, 'clank', P.x + 5, P.y + 12); fling(home * 215, -335); return 1; }                          // rubber-hot hide: thrown back, unhurt
+    if (open && (can || how === 'stomp' || how === 'pound' || how === 'dash' || how === 'over')) { hit(1); fling(home * shore, -345); return 1; }          // right down the throat; the belch carries you back ashore
+    if (how === 'over') { if (e.hitT <= 0) hit(1); fling(home * shore, -345); return 1; }
+    if (can || how === 'stomp' || how === 'pound') { emit(W, 'clank', P.x + 5, P.y + 12); fling(home * shore, -335); return 1; }                          // rubber-hot hide: thrown back, unhurt
     if (open && e.st === 10 || e.hitT > .4 || e.st === 11 || e.st === 7) return 1;
     if (boxHit(P, e, 7)) hurt(W, 'boss', e.x + e.w / 2 - s); return 1;
   },

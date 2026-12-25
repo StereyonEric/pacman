@@ -21,7 +21,7 @@ function viewProbe() { VPB = mkCanvas(160, 160); const g = VPB.getContext('2d');
 const viewAlive = () => { try { return VPB.getContext('2d').getImageData(80, 80, 1, 1).data[3] > 0; } catch (e) { return false; } };
 function viewLost() { V.lost = 0; viewProbe(); clearCaches(); CHP.length = 0; LB = LC = null; SKY.sets.clear(); skyNz = null; Tiles.lost(); HUDV.c.clear(); uiM.spr.clear(); hudMg = objSignG = null; V.g.imageSmoothingQuality = 'medium'; }
 function resizeView() {
-  const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight), dpr = Math.max(1, Math.min(devicePixelRatio || 1, 3, V.big || Math.max(1, Math.sqrt(4.6e6 / (cw * ch)))) * V.q);        // never more pixels than a phone paints, however large the window
+  const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight), dpr = Math.max(.5, Math.min(devicePixelRatio || 1, 3, V.big || Math.sqrt(4.6e6 / (cw * ch))) * V.q);        // never more pixels than a phone paints, however large the window
   const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
   if (V.cv.width !== w || V.cv.height !== h) { V.cv.width = w; V.cv.height = h; }
   V.cw = cw; V.ch = ch; V.dpr = dpr;

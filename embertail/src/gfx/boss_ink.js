@@ -103,7 +103,7 @@ DRAW.capRedact = (g, e, W, x, y, t) => {
   if (e.dying) { bossADieFx(g, e, cx, gy - 14 - hop, '#ffb03c', t); if (peel > .4) { g.globalAlpha = F * ikbO(.4, .9, peel); g.save(); g.translate(cx, gy - hop); g.scale(sx, sy); bossAPut(g, 'iRPoem', 0, 0); g.restore(); g.globalAlpha = 1; } }
   for (const o of W.ents) if (o.t === 'redx' && !o.dead) { g.save(); ikbX(g, o, W, o.x, o.y, t, ikbHits(o, e) && st < 2 | st === 7); g.restore(); }
 };
-const ikbHits = (o, b) => Math.abs(o.x + 8 - b.x - 22) <= 31 && o.y + 8 >= b.y - 14;
+const ikbHits = (o, b) => inkOnHim(b, o.x + 8, o.y + 8);
 // the red cross: a thin trembling sketch → a bold outline that fills up → two hard strokes
 function ikbX(g, e, W, x, y, t, him) {
   if (e.tm < 0) return; const cx = x + 8, cy = y + 8, L = 30; g.lineCap = g.lineJoin = 'round';

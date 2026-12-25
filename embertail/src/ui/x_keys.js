@@ -78,8 +78,9 @@ function keysLines(s, key) {                       // tightest box with the fewe
   let mx = s.length > 60 ? 164 : 136, l = wrap(mx); for (let m = mx - 4; m > 40; m -= 4) { const q = wrap(m); if (q.length > l.length || q.some(r => r.w > m)) break; l = q; } L = { l, w: Math.max(...l.map(q => q.w || 0)) }; keysL.set(key, L); return L;
 }
 // the words wait until doors, lamp posts and rails are painted, so that none of them stands in the text; foes and Cinder still pass in front
-const keysQ = [], keysOut = g => { for (const [S, X, Y, k, o, bw, bh] of keysQ) { g.save(); g.globalAlpha = Math.min(1, o * 1.3); g.translate(X, Y); g.scale(k, k); put(g, S, -bw / 2 - 4, -bh - 9); g.restore(); } keysQ.length = 0; };
+const keysQ = [], keysOut = g => { for (const [S, X, Y, k, o, bw, bh] of keysQ) { g.save(); g.globalAlpha = Math.min(1, o * 1.3); g.translate(X, Y); g.scale(k, k); put(g, S, -bw / 2 - 4, -bh - 9); g.restore(); } keysWas.push(...keysQ); keysQ.length = 0; }, keysWas = [];
 if (DRAW.sign) {
+  const front = Tiles.front; Tiles.front = (g, W, th) => { front(g, W, th); for (const q of keysWas) { const [, X, Y, , , bw, bh] = q; if ([-.5, -.25, 0, .25, .5].some(k => Tiles.veil(W, X + bw * k, Y - 6) > .05 || Tiles.veil(W, X + bw * k, Y - bh + 4) > .05)) keysQ.push(q); } keysWas.length = 0; if (keysQ.length) { keysOut(g); keysWas.length = 0; } };       // a false wall beside a sign does not cover its words
   for (const t in DRAW) if (EN[t] && ORDER[EN[t].kind] > 3) { const f = DRAW[t]; DRAW[t] = (g, ...a) => { if (keysQ.length && g !== NOG) keysOut(g); f(g, ...a); }; }
   const hero = Hero.draw; Hero.draw = function (g, ...a) { if (keysQ.length) keysOut(g); return hero.call(this, g, ...a); };
   const post = DRAW.sign, bare = { t: 'sign', id: 0, s: '', k: '' }, ez = { id: '' }; DRAW.sign = (g, e, W, x, y, t) => {

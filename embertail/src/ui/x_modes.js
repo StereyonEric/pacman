@@ -139,7 +139,7 @@ function rushRun() {
     began() { HUDZ.goal = `Foe ${this.i + 1} of ${this.list.length}`; },
     ask(k) { return this.i && k === 'retry' ? `${this.i} of ${this.list.length} foes are beaten already. This would begin the whole round again.` : ''; },
     // a round may take longer than a sitting: after every foe, on leaving and when the page goes away it is written down and waits there
-    wait(W) { const R = Save.d.rec, on = this.i > 0 && this.i < this.list.length; R.cN = on ? this.list.length : 0; R.cI = on ? this.i : 0; R.cT = on ? this.ms(W) : 0; R.cH = on ? this.bad(W) : 0; R.cF = on ? this.fall(W) : 0; R.cC = on ? this.coins : 0; Save.write(); },
+    wait(W) { const R = Save.d.rec, on = this.i > 0 && this.i < this.list.length; R.cN = on ? this.list.length : 0; R.cI = on ? this.i : 0; R.cT = on ? this.ms(W) : 0; R.cH = on ? this.bad(W) : 0; R.cF = on ? this.fall(W) : 0; R.cC = on ? this.coins + (W ? W.coinsGot : 0) : 0; Save.write(); },
     note(tot, hits) { const R = Save.d.rec, n = this.list.length, best = !(R.rN > n) && (R.rN !== n || !R.rT || tot < R.rT); if (best) { R.rN = n; R.rT = tot; R.rH = hits; } if (!this.kept) { this.kept = 1; R.rRuns = (R.rRuns || 0) + 1; } Save.write(); return best; },
     // the page goes away after the last blow: that foe is beaten, and after the last foe the round counts (his core would have been a few steps away)
     keep(W) {
@@ -179,7 +179,7 @@ function dailyPlan(day) {
   }
   const rc = Save.d.rec, { mods, slot, g } = p; if (rc.dOn === day) { const old = STAGE_IDS[(rc.dSt || 0) - 1] || ''; if (!old || dailyFits(old, slot)) p.id = old; }      // once begun, today's trial stays what it is, also when more stages are cleared meanwhile
   const id = p.id; p.pin = id ? STAGE_IDS.indexOf(id) + 1 : 0;
-  if (id) { const t = slot ? DAILYOK[id][slot - 1] * 1.9 + 6 : 0; if (g < .4 && !mods.glass) { p.clean = 1; p.text = 'Finish without being hit'; } else { p.time = Math.ceil(Math.max(t, PAR[id][1] * (mods.dark ? 1.15 : 1.05)) / 5) * 5; p.text = `Finish within ${uiSec(p.time)}`; } }
+  if (id) { const q = (DAILYOK[id] || []).filter(x => x), t = slot ? DAILYOK[id][slot - 1] * 1.9 + 6 : q.length ? Math.min(...q) * 1.9 + 6 : 0; if (g < .4 && !mods.glass) { p.clean = 1; p.text = 'Finish without being hit'; } else { p.time = Math.ceil(Math.max(t, PAR[id][1] * (mods.dark ? 1.15 : 1.05)) / 5) * 5; p.text = `Finish within ${uiSec(p.time)}`; } }
   else { p.goal = (mods.glass ? 220 : 380) + Math.floor(g * 5) * 40; p.text = `Run ${p.goal} m in one life`; } return p;
 }
 const dailyStreak = day => { const R = Save.d.rec; return dayWon(day) || R.dDay === day - 1 ? R.dStk || 0 : 0; }, dailyPrize = n => 40 + 10 * Math.min(n, 11);
@@ -202,8 +202,8 @@ function dailyRun(p) {
       this.keep(W); const real = this.real(W), ms = Math.round(W.time * 1000), ok = this.ok(W), r = { kind: 'stage', run: this, th: landOf(p.id), title: 'Daily Trial', head: ok ? 'Trial passed!' : real ? 'Not yet' : 'That way does not count', happy: ok, rows: [['Stage', uiEsc(STAGES[p.id].name), stageLabel(p.id)], ['Time', uiTime(ms), p.time ? `Goal: ${uiTime(p.time * 1000)}` : ''], ['Hits taken', String(W.hits), p.clean ? 'Goal: none' : ''], ['Falls', String(W.deaths), ''], ['Coins', uiImg('coin') + W.coinsGot, '']], again: 'Try again' };
       dailyRows(p, ok, this.pay, r); this.leave(); UI.go('runend', r);
     },
-    info(g, W, x, y) { const t = W.time; if (p.time) { const ok = t <= p.time; hudNum(g, uiTime(t * 1000), x, y + .5, 17, ok ? 'gold' : 'dim', 1); hudNum(g, '/ ' + uiSec(p.time), x, y + 21, 13, 'dim', 1); } else { const n = W.hits + W.deaths; hudText(g, n ? `${n} hit${n > 1 ? 's' : ''}` : 'Untouched', x, y, 16, n ? 'pink' : 'gold', 1); } },
-    stats() { const W = Game.W; return `<div class="h" style="font-size:1.75em;color:#fff;max-width:11em">${uiEsc(STAGES[p.id].name)}</div><div class="gold">${p.text}</div>${runStat(uiIcon('play'), uiTime(W.time * 1000))}${runStat(uiImg('heart'), `${W.hits} hits · ${W.deaths} falls`)}${modeMods(p.mods)}`; },
+    info(g, W, x, y) { const t = W.time; if (p.time) { const ok = t <= p.time; hudNum(g, uiTime(t * 1000), x, y + .5, 17, ok ? 'gold' : 'dim', 1); hudNum(g, '/ ' + uiSec(p.time), x, y + 21, 13, 'dim', 1); } else { const n = W.hits + W.deaths; hudText(g, n ? runCnt(n, 'hit') : 'Untouched', x, y, 16, n ? 'pink' : 'gold', 1); } },
+    stats() { const W = Game.W; return `<div class="h" style="font-size:1.75em;color:#fff;max-width:11em">${uiEsc(STAGES[p.id].name)}</div><div class="gold">${p.text}</div>${runStat(uiIcon('play'), uiTime(W.time * 1000))}${runStat(uiImg('heart'), `${runCnt(W.hits, 'hit')} · ${runCnt(W.deaths, 'fall')}`)}${modeMods(p.mods)}`; },
   });
 }
 
@@ -221,7 +221,7 @@ uiS.modes = {
     return `<div class="scr modes fadein"><div class="top">${uiBtn('back', 'map', '', 'round ghost', 'aria-label="Map"')}<div class="h h1">Ember Games</div><div class="sp"></div><div class="pill">${uiImg('coin')}<span>${Save.d.coins}</span></div>${uiBtn('mute', uiOpts().mute ? 'mute' : 'sound', '', 'round ghost', 'aria-label="Mute"')}</div><div class="cards">
       ${card('endless', '<canvas class="mc" data-k="endless"></canvas>', 'Endless Ember', 'One life, new roads every time. Pick a gift at every camp.', R.eDist ? `<div class="kv"><span>Best run</span><b>${runNum(R.eDist)} m</b></div><div class="kv"><span>Best score</span><b>${runNum(R.eScore)}</b></div>` : '<div class="kv"><span>No run yet</span></div>', `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
       ${card('daily', '<canvas class="mc" data-k="daily"></canvas>', 'Daily Trial', `<b>${p.id ? `${stageLabel(p.id)} ${uiEsc(STAGES[p.id].name)}` : 'Endless road of the day'}</b><br>${Object.keys(p.mods).map(k => MOD_INFO[k][1]).join('. ')}.`, `${modeMods(p.mods)}<div class="kv"><span>${p.text}</span>${done ? '<b class="ok">Done</b>' : `<b>${uiImg('coin')}+${dailyPrize(st + 1)}</b>`}</div><div class="kv"><span>${!p.id && !done && R.dTry === day && R.dBest ? `Best today: ${runNum(R.dBest)} m` : 'Streak'}</span><b>${st} day${st === 1 ? '' : 's'}</b></div>`, `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
-      ${card('rush', '<canvas class="mc" data-k="rush"></canvas>', 'Boss Rush', rw ? `<b>Your round waits: foe ${rw + 1} of ${nb}</b><br>${uiTime(R.cT)}, ${R.cH} hit${R.cH === 1 ? '' : 's'} so far` : `${nb} foes in a row, full hearts each time. A hit adds 5 seconds.`, R.rN ? `<div class="kv"><span>Best round</span><b>${uiTime(R.rT)}</b></div><div class="kv"><span>${R.rN} foes</span><b>${R.rH} hits</b></div>` : '<div class="kv"><span>No round yet</span></div>', `Beat ${2 - nb} more guardian${2 - nb === 1 ? '' : 's'} to open this`)}
+      ${card('rush', '<canvas class="mc" data-k="rush"></canvas>', 'Boss Rush', rw ? `<b>Your round waits: foe ${rw + 1} of ${nb}</b><br>${uiTime(R.cT)}, ${R.cH} hit${R.cH === 1 ? '' : 's'} so far` : `${nb} foes in a row, full hearts each time. A hit adds 5 seconds.`, R.rN ? `<div class="kv"><span>Best round</span><b>${uiTime(R.rT)}</b></div><div class="kv"><span>${R.rN} foes</span><b>${runCnt(R.rH || 0, 'hit')}</b></div>` : '<div class="kv"><span>No round yet</span></div>', `Beat ${2 - nb} more guardian${2 - nb === 1 ? '' : 's'} to open this`)}
     </div></div>`;
   },
   enter(d, root) { this.cv = [...root.querySelectorAll('.mc')]; this.day = this.plan.day; if (!d.again) this.back0 = d.from || ''; this.sec = 0; },

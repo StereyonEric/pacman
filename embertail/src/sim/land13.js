@@ -174,8 +174,10 @@ EN.redx = {
 };
 // a black column: outline 1.05 s, drops, stands .5 s, rolls up again
 EN.redcol = { kind: 'haz', w: 22, h: 16, m: 3, boss: 1, upd(W, e) { const t0 = e.tm; e.tm += DT; const k = e.tm - e.warn; if (t0 < e.warn && k >= 0) { e.st = 1; if (e.snd) emit(W, 'crush', e.x + 11, e.gy); } if (k > .85) e.dead = 1; else if (k > .55) e.st = 2; e.dn = k < 0 ? 0 : k < .1 ? k * 10 : k < .55 ? 1 : 1 - (k - .55) / .3; }, hit(W, e) { if (e.st === 1) hurt(W, 'bar', e.x + 11); } };
+// does the X at x,y run through him? What you see is what counts: either stroke, end to end
+const inkOnHim = (b, x, y) => { for (let k = -30; k <= 30; k += 4) for (const q of [-k, k]) if (x + k > b.x - 3 && x + k < b.x + b.w + 3 && y + q > b.y - 2) return 1; return 0; };
 function inkCross(W, b, x, y) {
-  if (b.st > 1 && b.st !== 7 || b.hitT > 0 || b.dying || Math.abs(x - b.x - b.w / 2) > b.w / 2 + 9 || y < b.y - 14) return;
+  if (b.st > 1 && b.st !== 7 || b.hitT > 0 || b.dying || !inkOnHim(b, x, y)) return;
   b.st = 4; b.tm = 0; b.cx = x; emit(W, 'stone', b.x + 22, b.y + 13); emit(W, 'crush', b.x + 22, b.y + 20); for (const o of W.ents) if (o.t === 'redx' && o.st < 2) o.dead = 1;
 }
 EN.capRedact = {
