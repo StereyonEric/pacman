@@ -177,7 +177,7 @@ stage('15-6', {
 ##########.......XXXXXXXXXXXXX.......##########
 ##...........o.........D.........o...........##
 ##..........===.................===..........##
-##.....................o.....................##
+##.....................p.....................##
 ##c....J...............o...............K....d##
 ##########......=====.....=====......##########
 ##########.............o.............##########
@@ -188,11 +188,11 @@ stage('15-6', {
 ###############################################
 ###############################################
 ###############################################
-###############################################`, { a: ['portal', { name: 'a1', to: 'a0', d: 'R' }], b: ['portal', { name: 'g0', to: 'g1', d: 'L' }], c: ['portal', { name: 'p0', to: 'p1', d: 'R' }], d: ['portal', { name: 'o0', to: 'o1', d: 'L' }], e: ['portal', { name: 'f0', to: 'f1', d: 'R' }], f: ['portal', { name: 'w0', to: 'w1', d: 'L' }], F: ['portal', { name: 'fl', to: 'ce', d: 'U' }], D: ['portal', { name: 'ce', to: 'fl', d: 'D' }], I: ['portal', { name: 'x0', to: 'x1' }], B: ['sign', { s: 'The Guardroom. They only ever look one way' }], J: ['sign', { s: 'The Plunge. Fall far and you fly far' }], K: ['sign', { s: 'The Other Ballroom. Mind your head' }], L: ['sign', { s: 'Hall of Faces. One of them is copying you' }], N: ['sign', { s: 'Broom cupboard. Only brooms. Honestly' }], g: ['shardling'] }],
+###############################################`, { a: ['portal', { name: 'a1', to: 'a0', d: 'R' }], b: ['portal', { name: 'g0', to: 'g1', d: 'L' }], c: ['portal', { name: 'p0', to: 'p1', d: 'R' }], d: ['portal', { name: 'o0', to: 'o1', d: 'L' }], e: ['portal', { name: 'f0', to: 'f1', d: 'R' }], f: ['portal', { name: 'w0', to: 'w1', d: 'L' }], F: ['portal', { name: 'fl', to: 'ce', d: 'U' }], D: ['portal', { name: 'ce', to: 'fl', d: 'D' }], I: ['portal', { name: 'x0', to: 'x1' }], B: ['sign', { s: 'The Guardroom. They only ever look one way' }], J: ['sign', { s: 'The Plunge. Fall far and you fly far' }], K: ['sign', { s: 'The Other Ballroom. Mind your head' }], L: ['sign', { s: 'Hall of Faces. One of them is copying you' }], N: ['sign', { s: 'Broom cupboard. Only brooms. Honestly' }], g: ['shardling'], p: ['flit', { ax: 5, ay: .4, sp: 1 }] }],
   ],
   rooms: {
     guard: { name: 'The Guardroom', fill: '#', dark: .2, main: [
-      // — three shields to hop over; the fourth guards the way back from a corridor too low for hopping. The last mirror knows its back
+      // — three shields to hop over, and brittle pages between them: glass in the back is what no shield stops; the fourth guards the way back from a corridor too low for hopping. The last mirror knows its back
       [`
 ##########################################
 ##########################################
@@ -201,13 +201,13 @@ stage('15-6', {
 ##................................M.....##
 ##..........o.o.....o.o.....o.o.........##
 ##......................................##
-##A...T......k.......k.......k.........B##
+##A...T......k....g..k...p...k.........B##
 ##########################################
 ############............................##
 ############E....T......k....o.o.o..n..D##
 ##########################################
 ##########################################
-##########################################`, { A: ['portal', { name: 'g1', to: 'g0', d: 'R' }], B: ['portal', { name: 'g2', to: 'g3', d: 'L' }], D: ['portal', { name: 'g3', to: 'g2', d: 'L' }], E: ['portal', { name: 'g4', to: 'g0', d: 'R' }], k: ['knightlet', { d: -1 }] }],
+##########################################`, { A: ['portal', { name: 'g1', to: 'g0', d: 'R' }], B: ['portal', { name: 'g2', to: 'g3', d: 'L' }], D: ['portal', { name: 'g3', to: 'g2', d: 'L' }], E: ['portal', { name: 'g4', to: 'g0', d: 'R' }], k: ['knightlet', { d: -1 }], g: ['shardling'], p: ['prism', { d: -1, per: 1.8 }] }],
     ] },
     plunge: { name: 'The Plunge', fill: '#', dark: .2, main: [
       // — step off, fall fifteen rows into the floor, leave through the wall. Pound on the way down and you fly to relic 2
@@ -232,11 +232,11 @@ stage('15-6', {
 ########..o..###..........o....M..............##
 ########.....###..............................##
 ########.....###..............................##
-########B.B.B###.....................n..g..g.E##
+########B.B.B###..................n....gg.p..E##
 ################^^^#############################
 ################################################
 ################################################
-################################################`, { A: ['portal', { name: 'p1', to: 'p0', d: 'R' }], B: ['portal', { name: 'p2', to: 'p3', d: 'U' }], D: ['portal', { name: 'p3', to: 'p2', d: 'R' }], E: ['portal', { name: 'p4', to: 'p0', d: 'L' }], S: ['sign', { s: 'Fall faster (Down) to fly further' }], g: ['shardling'] }],
+################################################`, { A: ['portal', { name: 'p1', to: 'p0', d: 'R' }], B: ['portal', { name: 'p2', to: 'p3', d: 'U' }], D: ['portal', { name: 'p3', to: 'p2', d: 'R' }], E: ['portal', { name: 'p4', to: 'p0', d: 'L' }], S: ['sign', { s: 'Fall faster (Down) to fly further' }], g: ['shardling'], p: ['prism', { d: -1 }] }],
     ] },
     other: { name: 'The Other Ballroom', fill: '#', dark: .15, main: [
       // — a ballroom hung the wrong way round: dance along its ceiling, over the chandelier wells, for the key
@@ -244,7 +244,7 @@ stage('15-6', {
 ####################::::##########################
 ####################::::##########################
 ##......############::::#########vvv######......##
-##......::::::##::g::::::g::###:::::::k:::......##
+##......::::::##::g:::::g::p###:::::::k:::......##
 ##......:::o::##::::::::::::::::::::::::::......##
 ##......::::::::::o:::::o:::::::o:::o:::::......##
 ##......:::::o::o:::o:o::::::o::::o:::::o:......##
@@ -258,7 +258,7 @@ stage('15-6', {
 ##A..T..::::::::::::::::::::::::::::::::::...n.E##
 ########::::::::::::::::::::::::::::::::::########
 ########::::::::::::::::::::::::::::::::::########
-########::::::::::::::::::::::::::::::::::########`, { A: ['portal', { name: 'o1', to: 'o0', d: 'R' }], E: ['portal', { name: 'o2', to: 'o0', d: 'L' }], g: ['shardling'], k: ['knightlet', { d: -1 }] }],
+########::::::::::::::::::::::::::::::::::########`, { A: ['portal', { name: 'o1', to: 'o0', d: 'R' }], E: ['portal', { name: 'o2', to: 'o0', d: 'L' }], g: ['shardling'], p: ['prism', { d: -1, up: 1 }], k: ['knightlet', { d: -1 }] }],
     ] },
     faces: { name: 'Hall of Faces', fill: '#', dark: .35, main: [
       // — mirrors stand along the wall. Some of them are not mirrors (relic 1 is, for once, exactly where it seems to be)
@@ -317,15 +317,15 @@ stage('15-6', {
 ##::::::::::::o:::::::::::::::::::::::::::::::::::............................##
 ##########:::::::XXXXXXXXXXXXX:::::::########:::::............................##
 ##########:::::o:XXXXXXXXXXXXX:::::::########:::::..o.........................##
-##::::::::::::::::::::::::::XX::::::::::::::::::::............................##
+##::::::::::::::::::::::::::XX::::::::::h:::::::::............................##
 ##::::::::::::::::::o:::::I:XX::::::::::::::::::::............................##
 ##:::::::::::::::XXXXXXXXXXXXX::::::::::::::::::::............................##
 ##:::::::::::::::::::XXXXX::::::::::::::::::::::::............................##
-##::::::::::::::::::::::::::::::::::::::::::::::::....C...........G...T.......##
+##::::::::::::::::::::::::::::::::::::::::::::::::....C......h.h.h.....G...T..##
 ##::::::::::::::::::::::::::::::::::::::::::::::::##############################
 ##:::::::::::::::::::::::::::::::::::::::::::###################################
 ##:::::::::::::::::::::::::::::::::::::::::::###################################
-################################################################################`, { I: ['portal', { name: 'x1', to: 'x0' }], g: ['shardling'], k: ['knightlet', { d: -1 }] }],
+################################################################################`, { I: ['portal', { name: 'x1', to: 'x0' }], g: ['shardling'], h: ['shardling', { d: 1 }], k: ['knightlet', { d: -1 }] }],
     ] },
   },
 });

@@ -48,7 +48,7 @@ const RUNBASE = {
   sp: 1, name: '', began() { HUDZ.goal = this.sub || ''; }, step() { return 0; }, event() {}, keep() {}, won() { this.quit(Game.W); }, quit() { this.leave(); UI.go('modes'); }, leave() { Game.W = null; Input.show(false); },
   // the ordinary HUD without relics and stage clock; the mode's own numbers go where the clock was
   hud(g, W, dt) {
-    const o = Save.d.opts, tm = o.timer, c = HUDV.c, k = 'irelic021', was = c.get(k); o.timer = 0; c.set(k, this.bl || (this.bl = runBlank())); try { HUD.draw(g, W, dt); } finally { o.timer = tm; if (was) c.set(k, was); else c.delete(k); }
+    const o = Save.d.opts, tm = o.timer, c = HUDV.c, k = 'irelic021', was = (hudScale(), c.get(k)); o.timer = 0; c.set(k, this.bl || (this.bl = runBlank())); try { HUD.draw(g, W, dt); } finally { o.timer = tm; if (was) c.set(k, was); else c.delete(k); }
     if (Game.paused || W.state === 'win') return; g.setTransform(HUDV.R, 0, 0, HUDV.R, 0, 0); g.globalAlpha = clamp(HUDZ.intro * 3 - .2, 0, 1); this.info(g, W, HUDV.W - V.sa.r / HUDV.k - 122, V.sa.t / HUDV.k + 22, dt); g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0);
   }, info() {},
   acts: [['retry', 'replay', 'Start over']], stats() { return ''; },
@@ -95,7 +95,7 @@ function endlessRun(o = {}) {
     // the camp is quiet: build the next stretch there, one piece per frame
     prep(W, all) {
       const N = this.nx || (this.nx = { k: 0 }); if (N.k === 0) { N.q = runStretch(this.seed, this.n + 1, {}, this.mod()); N.k = 1; if (!all) return; }
-      if (N.k === 1) { const g = this.gx; N.W = this.make(N.q, { maxHp: W.maxHp }); N.gx = this.gx; this.gx = g; N.k = 2; if (!all) return; }
+      if (N.k === 1) { const g = this.gx; N.W = this.make(N.q, { maxHp: W.maxHp, assist: W.assist }); N.gx = this.gx; this.gx = g; N.k = 2; if (!all) return; }
       if (N.k === 2) { const S = skySet(N.q.land); if (S.done) N.k = 3; else { skyWork(S, 1.5); S.first = 1; } }
       // the ground you will see on the first frame beyond the gate, one piece per frame like any other ground
       else if (N.k === 3 && !all) { if (!N.ch) { N.ch = new Map(); N.s = V.s; } if (N.ch.size >= 10 || N.s !== V.s) { N.k = 4; return; } const i = N.ch.size, x = i >> 1, y = 1 - (i & 1), z = CN * T, cv = CHP.pop() || mkCanvas(z * V.s, z * V.s), g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.scale(V.s, V.s); g.translate(-x * z, -y * z); Tiles.chunk(g, N.W, x * CN, y * CN, CN); N.ch.set(x + ',' + y, { cv, u: V.t }); }
@@ -221,7 +221,7 @@ uiS.modes = {
   music: 'map',
   html() {
     const R = Save.d.rec, day = dayNow(), p = this.plan = dailyPlan(day), done = dayWon(day), st = dailyStreak(day), nb = bossList().length, c = clearedN(), rw = nb >= 2 ? rushWaits() : 0;
-    const card = (k, ic, t, sub, body, lock) => { const on = modeOpen[k](); return `<div class="panel mode in m-${k}${on ? '' : ' shut'}"><div class="ic1">${ic}</div><div class="h t">${t}</div><div class="sb">${on ? sub : lock}</div><div class="b">${on ? body : ''}</div>${on ? uiBtn('run:' + k, 'play', k === 'daily' && done ? 'Play again' : k === 'rush' && rw ? 'Continue' : 'Start', 'pri' + (k === 'endless' ? ' def' : '')) : uiBtn('back', 'lock', 'Locked', 'ghost')}</div>`; };
+    const card = (k, ic, t, sub, body, lock) => { const on = modeOpen[k](); return `<div class="panel mode in m-${k}${on ? '' : ' shut'}"><div class="ic1">${ic}</div><div class="h t">${t}</div><div class="sb">${on ? sub : lock}</div><div class="b">${on ? body : ''}</div>${on ? uiBtn('run:' + k, 'play', k === 'daily' && done ? 'Play again' : k === 'rush' && rw ? 'Continue' : 'Start', 'pri' + (k === (this.mine || 'endless') ? ' def' : '')) : uiBtn('back', 'lock', 'Locked', 'ghost')}</div>`; };
     return `<div class="scr modes fadein"><div class="top">${uiBtn('back', 'map', '', 'round ghost', 'aria-label="Map"')}<div class="h h1">Modes</div><div class="sp"></div><div class="pill">${uiImg('coin')}<span>${Save.d.coins}</span></div>${uiBtn('mute', uiOpts().mute ? 'mute' : 'sound', '', 'round ghost', 'aria-label="Mute"')}</div><div class="cards">
       ${card('endless', '<canvas class="mc" data-k="endless"></canvas>', 'Endless Ember', 'One life, new roads every time. Pick a gift at every camp.', R.eDist ? `<div class="kv"><span>Best run</span><b>${runNum(R.eDist)} m</b></div><div class="kv"><span>Best score</span><b>${runNum(R.eScore)}</b></div>` : '<div class="kv"><span>No run yet</span></div>', `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
       ${card('daily', '<canvas class="mc" data-k="daily"></canvas>', 'Daily Trial', `<b>${p.id ? `${stageLabel(p.id)} ${uiEsc(STAGES[p.id].name)}` : 'Endless road of the day'}</b><br>${Object.keys(p.mods).map(k => MOD_INFO[k][1]).join('. ')}.`, `${modeMods(p.mods)}<div class="kv"><span>${p.text}</span>${done ? '<b class="ok">Done</b>' : `<b>${uiImg('coin')}+${dailyPrize(st + 1)}</b>`}</div><div class="kv"><span>${!p.id && !done && R.dTry === day && R.dBest ? `Best today: ${runNum(R.dBest)} m` : 'Streak'}</span><b>${st} day${st === 1 ? '' : 's'}</b></div>`, `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
@@ -232,7 +232,7 @@ uiS.modes = {
   back() { UI.go(this.back0 && uiS[this.back0] ? this.back0 : 'map'); }, at() { return this.from || [V.cw / 2, V.ch / 2]; },
   act(n, a, el) {
     if (n !== 'run') return; const k = a[0]; if (!modeOpen[k]()) { uiSfx('ui_no'); return 1; } if (el) { const b = el.getBoundingClientRect(); this.from = [b.left + b.width / 2, b.top + b.height / 2]; } uiSfx('ui_start');
-    if (k === 'daily' && dayNow() !== this.day) { UI.redraw(); UI.toast('A new day, a new trial'); return 1; } if (k === 'daily') { const R = Save.d.rec; R.dOn = this.day; R.dSt = this.plan.pin; Save.write(); } Game.run = k === 'endless' ? endlessRun() : k === 'daily' ? dailyRun(this.plan) : rushRun(); UI.play('run'); return 1;
+    this.mine = k; if (k === 'daily' && dayNow() !== this.day) { UI.redraw(); UI.toast('A new day, a new trial'); return 1; } if (k === 'daily') { const R = Save.d.rec; R.dOn = this.day; R.dSt = this.plan.pin; Save.write(); } Game.run = k === 'endless' ? endlessRun() : k === 'daily' ? dailyRun(this.plan) : rushRun(); UI.play('run'); return 1;
   },
   frame(g, dt, T0) {
     if ((this.sec += dt) > 1) { this.sec = 0; if (dayNow() !== this.day && !UIZ.stack.length && !UIZ.wipe) { UI.redraw(); UI.toast('A new day, a new trial'); } }      // midnight

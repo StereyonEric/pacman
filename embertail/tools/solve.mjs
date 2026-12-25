@@ -1,9 +1,12 @@
 // Physics-accurate route finder: weighted A* over the REAL game simulation.
 //   node tools/solve.mjs 1-1 [--walk] [--relics] [--secs 25 (budget per search)] [--nodes 120000] [--json out.json] [--jump .95] [--step 18 (hold every input 150 ms: slow hands)] [--quiet]
+//   … [--charms feather,anchor] [--pow cloak | --pow none (whatever he picks up is taken away again)] [--assist]      what Cinder wears, carries and is allowed
+//   node tools/solve.mjs 9-7 8-7 --legs [--charms feather] …     quick: from every lantern of the recorded road (test/tapes) to the next one, first with the tape's own inputs, then by search along that road
 // Proves a stage is completable without taking damage and returns the exact input tape.
-import { loadSim } from './load.mjs'; import fs from 'fs';
+import { loadSim, ROOT } from './load.mjs'; import fs from 'fs'; import path from 'path';
 export const S = loadSim();
 const { T, IN, DT, TF, F_SOL } = S;
+let BARE = 0;   // --pow none: whatever he picks up is taken away again
 let STEP = 9;   // sim steps (120 Hz) each input is held: 9 = 75 ms
 class Heap { constructor() { this.a = []; } push(n) { const a = this.a; a.push(n); let i = a.length - 1; while (i) { const p = (i - 1) >> 1; if (a[p].f <= a[i].f) break;[a[p], a[i]] = [a[i], a[p]]; i = p; } } pop() { const a = this.a, r = a[0], l = a.pop(); if (a.length) { a[0] = l; let i = 0; for (; ;) { let c = 2 * i + 1; if (c >= a.length) break; if (c + 1 < a.length && a[c + 1].f < a[c].f) c++; if (a[i].f <= a[c].f) break;[a[c], a[i]] = [a[i], a[c]]; i = c; } } return r; } get size() { return this.a.length; } }
 
@@ -34,7 +37,7 @@ function macro(W, [bits, fresh], tape) {
   for (let k = 0; k < STEP; k++) {
     let b = bits;
     if (fresh === 2 && k < 2) b = 0; else if (k === 0) { if ((bits & J) && (P.pin & J) && (canJ || P.vy > 0)) b &= ~J; if (fresh && (P.pin & A)) b &= ~A; }
-    tape.push(b); S.stepWorld(W, b);
+    tape.push(b); S.stepWorld(W, b); if (BARE) W.P.pow = null;
     if (W.state !== 'play' || W.hits || W.P.st === 'dead' || W.P.st === 'bubble') break;
   }
   for (let k = 0; k < 200 && W.state === 'play' && (W.P.st === 'pipe' || W.P.st === 'launch' || W.P.st === 'barrel' && W.P.sT < .13); k++) { tape.push(0); S.stepWorld(W, 0); }   // ride out transitions
@@ -96,21 +99,53 @@ export function tapeOf(node) { const parts = []; for (let n = node; n; n = n.p) 
 export const packTape = t => { const o = []; for (const b of t) { if (o.length && o[o.length - 1][0] === b) o[o.length - 1][1]++; else o.push([b, 1]); } return o; };
 export function goalCells(W, secret) { const g = W.L.ents.filter(e => e.t === 'goal' && !!e.secret === !!secret); return g.flatMap(e => { const c = Math.floor(e.x / T) + 1, r = Math.floor((e.y + e.h - 2) / T); const o = []; for (let k = 0; k < 9; k++) o.push([c, r - k]); return o; }); }
 
+// what he wears and carries: { charms: {feather: 1}, pow: 'cloak' | 'none', assist: 1 }
+export function dressed(id, o = {}) { const W = S.newWorld(id, { charms: o.charms, assist: o.assist ? 1 : 0, maxHp: o.assist ? 5 : 3 }); if (o.pow && o.pow !== 'none') S.givePower(W, o.pow); W.ev = []; return W; }
+const bitsOf = x => { let n = 0; for (; x; x &= x - 1) n++; return n; }, fires = w => { let n = 0; for (const g in w.br || {}) n += 100 * w.br[g]; for (const g in w.brn || {}) n += w.brn[g]; return n; }, there = w => w.state === 'win' || w.arena === 1;
+// A* whose compass is the recorded road itself: R = its points {i step, x, y, kg keys, br fires}. From W0 at point k0 to point k1 (or the end)
+export function follow(W0, R, k0, k1, { secs = 12, weight = 3 } = {}) {
+  const last = k1 ?? R.length - 1, open = new Heap(), seen = new Set(), cpu = () => process.cpuUsage().user / 1e6, tEnd = cpu() + secs;
+  const los = (W, a, b, c, d) => { const n = Math.ceil(Math.max(Math.abs(c - a), Math.abs(d - b)) / 7); for (let k = 1; k < n; k++) if (S.sol(W, Math.floor((a + (c - a) * k / n) / T), Math.floor((b + (d - b) * k / n) / T))) return 0; return 1; };
+  const adv = (W, p) => { const { x, y } = W.P, kg = bitsOf(W.kg), br = fires(W); let q = p; for (let k = p + 1; k <= Math.min(last, p + 110); k++) { const r = R[k]; if (r.kg > kg || r.br > br) break; const d = Math.abs(r.x - x) + Math.abs(r.y - y); if (d < 34 && (d < 14 || los(W, x + 5, y + 8, r.x + 5, r.y + 8))) q = k; } return q; };
+  const h = (W, p) => (R[R.length - 1].i - R[p].i) / 120 + Math.hypot(R[p].x - W.P.x, R[p].y - W.P.y) / 150, key = (W, p) => { const P = W.P; return [p >> 4, Math.round(P.x / 7), Math.round(P.y / 7), Math.round(P.vx / 60), Math.round(P.vy / 90), P.ground, P.dashN, P.wallT > 0 ? P.wj : 0, P.st, Math.floor(W.t / .5) % 12, W.phase, W.bloomT > 0 ? 1 : 0, P.hook ? Math.round(P.hl / 12) + 1 : P.rail ? 99 : 0, P.st === 'barrel' ? Math.floor(W.t / .07) % 64 : 0, W.kg, W.brn ? JSON.stringify(W.brn) : ''].join(); };
+  W0 = S.cloneW(W0); W0.quiet = 1; W0.hits = 0; let n = 0, top = { k: adv(W0, k0), W: W0, g: 0, tape: [] }, bh = 1e9; open.push({ ...top, f: 0, p: null });
+  while (open.size) {
+    const N = open.pop(); if ((++n & 31) === 0 && cpu() > tEnd) break; const st = N.W.P.st;
+    for (const a of st === 'play' ? ACTS.full : st === 'barrel' ? [[0], [J, 2]] : [[0]]) {
+      if (a[0] === (DN | J) && !(N.W.P.ground && S.oneway(N.W, Math.floor((N.W.P.x + 5) / T), Math.floor((N.W.P.y + 15.5) / T)))) continue;
+      const W = S.cloneW(N.W), tape = []; W.quiet = 1; macro(W, a, tape); const nn = { g: N.g + tape.length * DT, W, p: N, tape };
+      if (!W.hits && (W.arena === 1 || W.state === 'win' && !W.out.secret)) return { ok: 1, n, time: nn.g, node: nn, W }; if (W.hits || W.state !== 'play' || W.P.st === 'dead' || W.P.st === 'bubble') continue;
+      const k = nn.k = adv(W, N.k); if (k1 !== undefined && k >= k1 && W.P.st === 'play') return { ok: 1, n, time: nn.g, node: nn, W }; const q = key(W, k); if (seen.has(q)) continue; seen.add(q); const hh = h(W, k); if (hh < bh) { bh = hh; top = { k, W }; } nn.f = nn.g + hh * weight; open.push(nn);
+    }
+    if (N.p) N.W = null;
+  }
+  return { ok: 0, n, sec: +(R[top.k].i / 120).toFixed(1), at: [+(top.W.P.x / T).toFixed(1), +(top.W.P.y / T).toFixed(1)] };
+}
+export function legs(id, tape, o = {}) {
+  const w = S.newWorld(id), R = [], snaps = [{ i: 0, W: S.cloneW(w) }], bad = []; w.quiet = 1; let i = 0, tried = 0; const dot = () => R.push({ i, x: w.P.x, y: w.P.y, kg: bitsOf(w.kg), br: fires(w) }), bare = BARE = o.pow === 'none' ? 1 : 0;
+  for (const b of tape) { if (i % 3 === 0) dot(); const n = w.cp.n; S.stepWorld(w, b); i++; if (there(w)) break; if (w.cp.n !== n) snaps.push({ i, W: S.cloneW(w) }); } dot();
+  snaps.forEach((a, k) => { const e = snaps[k + 1], start = () => { const v = S.cloneW(a.W); v.quiet = 1; v.hits = 0; v.ch = o.charms || {}; if (o.assist) { v.assist = 1; v.maxHp = v.P.hp = 5; } if (o.pow) v.P.pow = bare ? null : o.pow; return v; };
+    const v = start(); let j = a.i; for (; j < tape.length && !v.hits && v.P.st !== 'dead' && v.cp.n === a.W.cp.n && !there(v); j++) { S.stepWorld(v, tape[j]); if (bare) v.P.pow = null; } if (!v.hits && (there(v) || v.cp.n > a.W.cp.n)) return;
+    tried++; let q; for (const [weight, secs] of [[3, 12], [1.6, 18], [1.15, 30]]) { q = follow(start(), R, Math.floor(a.i / 3), e && Math.floor(e.i / 3), { weight, secs }); if (q.ok) break; }
+    if (!q.ok) bad.push({ lantern: k, from: [+(a.W.P.x / T).toFixed(0), +(a.W.P.y / T).toFixed(0)], tapeBroke: [+(v.P.x / T).toFixed(0), +(v.P.y / T).toFixed(0)], at: q.at, sec: q.sec }); });
+  return { id, ok: bad.length ? 0 : 1, legs: snaps.length, searched: tried, ...(bad.length ? { bad } : {}) };
+}
+
 export function solveStage(id, o = {}) {
-  if (o.step) STEP = o.step;
+  if (o.step) STEP = o.step; BARE = o.pow === 'none' ? 1 : 0;
   if (o.jump) { S.PH.jump = 324 * o.jump; S.PH.jumpRun = 26 * o.jump; }
-  const W = S.newWorld(id), res = { id };
+  const W = dressed(id, o), res = { id };
   const t0 = Date.now();
   let targets = goalCells(W), done = w => w.state === 'win' && w.out && w.out.clear && !w.out.secret;
   const arena = W.L.arena; if (arena && !targets.length) { const r = Math.floor(arena.y1 / T) - 4; targets = []; for (let k = 0; k < 6; k++) targets.push([Math.floor(arena.x0 / T) + 5, r - k]); done = w => w.arena === 1; }
   const r = travel(W, targets, done, o);
   Object.assign(res, { ok: r.ok, nodes: r.n, time: r.time && +r.time.toFixed(2), best: r.best, at: r.at, ms: Date.now() - t0 }); if (r.ok) {
-    if (r.legs && r.legs.length) res.legs = r.legs.join(' '); res.tape = r.tape; const w = S.newWorld(id); for (const b of res.tape) { S.stepWorld(w, b); w.ev = []; if (w.state === 'win') break; }
+    if (r.legs && r.legs.length) res.legs = r.legs.join(' '); res.tape = r.tape; const w = dressed(id, o); for (const b of res.tape) { S.stepWorld(w, b); if (BARE) w.P.pow = null; w.ev = []; if (w.state === 'win') break; }
     if (!done(w) || w.hits) { res.ok = 0; res.replay = 'tape does not reproduce the solution'; delete res.tape; }   // a proof only counts if a fresh world replays it
   }
   if (o.relics) {
     // replay main tape, keep snapshots, then branch to each relic (and check we can still finish)
-    const snaps = []; if (res.tape) { let w = S.newWorld(id); w.quiet = 1; res.tape.forEach((b, i) => { if (i % 40 === 0) snaps.push(S.cloneW(w)); S.stepWorld(w, b); }); } else snaps.push(S.newWorld(id));
+    const snaps = []; if (res.tape) { let w = dressed(id, o); w.quiet = 1; res.tape.forEach((b, i) => { if (i % 40 === 0) snaps.push(S.cloneW(w)); S.stepWorld(w, b); if (BARE) w.P.pow = null; }); } else snaps.push(dressed(id, o));
     res.relics = [];
     for (const e of W.L.ents.filter(e => e.t === 'relic')) {
       const tg = [[Math.floor((e.x + 8) / T), Math.floor((e.y + 8) / T)]], F2 = field(W, tg), bit = 1 << e.i, FC = new Map();
@@ -130,7 +165,8 @@ if (process.argv[1] && process.argv[1].endsWith('solve.mjs')) {
   const av = process.argv.slice(2), flag = n => av.includes('--' + n), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; };
   const ids = av.filter((a, i) => /^\d+-\d+$/.test(a)); let bad = 0;
   for (const id of ids) {
-    const o = { acts: flag('walk') ? 'walk' : 'full', relics: flag('relics'), nodes: +val('nodes', 120000), jump: +val('jump', 1), step: +val('step', 9), secs: +val('secs', 25) };
+    const o = { acts: flag('walk') ? 'walk' : 'full', relics: flag('relics'), nodes: +val('nodes', 120000), jump: +val('jump', 1), step: +val('step', 9), secs: +val('secs', 25), assist: flag('assist'), pow: val('pow'), charms: val('charms') ? Object.fromEntries(val('charms').split(',').map(c => [c, 1])) : undefined };
+    if (flag('legs')) { const q = legs(id, JSON.parse(fs.readFileSync(path.join(ROOT, 'test/tapes', id + '.json'), 'utf8')).flatMap(([b, n]) => Array(n).fill(b)), o); console.log(JSON.stringify(q)); if (!q.ok) bad++; continue; }
     const r = solveStage(id, o); const { tape, ...pr } = r; console.log(JSON.stringify(pr)); if (!r.ok) bad++;
     if (val('json') && tape) fs.writeFileSync(val('json'), JSON.stringify(packTape(tape)));
   }

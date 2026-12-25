@@ -573,8 +573,8 @@ const UI = {
     const d = document, e = d.documentElement, say = m => { const x = document.getElementById('rotmsg'); if (UIZ.rot && x) x.textContent = m; else this.toast(m); };
     try {
       if (uiFull() && !on && !UIZ.rot) { await (d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen()); return; }
-      if (!uiFull()) { if (!uiCanFull()) { say('This browser keeps its bars. Just rotate and play!'); return; } await (e.requestFullscreen ? e.requestFullscreen({ navigationUI: 'hide' }) : e.webkitRequestFullscreen()); }
-    } catch (x) { say('No fullscreen here, but rotating works just fine!'); return; }
+      if (!uiFull()) { if (!uiCanFull()) { say(Input.kind === 'touch' ? 'This browser keeps its bars. Just rotate and play!' : 'This browser keeps its bars here. The game fills the window anyway'); return; } await (e.requestFullscreen ? e.requestFullscreen({ navigationUI: 'hide' }) : e.webkitRequestFullscreen()); }
+    } catch (x) { say(Input.kind === 'touch' ? 'No fullscreen here, but rotating works just fine!' : 'Full screen is not possible here'); return; }
     try { await screen.orientation.lock('landscape'); } catch (x) { if (UIZ.rot) say('Now turn your phone sideways.'); }
   },
   // --- layout: portrait prompt, map scale
@@ -677,6 +677,7 @@ const UIIDEA = {
   '16-1': 'Hooks into rails into barrels', '16-2': 'The kiln is lit from below', '16-3': 'Lean into the solar wind', '16-4': 'He keeps what is left of the fire', '16-5': 'Rails from the floor to the ceiling', '16-6': 'Four old worlds, a brazier in each', '16-7': 'Everything, at a run', '16-8': 'The fire that forgot',
 };
 const uiIdea = id => (STAGES[id] && STAGES[id].idea) || UIIDEA[id] || '';
+const uiOpenDeep = () => { for (let w = 0; w < 8; w++) if (uiIn(w, 1).some(uiOpen)) return 1; return 0; };
 uiS.map = {
   music: 'map', wt: 0, wa: 0, wl: 0,
   html() {
@@ -695,6 +696,7 @@ uiS.map = {
     // the roads this stage has just opened light up one after the other: first the one down, then the one ahead, then a secret one
     if (d.from) for (const id of d.open || [d.to]) { const j = STAGE_IDS.indexOf(id), h = uiHop(i, j); if (j < 0 || j === i || !uiOpen(j)) continue; const comet = id === d.secret || d.comet && !d.open || !h; M.q.push({ i, j, k: 0, r: 0, w: 0, hold: 0, comet, down: h && h.down && !comet, rift: j === 64 && !comet, d: comet ? 1.4 : j === 64 ? 3 : h.down ? 1.4 : .75 }); M.nodeT[j] = -.2; }
     if (M.q.some(u => u.rift) && !old.rift) { Save.sync(); Save.d.seen.rift = 1; Save.write(); }
+    if (!Save.d.seen.deep && uiOpenDeep()) { Save.sync(); Save.d.seen.deep = 1; Save.write(); if (!M.q.some(u => u.down)) UI.toast('New: Depths have opened beneath the lands you saved. ' + (Input.kind === 'touch' ? 'Drag the map up to look down' : 'Press Down to look'), 6); }      // a journey from before there were Depths
     for (let w = 0; w < 8; w++) M.lit[w] = this.lamps(w); M.rift = uiBeyond() && !M.q.some(u => u.rift) ? 1 : 0; this.card(M.q.length ? M.q[M.q.length - 1].j : i, 1); try { const q = uiArtList(); uiArtWork(q.slice(0, 1), 400, q); } catch (e) { console.error(e); }
     this.bind(root); if (!Save.ok && !uiFresh() && !this.told) { this.told = 1; UI.toast(Save.tab ? 'This tab is your only save. Copy a save code in Settings before you close it' : 'Nothing is saved here. Copy a save code in Settings before you leave', 6); }
   },
@@ -926,7 +928,8 @@ uiS.grand = {
     const t = this.t += dt, k = INPV.k, W = V.cw, H = V.ch, N = uiGrandLines.length, A = N * this.gap + .9, q = (t - A) / this.pg, w = clamp(Math.floor(q), 0, 15), roll = t >= A && q < 16, fin = q >= 16, u = q - Math.floor(q), th = roll ? WORLD_THEME[w + 1] : fin ? 'vale' : 'sun', ok = q => THEMES[q] && SKYD[q] ? q : 'vale', key = ok(th); try { Sky.menu(g, key, T, T * (roll ? 90 : 34)); if (roll && u > .4) { const n = skySet(ok(w < 15 ? WORLD_THEME[w + 2] : 'vale')); if (!n.done) skyWork(n, 3); } } catch (e) {} uiCss(g);      // the next land is painted while this one is on show
    
     const burn = uiEase((t - this.gap * 2) / 4); if (!roll && !fin) { glow(g, W / 2, H * .42, (60 + burn * 420) * k, '#ffb040', .4 + burn * .5); uiFlameBig(g, W / 2, H * .5, (16 + burn * 74) * k, T); uiShade(g, .6 - burn * .4); } if (roll && u < .16) { g.globalAlpha = 1 - u / .16; g.fillStyle = '#fff3d0'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; } if (fin) { glow(g, W / 2, H * .24, 420 * k, '#ffd070', .8); for (let i = 0; i < 16; i++) { const a = i * TAU / 16 + T * .12, r = (120 + i % 2 * 34) * k, X = W / 2 + Math.cos(a) * r * 2, Y = H * .3 + Math.sin(a) * r; glow(g, X, Y, 24 * k, uiTh(i).acc, .9); uiDisc(g, '#fffbe8', X, Y, 2.6 * k); } }
-    uiHill(g, key, T * (roll ? 1.7 : .8)); const fx = W * (roll || fin ? .2 : lerp(.1, .2, uiEase(t / 8))); glow(g, fx, H - 70 * k, 130 * k, '#ff9a4a', .7); uiFox(g, fx, H - 40 * k, (fin ? 3 : 4.6) * k, T, fin ? 'win' : 'run'); uiEmbers(g, T, 40, '#fff0a0');
+    uiHill(g, key, T * (roll ? 1.7 : .8)); const fx = W * (roll || fin ? .25 : lerp(.2, .25, uiEase(t / 8))), lit = t > this.gap * 2 + 1; glow(g, fx - (fin ? 74 : 112) * k, H - 58 * k, (lit ? 90 : 60) * k, lit ? '#ffcf60' : '#7a5ac8', lit ? .7 : .35); uiFox(g, fx - (fin ? 74 : 112) * k, H - 40 * k, (fin ? 1.9 : 2.8) * k, T * 1.12 + 1.3, fin ? 'win' : 'run', 1, lit ? 'first' : 'shadow');      // Cinderless runs along, a shadow until you remind it
+     glow(g, fx, H - 70 * k, 130 * k, '#ff9a4a', .7); uiFox(g, fx, H - 40 * k, (fin ? 3 : 4.6) * k, T, fin ? 'win' : 'run'); uiEmbers(g, T, 40, '#fff0a0');
     const e = document.getElementById('uiEnd'); if (!e) return; const pg = t < .9 ? -1 : t < A ? Math.floor((t - .9) / this.gap) : N + Math.min(16, Math.floor(q)); if (pg === this.k || pg < 0) return; const was = this.k; this.k = pg; if (pg < N) { e.innerHTML = `<div class="ln">${uiGrandLines[pg]}</div>`; if (pg === 2) { uiSfx('unlock'); Input.buzz([20, 60, 120]); } return; }
     if (pg < N + 16) {
       const n = pg - N + 1, L = stagesIn(n).filter(id => STAGES[id]), S = L.map(id => Save.d.stages[id] || {}), rel = S.reduce((a, s) => a + ((s.r & 1) + (s.r >> 1 & 1) + (s.r >> 2 & 1) || 0), 0), ms = S.reduce((a, s) => a + (s.t || 0), 0), B = [...new Set(L.filter(id => STAGES[id].boss).map(uiBossN).filter(Boolean))]; uiSfx('tick', { p: n / 16 });

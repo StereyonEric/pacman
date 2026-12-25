@@ -93,6 +93,6 @@ if (DRAW.sign) {
       g.translate(4, 4); objR(g, 0, 0, bw, bh, 6); objS(g, '#ffd27a', 2.6); objP(g, bw / 2 - 4.5, bh - 1, bw / 2, bh + 5.4, bw / 2 + 4.5, bh - 1); objS(g, '#ffd27a', 2.6); objF(g, '#1b1230'); objR(g, 0, 0, bw, bh, 6); objF(g, objG(g, 0, 0, 0, bh, '#2c2048', '#1b1230')); g.textBaseline = 'middle';
       L.l.forEach((ln, i) => { const y0 = 4 + lh * (i + .5), x0 = (bw - ln.w) / 2; for (const [w, wx] of ln) for (const [q, a, px] of w.ps) { if (q === null) { g.save(); g.translate(x0 + wx + px, y0 - KEYSH / 2 - .2); hudCtl(g, a, KEYSH); g.restore(); } else { g.font = KEYSC[a] ? KEYSF : KEYSF0; g.fillStyle = KEYSC[a] || '#fff6e0'; g.fillText(q, x0 + wx + px, y0 + .3); } } });
     });
-    const vw = V.vw / V.zoom, X = clamp(cx, V.x + bw / 2 + 8, V.x + vw - bw / 2 - 8), Y = Math.max(y - 13 + Math.sin(t * 2) * .8, V.y + bh + 30), k = .7 + .3 * o; if (g !== NOG) keysQ.push([S, X, Y, k, o, bw, bh]); objLight(X, Y - bh / 2, bw * .62, '#ffe0b0', .75 * o);
+    const vw = V.vw / V.zoom, X = clamp(cx, V.x + bw / 2 + 8, V.x + vw - bw / 2 - 8), Y = Math.max(y - 13 + Math.sin(t * 2) * .8, V.y + bh + 30), k = .7 + .3 * o; if (g !== NOG) { keysQ.push([S, X, Y, k, o, bw, bh]); V.sg = V.t; } objLight(X, Y - bh / 2, bw * .62, '#ffe0b0', .75 * o);
   };
 }

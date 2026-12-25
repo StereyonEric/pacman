@@ -53,8 +53,8 @@ stage('5-5', {
 ######wwowww################################
 #####wwwwwwwwww#####wwwwwwwwwwwwww##########
 #####www)o))))))))))))))))))))))ww#wwwww####
-#####www))))o))o))o)))))))))))))wwwwwwwwww##
-#####www)))))))))))))x))o))o))))wwwwwwzwww##
+#####www))))o))o))o))x)o)x)o)x))wwwwwwwwww##
+#####www))))))))))))))))))))))))wwwwwwzwww##
 #####www))))))))))))))))))))))o)wwwwwwwwww##
 #####wwwwwwwwwwwwwwwwwww####wwwwwwwwwTww*w##
 #############################wwowww#########
@@ -71,7 +71,7 @@ stage('5-5', {
 ####wwwwowwwwwwww######wwwwwwwwwwwww########
 ####wwwwwwww################################
 #####wwwwwww################################
-#####wwwwwww################################`, { J: ['jelly', { ay: 1.4, ph: 0, sp: 1.2 }], I: ['jelly', { ay: 1.4, ph: 3.1, sp: 1.2 }], j: ['jelly', { ay: 1, ph: 0, sp: 1.2 }], x: ['fish', { rg: 4 }], z: ['fish', { rg: 1.6 }] }],
+#####wwwwwww################################`, { J: ['jelly', { ay: 1.4, ph: 0, sp: 1.2 }], I: ['jelly', { ay: 1.4, ph: 3.1, sp: 1.2 }], j: ['jelly', { ay: 1, ph: 0, sp: 1.2 }], x: ['fish', { rg: 0.6, sp: 14 }], z: ['fish', { rg: 1.6 }] }],
     // — the first mouth, round a corner where it can only bite the wall. Below it something very large lies across the trench
     [`
 ######wwwwwwwwww############################
@@ -160,11 +160,11 @@ stage('5-5', {
 #####wwwwwwwww#########wwwwwwwwwwwww########
 ############################ww,,o,,,ww######
 ############################ww,,,,,,ww######
-############################ww,,,o,,wwww####
+############################ww,x,o,,wwww####
 ############################ww,,,,,,wwww####
 ##########################wwww,,,,o,wwww####
 ##########################wwww,,,,,,wwww####
-##########################wwww,,,,o,wwww####
+##########################wwww,x,,o,wwww####
 ##########################ww###,,,,,ww######
 ##########################ww###w,,o,########
 ##########################ww###w,o,,########
@@ -174,12 +174,12 @@ stage('5-5', {
 ##################wwwwwwwwwwwwwwwwwwww######
 ###############wwwwwwwwwwwwwwwwwwwwwww######
 ###############wwwwwwwwwwwwwwwwwwwwwww######
-############wwwwwwwwwwwowowowowowowwww######
+############wwwwwwwwwwwxwowxwowowowwww######
 ############wwwwwwwowowwwwwwwwwwwwwwww######
 ############wwwwwwwwwwwwwwwwwwwwwwwwww######
 ############wwwwGwwTwwwwwwwswwwwwwwwww######
 ############################################
-############################################`, { J: ['jelly', { ay: 1.4, ph: 0, sp: 1.2 }], I: ['jelly', { ay: 1.4, ph: 3.1, sp: 1.2 }], b: ['angler', { ax: 'x', d: -1, rg: 8 }] }]],
+############################################`, { J: ['jelly', { ay: 1.4, ph: 0, sp: 1.2 }], I: ['jelly', { ay: 1.4, ph: 3.1, sp: 1.2 }], b: ['angler', { ax: 'x', d: -1, rg: 8 }], x: ['fish', { rg: 0.6, sp: 14 }] }]],
   rooms: {
     whale: { name: 'Whale Fall', dark: .4, fill: '#', main: [
     // — in through the jaws and between the ribs, or up through the eye and down the backbone at a gallop. Something still glows where the heart was
@@ -190,8 +190,8 @@ stage('5-5', {
 ######ww############wwwwwwwwww##############wwwwwwwwwwwwwwww#########wwwwwwwwwwwwwwwwwww######
 #####www############wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww######
 #####www############wwwowwwwwwwwwwwwwwwowwowwowwowwwwwwwwowwfwwwwwwwwwwwwwwwwwwwwwwwwwww######
-#####wwwww##########wwrwwwwowwowwowwowwwfwwwwwwwwwwwwwwwwwwwwwwowwowwowwwwwwwwwwwwwwwwwwwwww##
-##wwwwwwww#########wwwwowwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwofwowwowwwwwwwwwwwww##
+#####wwwww##########wwrwwwwowwowwowwowwwfwwwwwwwwwwwwwwwwwwwwwwogwwwgowwwwwwwwwwwwwwwwwwwwww##
+##wwwwwwww#########wwwwowwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwogwowwowwwwwwwwwwwww##
 ##wwwwwwww############www#####wwwwwwwwwwwwwwwwwwwwwwwowwwwwwwwwwwowwwwwwwwwwwwwwwowwowwwwwww##
 ##wwwwwwww############wow#wwwwwwwwwwwww#############www#########wwwwwwwwwwwwwwwwwwwwwwwwwwww##
 ##wwwwwwwwww#######wwww####wwww########w########ww##woww########wow######wwwwwwwwwwwwwwwwwww##
@@ -207,7 +207,7 @@ stage('5-5', {
 ##wwPwwTwAwwww##################swwwwwwwwww##wwwwwwwwwww##wwww%%wwwwwwwwwwww##wwwwwwwwTwwQww##
 ##############################################################################################
 ##############################################################################################
-##############################################################################################`, { P: ['door', { name: 'w0' }], Q: ['door', { name: 'w1', to: 'm1' }], A: ['sign', { s: 'Up through the eye runs a rail. Dash along the back!' }], f: ['fish', { rg: 3, sp: 30 }], x: ['fish', { rg: 1.5 }], y: ['jelly', { ay: 1.6, sp: 1.4 }], a: ['angler', { ax: 'y', rg: 6, len: 5 }], r: ['rail', { pts: [[0, 0], [10, -0.7], [22, -1], [34, -0.8], [44, 0], [54, 1.6], [62, 3]] }] }]] },
+##############################################################################################`, { P: ['door', { name: 'w0' }], Q: ['door', { name: 'w1', to: 'm1' }], A: ['sign', { s: 'Up through the eye runs a rail. Dash along the back!' }], f: ['fish', { rg: 3, sp: 30 }], g: ['fish', { rg: 0.6, sp: 14 }], x: ['fish', { rg: 1.5 }], y: ['jelly', { ay: 1.6, sp: 1.4 }], a: ['angler', { ax: 'y', rg: 6, len: 5 }], r: ['rail', { pts: [[0, 0], [10, -0.7], [22, -1], [34, -0.8], [44, 0], [54, 1.6], [62, 3]] }] }]] },
     garden: { name: 'Bubble Garden', theme: 'reef', dark: .1, fill: '#', main: [
     // — a dome of air and daylight that somebody forgot down here (relic 3)
     [`

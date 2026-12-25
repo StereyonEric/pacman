@@ -369,6 +369,7 @@ function objPuff2(g, K) { const Q = objKin(K);
 // ---------------------------------------------------------------- goal: the Ember Beacon
 const objBeam = (nm, c0, c1) => spr('beam' + nm, 56, 168, g => { for (let i = 0; i < 56; i++) { const d = Math.abs(i - 27.5) / 28, a = Math.min(1, Math.exp(-d * d * 7) * .55 + Math.exp(-d * d * 40) * .6); const q = g.createLinearGradient(0, 0, 0, 168); q.addColorStop(0, rgba(c1, 0)); q.addColorStop(.18, rgba(c1, a * .4)); q.addColorStop(.7, rgba(mix(c0, c1, .4), a * .75)); q.addColorStop(1, rgba(c0, a)); g.fillStyle = q; g.fillRect(i, 0, 1.05, 168); } }, .35);
 DRAW.goal = (g, e, W, x, y, t) => {
+  if (W.P && W.L && areaAt(W, x + 8) !== areaAt(W, W.P.x + 5)) return;       // behind the wall of a neighbouring room: nobody sees it
   const K = objTK(W), th = THEMES[K], sec = e.secret, cx = x + 8, by = y + (e.h || 16), won = W.state === 'win' && W.out && W.out.clear ? Math.min(1, (W.stT || 0) / .5) : 0, C = sec ? ['#b06aff', '#f0e0ff', '#ffffff'] : ['#ff9a3c', '#ffe08a', '#fffbe6'];
   const wd = 1 + .06 * Math.sin(t * 3) + won * 1.3; g.save(); objAdd(g); g.globalAlpha = .88 + .08 * Math.sin(t * 2.3) + won * .08; put(g, objBeam((sec ? 's' : 'g') + objLite, objLite && !sec ? '#ffb02e' : C[0], objLite && !sec ? '#fff0a8' : C[1]), cx - 28 * wd, by - 166, wd, 1);
   // two ribbons of light spiralling up the beam

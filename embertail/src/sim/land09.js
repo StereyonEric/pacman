@@ -136,7 +136,8 @@ EN.dunewrap = {
 // CAPTAIN · KHEPRA, THE SUNROLLER : a beetle queen far too proud to look down
 // She stands on a blazing disc that rolls along floor, wall, ceiling and wall again. While her crown burns nobody
 // touches her head. In phase 1 the wind of her own ride blows it out on the floor; later only the spray of the sand
-// pool does. Land on her then and she is tipped off: she lies on her back while the disc rolls on without her.
+// pool does. It takes her a while to get it burning again (e.ba s), also when she already stands still and poses: land
+// on her while her head is bare and she is tipped off: she lies on her back while the disc rolls on without her. What does not burn does not hurt.
 //   st 0 posing 1.05-.85 s · 1 spinning up .85/.8/.75 s · 2 riding · 3 skidding .5 s, then back the other way
 //      4 drumming .75 s, then 2-3 sun-balls (bat one back into the disc and she falls, crown or not)
 //      5 on her back = open 3.1/2.9/2.7 s (+.9 when a ball did it) · 6 wings out .35 s, flies back to her disc (nobody can touch her)
@@ -158,7 +159,7 @@ ARENAS.capKhepra = [`
 ###########~~~~~~~~###########
 ###########~~~~~~~~###########
 ##############################`, { arena: 1, K: ['capKhepra'] }];
-const KH_PAT = ['', 'CLBU', 'LFBUC', 'FUBL'], KH_R = 15, KH_V = [0, 158, 168, 180], KH = { x: 0, y: 0, nx: 0, ny: -1, s: 0, pool: 0, w: 0, len: 0 };   // KH = scratch result of khAt
+const KH_PAT = ['', 'CLBU', 'LFBUC', 'FUBL'], KH_R = 15, KH_V = [0, 150, 164, 180], KH_BARE = [0, 1.4, 2, 1.8], KH = { x: 0, y: 0, nx: 0, ny: -1, s: 0, pool: 0, w: 0, len: 0 };   // KH = scratch result of khAt
 // the disc's place after u px of its track: 0 floor to the right, 1 right wall up, 2 ceiling to the left, 3 left wall down; n = where its rider stands
 function khAt(W, u) {
   const A = arenaOf(W), l = A.x0 + 16 + KH_R, r = A.x1 - 16 - KH_R, t = A.y0 + 16 + KH_R, b = A.y1 - 48 - KH_R, w = r - l, h = b - t, L = 2 * (w + h); let q = (u % L + L) % L, s = 0, n = w;
@@ -176,19 +177,19 @@ function khTip(W, e, x, far) {
 }
 EN.capKhepra = {
   kind: 'boss', hi: 1, name: 'Khepra', title: 'The Sunroller', w: 22, h: 22, hp: 5, make(e) { e.wake = 60 * T; },
-  init(W, e) { khAt(W, 0); e.u = KH.w - 30; e.d = -1; e.n = e.v = e.go = e.dz = 0; e.cr = 1; khSeat(W, e); e.did = spawn(W, 'khdisc', KH.x - KH_R, KH.y - KH_R, { wake: 60 * T }).id; },
+  init(W, e) { khAt(W, 0); e.u = KH.w - 30; e.d = -1; e.n = e.v = e.go = e.dz = e.ba = 0; e.cr = 1; khSeat(W, e); e.did = spawn(W, 'khdisc', KH.x - KH_R, KH.y - KH_R, { wake: 60 * T }).id; },
   upd(W, e, P) {
     bossPen(W, P); const A = arenaOf(W), gy = A.y1 - 48, ph = e.ph || 1;
     if (bossIdle(W, e)) { if (!e.dying) { khSeat(W, e); e.dir = faceP(e, P); } else { e.vy = Math.min(e.vy + 700 * DT, 300); e.y = Math.min(e.y + e.vy * DT, gy - 22); const c = e.x + 11 - A.x0 - 15 * T; if (Math.abs(c) < 78) e.x += (sgn(c) || 1) * 42 * DT; } return; }      // washed ashore: her core is not taken from the quicksand
     bossMercy(W, e, P, 152, 64); if (!e.go0) { e.go0 = 1; e.tm = -1; emit(W, 'roar', e.x + 11, e.y); }
-    e.tm += DT; if (e.dz > 0) e.dz -= DT; const roll = v => { const k = khAt(W, e.u); e.v = toward(e.v, v * (k.pool ? .62 : k.s === 2 ? 1.18 : 1), 620 * DT); const s = Math.min(e.v * DT, e.st === 2 ? Math.max(0, e.left) : 1e9); e.u += e.d * s; e.go += s; e.left -= s; if (k.pool) { if (!e.wet) { e.wet = 1; emit(W, 'splash', k.x, gy, { sand: 1, v: 260 }); } e.dz = 1.9; } else e.wet = 0; return k; };
+    e.tm += DT; if (e.dz > 0) e.dz -= DT; if (e.ba > 0) e.ba -= DT; const roll = v => { const k = khAt(W, e.u); e.v = toward(e.v, v * (k.pool ? .62 : k.s === 2 ? 1.7 : k.s ? 1.25 : 1), 620 * DT); const s = Math.min(e.v * DT, e.st === 2 ? Math.max(0, e.left) : 1e9); e.u += e.d * s; e.go += s; e.left -= s; if (k.pool) { if (!e.wet) { e.wet = 1; emit(W, 'splash', k.x, gy, { sand: 1, v: 260 }); } e.dz = 1.9; } else e.wet = 0; if (k.pool || ph === 1 && k.s === 0 && e.st === 2 && e.go > 40) e.ba = KH_BARE[ph]; return k; };
     if (e.st === 0) {
       e.dir = faceP(e, P); e.v = 0; khSeat(W, e); if (P.st !== 'play') e.tm = Math.min(e.tm, .4);          // she waits for a fallen hero to come back
       if (e.tm > 1.15 - ph * .1) { const c = KH_PAT[ph][e.n++ % KH_PAT[ph].length], right = khAt(W, e.u).x > (A.x0 + A.x1) / 2; e.k = c; e.tm = 0; e.go = 0; e.em = 0; e.dir = right ? -1 : 1; if (c === 'B') { e.st = 4; e.i = 0; emit(W, 'snort', e.x + 11, e.y); } else { e.st = 1; e.d = c === 'U' ? -e.dir : e.dir; e.left = c === 'C' ? KH.w - 60 : c === 'F' ? 290 : KH.len; emit(W, 'rumble', e.x + 11, gy); } }
     } else if (e.st === 1) { khSeat(W, e); if (e.tm > .9 - ph * .05) { e.st = 2; e.tm = 0; emit(W, 'roar', e.x + 11, e.y); } }
     else if (e.st === 2) {
-      const k = roll(KH_V[ph]); if (k.s === 2 && (e.k !== 'C' || e.re)) { const a = Math.floor(Math.abs(k.x - A.x0) / (ph === 1 ? 92 : 76)); if (a !== e.em) { if (e.em && k.x > A.x0 + 40 && k.x < A.x1 - 40) spawn(W, 'khember', k.x - 5, k.y + 18, { gy, warn: .4 }); e.em = a; }
-        if (P.st === 'play' && P.ground && P.y + 15 < gy - 20 && (k.x - P.x - 5) * (e.pk || 0) < 0) spawn(W, 'khember', P.x, k.y + 18, { gy: P.y + 15, warn: .5 }); e.pk = k.x - P.x - 5; } else e.pk = 0;          // the ledges are no place to sleep: passing overhead she drips one on whoever stands there
+      const k = roll(KH_V[ph]); if (k.s === 2 && (e.k !== 'C' || e.re)) { const a = Math.floor(Math.abs(k.x - A.x0) / (ph === 1 ? 112 : 96)); if (a !== e.em) { if (e.em && k.x > A.x0 + 40 && k.x < A.x1 - 40) spawn(W, 'khember', k.x - 5, k.y + 18, { gy, warn: .55 }); e.em = a; }
+        if (P.st === 'play' && P.ground && P.y + 15 < gy - 20 && (k.x - P.x - 5) * (e.pk || 0) < 0) spawn(W, 'khember', P.x, k.y + 18, { gy: P.y + 15, warn: .65 }); e.pk = k.x - P.x - 5; } else e.pk = 0;          // the ledges are no place to sleep: passing overhead she drips one on whoever stands there
       khSeat(W, e); if (khAt(W, e.u).s === 0) e.dir = e.d;
       if (e.left <= 0) { if (e.k === 'F') { e.st = 3; e.tm = 0; e.v = 0; emit(W, 'skid', e.x + 11, gy); } else { e.st = 0; e.tm = 0; e.re = e.go = 0; emit(W, 'thud', e.x + 11, gy, { big: 1 }); } }
     } else if (e.st === 3) { khSeat(W, e); if (e.tm > .5) { e.d *= -1; e.dir = e.d; e.left = 290; e.k = 'C'; e.st = 2; e.tm = 0; e.go = 60; emit(W, 'roar', e.x + 11, e.y); } }
@@ -200,9 +201,9 @@ EN.capKhepra = {
       if (e.tm > e.lie) khFly(W, e);
     } else {                                         // …until she has her wings out
       const k = roll(KH_V[ph]), sx = k.x + k.nx * (KH_R + 10) - 11, sy = k.y + k.ny * (KH_R + 10) - 11; if (e.tm < .35) { e.y -= 30 * DT; return; } const dx = sx - e.x, dy = sy - e.y, d = Math.hypot(dx, dy) || 1, v = (230 + e.tm * 90) * DT; e.dir = sgn(dx) || 1;
-      if (d <= v + 3) { e.st = 2; e.tm = 0; e.re = 1; e.k = 'L'; e.em = 0; const L = k.len, u = (e.u % L + L) % L, a = [30, k.w - 30].map(c => ((c - u) * e.d % L + L) % L).sort((p, q) => p - q); e.left = a[0] > 150 ? a[0] : a[1]; khSeat(W, e); emit(W, 'thud', e.x + 11, e.y + 11); } else { e.x += dx / d * v; e.y += dy / d * v; }
+      if (d <= v + 3) { e.st = 2; e.tm = 0; e.re = 1; e.k = 'L'; e.em = 0; const L = k.len, u = (e.u % L + L) % L, a = [30, k.w - 30].map(c => ((c - u) * e.d % L + L) % L).sort((p, q) => p - q); e.left = a[0] > 90 ? a[0] : a[1]; khSeat(W, e); emit(W, 'thud', e.x + 11, e.y + 11); } else { e.x += dx / d * v; e.y += dy / d * v; }
     }
-    const k = khAt(W, e.u), cr = e.st === 5 ? 0 : e.st === 2 || e.st === 3 ? ph === 1 ? !(e.st === 2 && k.s === 0 && e.go > 40) : !(e.dz > 0) : 1; if (+cr !== e.cr) { e.cr = +cr; emit(W, cr ? 'crackle' : 'puff', e.x + 11, e.y); }
+    const cr = e.st === 5 ? 0 : e.st === 6 ? 1 : !(e.ba > 0); if (+cr !== e.cr) { e.cr = +cr; emit(W, cr ? 'crackle' : 'puff', e.x + 11, e.y); }
   },
   contact(W, e, how, P) {
     if (e.dying || e.st === 6) return 1; const open = e.st === 5, x = P.x + 5;
@@ -212,17 +213,17 @@ EN.capKhepra = {
       if (open) { if (e.tm > .2 && bossDmg(W, e, 1, x, e.y) && !e.dying) khFly(W, e); } else if (!e.cr) khTip(W, e, x); else emit(W, 'clank', x, e.y);
       if (how === 'dash') { P.dashT = 0; P.vx = faceP(e, P) * 170; P.vy = -190; P.lock = .15; P.dashN = 1; } else { bounceOff(W, P, e.y); P.vy = Math.min(P.vy, -290); if (e.cr) { P.vx = (x < e.x + 11 ? -1 : 1) * 120; P.lock = .12; } } return 1;
     }
-    if (open || e.hitT > .3 || !e.n) return 1; if (boxHit(P, e, 5)) hurt(W, 'boss', e.x + 11); return 1;
+    if (!e.cr || e.hitT > .3 || !e.n) return 1; if (boxHit(P, e, 5)) hurt(W, 'boss', e.x + 11); return 1;
   },
 };
-function khFly(W, e) { e.st = 6; e.tm = 0; e.vx = e.vy = 0; emit(W, 'jet', e.x + 11, e.y + 20); }
+function khFly(W, e) { e.st = 6; e.tm = 0; e.ba = 0; e.vx = e.vy = 0; emit(W, 'jet', e.x + 11, e.y + 20); }
 // The disc: 30 px across, burns all round, but its rim carries a fox who lands on top, and a dash only makes both of them bounce
 EN.khdisc = {
   kind: 'haz', w: 30, h: 30, m: 99, boss: 1,
   upd(W, e, P) {
     const b = bossOf(W); if (!b || b.t !== 'capKhepra') { e.dead = 1; return; } const k = khAt(W, b.u), x = k.x, y = k.y; e.x = x - 15; e.y = y - 15; e.rot = b.u / KH_R; e.st = b.st; e.dir = b.d; if (W.arena !== 1 || !b.n) return;          // nothing burns before her first ride
     for (const o of W.ents) if (o.t === 'duneball' && o.bat && !o.dead && Math.hypot(o.x + 8 - x, o.y + 8 - y) < 24) { dunePop(W, o); if (b.st < 5) khTip(W, b, x, 1); }
-    if (P.st !== 'play' || e.gt > 0 && (e.gt -= DT) > 0) return; const dx = clamp(x, P.x + 1, P.x + 9) - x, dy = clamp(y, P.y + 1, P.y + 14) - y; if (dx * dx + dy * dy > 156) return;
+    if (P.st !== 'play' || e.gt > 0 && (e.gt -= DT) > 0) return; const dx = clamp(x, P.x + 1, P.x + 9) - x, dy = clamp(y, P.y + 1, P.y + 14) - y; if (dx * dx + dy * dy > 135) return;
     if (P.over > 0 || P.roll > 0 || P.dashT > 0) { e.gt = .35; if (P.over <= 0) { P.dashT = P.roll = 0; P.vx = (P.x + 5 < x ? -1 : 1) * 200; P.vy = -170; P.lock = .16; P.dashN = 1; } b.v *= .3; emit(W, 'clank', x, y); return; }
     if (b.st >= 5 && P.vy > 0 && P.py + 15 < y - 4) { bounceOff(W, P, y - 15); e.gt = .25; emit(W, 'thud', x, y - 15); return; }
     hurt(W, 'disc', x);

@@ -249,7 +249,7 @@ const FM_PAT = 'WASWSA';                           // act III: Whip (hat held), 
 const fairClear = (W, all) => { for (const o of W.ents) if (!o.dead && EN[o.t].boss && (all || o.t !== 'fairToss' || o.k !== 2)) { o.dead = 1; emit(W, 'puff', o.x + o.w / 2, o.y + o.h / 2); } };
 const fairAct = (W, e, P, act) => {                // set the stage for an act: balloons up, wheel out, or a bare ring
   const A = arenaOf(W), F = fairFloorY(W), mid = (A.x0 + A.x1) / 2; for (const o of W.ents) if (o.boss && !o.dead && (o.t === 'balloon' || o.t === 'plat')) { o.dead = 1; if (P.ride === o.id) P.ride = 0; emit(W, 'puff', o.x + o.w / 2, o.y + 6); }
-  e.act = act; if (act === 1) for (const d of [-158, -70, 70, 158]) spawn(W, 'balloon', mid + d - 9, F - 68, { boss: 1, by: F - 68, fp: d, back: 2.4 });
+  e.act = act; if (act === 1) for (const d of [-158, -70, 70, 158]) spawn(W, 'balloon', mid + d - 9, F - 68, { boss: 1, by: F - 68, fp: d, back: 1.8 });
   if (act === 2) for (let k = 0; k < 4; k++) spawn(W, 'plat', mid - 16, F - FM.wy, { boss: 1, n: 2, w: 32, h: 8, mode: 'circ', bx: mid, by: F - FM.wy, r: FM.wr, sp: -e.side * .95, ph: k * Math.PI / 2, per: 1, gear: 1, dx: 0, dy: 0, k: 0 });
 };
 const fairSpot = (W, e, act) => { const A = arenaOf(W), F = fairFloorY(W), mid = (A.x0 + A.x1) / 2; if (act === 1) return [mid + Math.sin(e.a) * FM.rope, F - FM.px + Math.cos(e.a) * FM.rope]; return [act === 2 ? (e.side < 0 ? A.x0 + FM.pod : A.x1 - FM.pod) : mid, F - FM.feet]; };   // where his feet belong
@@ -274,13 +274,13 @@ EN.bossMirth = {
     e.dir = faceP(e, P);
     if (e.st === 1) {                               // ACT I: the trapeze
       const s0 = e.sw; if (e.tm > 0) e.sw += (FM.om + hard * .2) * DT * Math.min(1, e.tm * 2); e.a = Math.cos(e.sw) * FM.am; const [x, y] = fairSpot(W, e, 1), d = Math.sin(e.sw) > 0 ? -1 : 1; put(x, y); if (e.tm > 0) e.dir = d;
-      const w = e.sw % Math.PI; e.arm = w > Math.PI - .75 || e.left > 0 ? 1 : 0;                      // arm raised: clubs on the next pass
-      if (Math.floor(s0 / Math.PI) !== Math.floor(e.sw / Math.PI)) { e.pass++; if (e.shy > 0) e.shy--; e.left = e.nn = e.shy > 0 || e.pass % 2 === 0 ? 3 : 2; e.tx = e.nn > 2 ? clamp(px, A.x0 + 84, A.x1 - 84) : px; emit(W, 'screech', cx, e.y); }
+      const w = e.sw % Math.PI; e.arm = w > Math.PI - .75 && e.pass % 3 !== 2 || e.left > 0 ? 1 : 0;      // arm raised: clubs on the next pass. Every third pass he only waves
+      if (Math.floor(s0 / Math.PI) !== Math.floor(e.sw / Math.PI)) { e.pass++; if (e.shy > 0) e.shy--; e.left = e.nn = e.pass % 3 === 0 ? 0 : e.pass % 3 === 2 ? 3 : 2; e.tx = e.nn > 2 ? clamp(px, A.x0 + 84, A.x1 - 84) : px; emit(W, 'screech', cx, e.y); }
       if (e.left > 0 && w > .8) { const t = clamp(e.tx + d * ((e.nn - e.left) - (e.nn > 2 ? 1 : e.pass & 1)) * 58, A.x0 + 26, A.x1 - 26); if ((x - clamp(t, mid - 112, mid + 112)) * d >= 0) { e.left--; spawn(W, 'fairClub', x - 5, y - 6, { boss: 1, tx: t - 5, gy: F, vx: 0, dir: d }); emit(W, 'spit', x, y); } }
     } else if (e.st === 2) { put(...fairSpot(W, e, 2)); if (e.tm > .95 - hard * .15) { go(3); e.nk = e.k & 1 ? 3 : 1; emit(W, 'snort', cx, e.y); } }          // ACT II: bows, then takes aim
-    else if (e.st === 3) {                          // the dotted line follows you and locks .38 s before he throws
-      const hx = cx + e.dir * 12, hy = e.y + 20; if (e.tm < .47 || e.ang === undefined) { e.ang = Math.atan2(P.y + 8 - hy, clamp(px + clamp(P.vx, -130, 130) * .45, A.x0 + 20, A.x1 - 20) - hx); e.lk = 0; } else if (!e.lk) { e.lk = 1; emit(W, 'tick', cx, e.y); }
-      if (e.tm > .85) { for (let i = 0; i < e.nk; i++) { const a = e.ang + (i - (e.nk - 1) / 2) * .27; spawn(W, 'fairKnife', hx - 5, hy - 5, { boss: 1, vx: Math.cos(a) * FM.knife, vy: Math.sin(a) * FM.knife, a }); } emit(W, 'spit', hx, hy); e.k++; go(4); }
+    else if (e.st === 3) {                          // the dotted line follows you and locks .5 s before he throws
+      const hx = cx + e.dir * 12, hy = e.y + 20; if (e.tm < .5 || e.ang === undefined) { e.ang = Math.atan2(P.y + 8 - hy, clamp(px + clamp(P.vx, -130, 130) * .45, A.x0 + 20, A.x1 - 20) - hx); e.lk = 0; } else if (!e.lk) { e.lk = 1; emit(W, 'tick', cx, e.y); }
+      if (e.tm > 1) { for (let i = 0; i < e.nk; i++) { const a = e.ang + (i - (e.nk - 1) / 2) * .27; spawn(W, 'fairKnife', hx - 5, hy - 5, { boss: 1, vx: Math.cos(a) * FM.knife, vy: Math.sin(a) * FM.knife, a }); } emit(W, 'spit', hx, hy); e.k++; go(4); }
     } else if (e.st === 4) { if (e.tm > .45) go(2); }
     else if (e.st === 5) { put(...fairSpot(W, e, 3)); if (e.tm > .75 - hard * .15) { const c = FM_PAT[e.k++ % FM_PAT.length]; go(c === 'W' ? 6 : c === 'S' ? 8 : 9); emit(W, c === 'W' ? 'snort' : 'load', cx, e.y); } }                                       // ACT III: the finale
     else if (e.st === 6) { if (e.tm > .7) { go(7); emit(W, 'crush', mid, F); for (const d of [-1, 1]) spawn(W, 'wave', mid - 6 + d * 34, F - 14, { vx: d * (118 + hard * 14), dir: d }); } }
@@ -296,7 +296,8 @@ EN.bossMirth = {
     if (how === 'shot' || how === 'frost' || how === 'shell') { if (high && free) hit(.5); else emit(W, 'clank', e.x + 13, e.y + 14); return 1; }      // from the side only the hat counts
     if (how === 'stomp' || how === 'pound') { if (free) hit(1); else if (e.hitT <= 0) emit(W, 'clank', x, e.y); bounceBoss(W, P, e, 300); return 1; }
     if ((how === 'over' || how === 'dash' && high) && free) { if (hit(how === 'over' && !high ? .5 : 1)) { P.dashT = 0; P.vx = faceP(e, P) * 170; P.vy = -190; P.lock = .15; P.dashN = dashMax(W); } return 1; }
-    if (calm || e.hitT > .3) return 1; if (boxHit(P, e, 6)) hurt(W, 'boss', e.x + 13); return 1;
+    if (calm || e.hitT > .3) return 1; if (e.st === 1 && P.y > e.y + 20) { if (P.vy < 0 && !P.ground) { P.vy = 30; P.cut = 0; P.jumping = 0; if (P.dashT > 0) P.dashT = 0; emit(W, 'bonk', x, P.y); } return 1; }          // his boots only bump: the way up to the balloons is not a trap
+    if (P.vy < 0 && P.y + 15 < e.y + 19) return 1; if (boxHit(P, e, 6)) hurt(W, 'boss', e.x + 13); return 1;                    // and nobody is hurt on the way up past his hat
   },
   shot(W, e, s, P) { if (s.y + 4 < e.y + 15 && !e.hold && e.st < 10) fairHat(W, e, .5, s.x, s.y); else emit(W, 'clank', s.x, s.y); emit(W, 'puff', s.x + 4, s.y + 4, { k: s.k }); return 1; },
 };

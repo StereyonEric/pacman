@@ -192,6 +192,7 @@ function voltWalk(W, e, x, sp) { const d = x - e.x; e.vx = Math.abs(d) < 3 ? 0 :
 // Run at a wall and it believes you will run on THROUGH the wall: if the relay there is lit it shoots its own relay, the charge comes home, it drops out of its gantry with the lid open (st 7).
 // hp 8: its own charge costs it 1, your stomp 1: two rounds in phase 1, then one each if you never waste an opening. 1 single guesses, low scan bars, both relays · 2 your whole path in three guesses, low/high bars, every other future at once (columns), only ONE relay lit, they take turns
 //   · 3 it runs laps on its own rail behind the walls and bursts out of a hatch across the floor; a hard-light grind rail switches on for you
+// Every volley that finds no relay makes it more certain of itself: it looks a little further ahead (e.dry), so running at a wall fools it from farther away. A guess that sits on a relay stays there for .2 s.
 // st 0 idle · 1 guessing (marks) · 2 scan bars · 3 columns · 4 runs to the end of the gantry, into the hatch (e.fd 1→0 = how far out of a hatch it is) · 5 lap (e.wp) · 6 falls · 7 OPEN 3.4 s · 8 climbs home 1.2 s · 9 new phase 1.9 s
 // ============================================================================
 ARENAS.bossOracle = [`
@@ -218,6 +219,7 @@ function oraGuess(W, P, s) {
   if (P.rail) { const r = RL.find(o => o.id === P.rail); if (r) y = railY(r, clamp(x, r.x + 1, r.x + r.w - 1)) - 7; } else if (!P.ground) y = Math.min(y + P.vy * s + 460 * s * s, F - 7);
   oraX = x; oraYy = clamp(y, A.y0 + 90, F - 7);
 }
+const oraLead = (e, s) => s + Math.min(.3, (e.dry || 0) * .07);
 const oraLit = (W, s) => W.ents.find(o => o.t === 'oraRelay' && o.s === s && o.on);
 const oraWipe = W => { for (const o of W.ents) if (!o.dead && (o.t === 'oraMark' || o.t === 'oraBar' || o.t === 'oraCol')) { o.dead = 1; emit(W, 'puff', o.x + o.w / 2, Math.min(o.y + o.h / 2, arenaOf(W).y1 - 60)); } };
 const oraRails = (W, on) => { const A = arenaOf(W), F = A.y1 - 3 * T; for (const o of W.ents) if (o.t === 'rail' && o.ora) o.dead = 1; if (on) { spawn(W, 'rail', A.x0 + 52, F - 62, { w: 376, h: 14, ora: 1, boss: 1, pts: ORA_RAIL.map(q => [A.x0 + q[0], F + q[1]]) }); emit(W, 'load', (A.x0 + A.x1) / 2, F - 50); } };
@@ -228,7 +230,7 @@ EN.oraMark = {
   upd(W, e, P) {
     const b = bossOf(W), A = arenaOf(W), F = A.y1 - 3 * T; if (!b) { e.dead = 1; return; } e.tm += DT;
     if (e.st === 0) {
-      oraGuess(W, P, e.lead); const s = oraS && oraLit(W, oraS) ? oraS : 0, tx = s ? (s < 0 ? A.x0 + 21 : A.x1 - 21) : oraX, ty = s ? F - ORA_SOCK : oraYy, k = e.tm >= e.warn ? 1e5 : 900 * DT; e.x = toward(e.x, tx - 5, k); e.y = toward(e.y, ty - 7, k); e.rl = s;
+      oraGuess(W, P, e.lead); let s = oraS && oraLit(W, oraS) ? oraS : 0; if (s) { e.gs = s; e.gt = .2; } else if (e.gt > 0 && (e.gt -= DT) > 0 && P.st === 'play' && oraLit(W, e.gs)) s = e.gs; const tx = s ? (s < 0 ? A.x0 + 21 : A.x1 - 21) : oraX, ty = s ? F - ORA_SOCK : oraYy, k = e.tm >= e.warn ? 1e5 : 900 * DT; e.x = toward(e.x, tx - 5, k); e.y = toward(e.y, ty - 7, k); e.rl = s;
       if (e.tm >= e.warn) { e.st = 1; e.tm = 0; emit(W, s ? 'orbBack' : 'tick', e.x + 5, e.y + 7); }
     } else if (e.st === 1) { if (e.tm >= e.lead) { e.st = 2; e.tm = 0; emit(W, 'laser', e.x + 5, e.y + 7, { st: 2 }); if (e.rl && oraLit(W, e.rl)) oraOver(W, b, e); } }
     else { if (e.tm > .4) e.dead = 1; if (e.tm > .16 || e.rl) return; const ox = b.x + 28, oy = b.y + 28, dx = e.x + 5 - ox, dy = e.y + 7 - oy, l = Math.hypot(dx, dy) || 1, sx = dx / l, cy = dy / l, X = P.x + 5 - ox, Y = P.y + 8 - oy, u = X * sx + Y * cy; if (Math.hypot(P.x - e.x, P.y - e.y) < 17 || u > 30 && u < l && Math.abs(X * cy - Y * sx) < 2 + 4 * Math.abs(cy) + 6 * Math.abs(sx)) { if (hurt(W, 'beam', e.x + 5)) { b.smug = 1.2; b.mis = 0; } } else if (e.tm < DT * 1.5 && !(b.smug > 0)) b.mis = .6; }
@@ -236,7 +238,7 @@ EN.oraMark = {
 };
 // both relays are lit (the one just burnt out rests until the next volley is over). In phase 2 they take turns, and the change shows as soon as a volley is over
 const oraTurn = (W, b, s) => { b.lit = s; for (const o of W.ents) if (o.t === 'oraRelay') { const on = (b.ph || 1) !== 2 || o.s === s ? 1 : 0; if (on && !o.on) emit(W, 'orbBack', o.x + 5, o.y + 40); o.on = on; } };
-function oraOver(W, b, m) { const A = arenaOf(W), r = oraLit(W, m.rl); oraTurn(W, b, -m.rl); r.on = 0; r.st = 1; r.tm = 0; const x = m.x + 5, y = m.y + 7, bx = b.x + 28, by = b.y + 28; oraWipe(W); if (b.ph === 3) oraRails(W, 0); b.st = 6; b.tm = 0; b.vy = 0; b.hitT = 0; bossDmg(W, b, 1, bx, b.y); b.hitT = .35; emit(W, 'crush', x, y); emit(W, 'zap', x, y, { pts: [x, y, (x + bx) / 2, Math.min(y, by) - 20, bx, by], n: 1 }); }
+function oraOver(W, b, m) { const A = arenaOf(W), r = oraLit(W, m.rl); oraTurn(W, b, -m.rl); b.dry = 0; r.on = 0; r.st = 1; r.tm = 0; const x = m.x + 5, y = m.y + 7, bx = b.x + 28, by = b.y + 28; oraWipe(W); if (b.ph === 3) oraRails(W, 0); b.st = 6; b.tm = 0; b.vy = 0; b.hitT = 0; bossDmg(W, b, 1, bx, b.y); b.hitT = .35; emit(W, 'crush', x, y); emit(W, 'zap', x, y, { pts: [x, y, (x + bx) / 2, Math.min(y, by) - 20, bx, by], n: 1 }); }
 // a bar of light that sweeps the room. hi 0: 26 px tall, jump it · hi 1: from the ceiling to 32 px above the floor, stay down
 EN.oraBar = { kind: 'haz', w: 10, h: 26, m: 2, boss: 1, upd(W, e) { const A = arenaOf(W), t0 = e.tm; if (!t0) emit(W, 'laserOff', e.x + 5, e.y + 16, { st: 1 }); e.tm += DT; if (e.tm < e.warn) return; if (t0 < e.warn) { e.st = 1; emit(W, 'laser', e.x + 5, e.y + e.h - 10, { st: 2 }); } e.x += e.dir * 165 * DT; if (e.dir > 0 ? e.x > A.x1 - 28 : e.x < A.x0 + 18) { e.dead = 1; emit(W, 'laserOff', e.x + 5, e.y + e.h - 10, { st: 0 }); } }, hit(W, e) { if (e.st) hurt(W, 'laser', e.x + 5 - e.dir * 4); } };
 // a column from gantry to floor. st 0 marked (e.warn) · 1 burning .28 s · 2 afterglow .25 s
@@ -251,14 +253,14 @@ EN.bossOracle = {
     const go = (x, y, sp, ac) => { e.vx = toward(e.vx, clamp((x - e.x) * 4, -sp, sp), ac * DT); e.vy = toward(e.vy, clamp((y - e.y) * 4, -sp, sp), ac * DT); e.x += e.vx * DT; e.y += e.vy * DT; };
     e.dir = faceP(e, P);
     if (st === 0) {
-      go(home, yT, 70 + ph * 20, 400); if (e.tm < .85 - ph * .1) return; const k0 = ORA_PAT[ph][e.n++ % ORA_PAT[ph].length], k = ph < 3 && e.n > 6 ? ORA_PAT[ph][0] : k0, far = P.x + 5 < C ? 1 : -1; e.c = 0; e.k = k;
+      go(home, yT, 70 + ph * 20, 400); if (e.tm < .75 - ph * .1) return; const k0 = ORA_PAT[ph][e.n++ % ORA_PAT[ph].length], k = ph < 3 && e.n > 6 ? ORA_PAT[ph][0] : k0, far = P.x + 5 < C ? 1 : -1; e.c = 0; e.k = k;
       const mark = (lead, warn, i) => { oraGuess(W, P, lead); spawn(W, 'oraMark', P.x, P.y, { boss: 1, lead, warn, k: i, rl: 0 }); };
-      if (k === 'P') { next(1); mark(.6, .95, 0); e.du = 2; } else if (k === 'Q') { next(1); e.c = 1; for (let i = 0; i < 3; i++) mark(.5 + i * .25, 1.1, i); e.du = 2.45; }
+      if (k === 'P') { next(1); mark(oraLead(e, .6), .95, 0); e.du = 2; } else if (k === 'Q') { next(1); e.c = 1; for (let i = 0; i < 3; i++) mark(oraLead(e, .5 + i * .25), 1.1, i); e.du = 2.5; }
       else if (k === 'S') { next(2); const q = ph === 1 ? [0, 0] : [0, 1, 0]; q.forEach((hi, i) => spawn(W, 'oraBar', far > 0 ? A.x1 - 28 : A.x0 + 18, hi ? A.y0 + 20 : F - 26, { boss: 1, dir: -far, hi, h: hi ? F - 32 - A.y0 - 20 : 26, warn: .85 + i * .95, k: i })); e.du = .85 + q.length * .95 + 1.9; }
       else if (k === 'W') { next(3); const o = rnd(W) < .5 ? 0 : 1; for (let i = 0; i < 8; i++) spawn(W, 'oraCol', A.x0 + 28 + i * 60.5 - 13, F - 160, { boss: 1, warn: 1.05 + (i + o) % 2 * .85, k: i, snd: i === 3 || i === 4 ? 1 : 0 }); e.du = 2.5; }
       else { next(4); e.s = -far; emit(W, 'roar', cx, e.y + 23); }           // starts down the wall that is farther from you
       emit(W, k === 'L' ? 'rumble' : 'snort', cx, e.y + 30);
-    } else if (st === 1) { if (e.tm < 1) go(home, yT, 80, 400); if (e.k === 'P' && !e.c && e.tm > 1.7) { e.c = 1; spawn(W, 'oraMark', P.x, P.y, { boss: 1, lead: .6, warn: .6, k: 0, rl: 0 }); e.du = 3.2; } if (e.tm > e.du) { oraTurn(W, e, -e.lit); next(0); } }
+    } else if (st === 1) { if (e.tm < 1) go(home, yT, 80, 400); if (e.k === 'P' && !e.c && e.tm > 1.75) { e.c = 1; spawn(W, 'oraMark', P.x, P.y, { boss: 1, lead: oraLead(e, .6), warn: .6, k: 0, rl: 0 }); e.du = 3.3; } if (e.tm > e.du) { e.dry = (e.dry || 0) + 1; oraTurn(W, e, -e.lit); next(0); } }
     else if (st === 2 || st === 3) { go(home, yT, 60, 300); if (e.tm > e.du || st === 2 && e.tm > .5 && !W.ents.some(o => o.t === 'oraBar' && !o.dead && (!o.st || (P.x - o.x) * o.dir > -24))) next(0); }      // the last bar is behind you: go on
     else if (st === 4) { const xs = e.s > 0 ? A.x0 + 18 : A.x1 - 74; go(xs, yT, 300, 900); if (e.tm > .7 && Math.abs(e.x - xs) < 4) { e.fd -= DT / .2; if (e.fd <= 0) { next(5); e.wp = 0; e.fd = 0; e.x = e.px = xs; e.y = e.py = yB; e.vx = e.vy = 0; emit(W, 'rumble', xs + 28, F); } } }      // to the end of the gantry and into the hatch
     else if (st === 5) {                           // wp 0 behind the wall, the hatch at the floor flashes .6 s · 1 thunders across · 2 into the other hatch · 3 comes out at the top

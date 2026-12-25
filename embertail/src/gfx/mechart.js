@@ -208,7 +208,10 @@ function dynamoDraw(g, e, W, x, y, t) {
   if (e.dur && !all) { const R = 13.4; g.beginPath(); g.arc(cx, gy, R, 0, TAU); objS(g, 'rgba(10,10,30,.55)', 4.2); g.beginPath(); g.arc(cx, gy, R, -Math.PI / 2, -Math.PI / 2 + TAU * left); objS(g, left < .3 && Math.sin(t * 26) > 0 ? '#ffffff' : c[1], 2.4); }
   objLight(cx, gy, 84 * z, c[0], .9);
 }
-DRAW.brazier = (g, e, W, x, y, t) => {
+DRAW.brazier = (g, e, W, x, y, t) => {        // in a room whose down is up it hangs from the ceiling: the same thing mirrored
+  const c = Math.floor((x + 8) / T), r = Math.floor((y + 9) / T), k = Math.floor((y - 8) / T), up = W.L && (W.flow || W.L.flow)[r * W.w + c] === FL_ANTI && sol(W, c, k); if (up) { g.save(); g.translate(0, (k + 1) * T + y + 18); g.scale(1, -1); } brazStand(g, e, W, x, y, t); if (up) g.restore();
+};
+const brazStand = (g, e, W, x, y, t) => {
   if (objTK(W) === 'volt') return dynamoDraw(g, e, W, x, y, t);
   const K = objTK(W), c = objGrp(e.g), lit = e.st ? 1 : 0, all = W.br && W.br[e.g], left = lit && e.dur && !all ? clamp((e.tm || 0) / e.dur, 0, 1) : 1, cx = x + 8, by = y + 18, fy = by - 16, s = objSince(W, e, lit), id = e.id || 0; objBraz(g, K, e, cx, by, lit);
   if (!lit) {                                              // unlit: an outline of the flame that belongs here

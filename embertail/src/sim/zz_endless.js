@@ -26,8 +26,8 @@ const runRng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 
 
 // bring a piece to the full height of a run: more earth below, more air (or rock) above
 const runRows = (txt, roof, g = 3) => { const r = txt.split('\n').filter(q => q.trim()), w = Math.max(...r.map(q => q.length)), o = r.map(q => q.padEnd(w, '.')); for (; g < RUN_G; g++) o.push(o[o.length - 1].replace(/[^.]/g, '#')); while (o.length < RUN_H) o.unshift((roof ? '#' : '.').repeat(w)); return o.join('\n'); };
-const RUNG = n => ('#'.repeat(n) + '\n').repeat(3), RUNGX = 18;                                          // plain ground; column of the open gate at the head of a stretch
-const runHead = n => n ? '.'.repeat(RUNGX) + 'A.@...\n' + RUNG(RUNGX + 6) : '........@....T..........\n' + RUNG(24);
+const RUNG = n => ('#'.repeat(n) + '\n').repeat(3), RUNGX = 18;                                          // plain ground; column of the open gate at the head of a stretch, with ten steps behind it to see the new land coming
+const runHead = n => n ? '.'.repeat(RUNGX) + 'A.@........\n' + RUNG(RUNGX + 11) : '........@....T..........\n' + RUNG(24);
 // the camp: a lantern, two gifts hanging too high to be taken by accident, a berry (from the fourth camp on in every second one), the gate, and as much ground behind it as a screen can show
 const RUNCAMP = `
 ................................................................
@@ -50,8 +50,8 @@ function runStretch(seed, n, owned, mod, only) {
     const pool = CHUNKS.filter(c => (!mod || !c.not.includes(mod)) && (!c.need || c.need.every(t => EN[t])) && (!c.tag || c.tag === land || tags.includes(c.tag)) && (!c.ph || c.ph === swap));
     for (let j = 0, N = RUN_N(i); j < N; j++) {
       const want = lo + (hi - lo) * j / (N - 1); let best = null, bs = 1e9;
-      for (const c of pool) { if (L.includes(c)) continue; const old = used.lastIndexOf(c.k), s = Math.abs(c.d - want) * 1.5 + R() * 1.6 + (old < 0 ? 0 : 3 - (used.length - old) * .0625) - (c.tag === land ? 1.6 : c.tag ? .7 : 0) - (c.ph ? 1 : 0); if (s < bs) { bs = s; best = c; } }
-      L.push(best); used.push(best.k); if (used.length > 48) used.shift();
+      for (const c of pool) { if (L.includes(c)) continue; const old = used.lastIndexOf(c.k), s = Math.abs(c.d - want) * 1.5 + R() * 1.6 + (old < 0 ? 0 : 4.5 - (used.length - old) * .07) - (c.tag === land ? 1.6 : c.tag ? .7 : 0) - (c.ph ? 1 : 0); if (s < bs) { bs = s; best = c; } }
+      L.push(best); used.push(best.k); if (used.length > 64) used.shift();
     }
     if (i < n) continue;
     const ch = only || L, two = runBoons(seed, n, owned);

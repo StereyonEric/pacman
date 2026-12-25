@@ -5,11 +5,11 @@
 //   node tools/endless.mjs --run 12 [--seed x]       a real run: stretch after stretch as the game builds them, state carried through the gates, charms picked up
 //   node tools/endless.mjs --clumsy 12 [--seed c] [--late .25] [--slop .18] [--k 6] [--assist] [--mod moon|turbo|glass] [--ways file]   how far does a clumsy person with real hearts get (the player of tools/clumsy.mjs)? Prints gates, metres and what ended each run, then hits per stretch and per chunk
 //        --chunks [names] : every chunk alone instead, hits per visit against the difficulty written on it (--part 0/4)
-//   node tools/endless.mjs --daily [1-1 …] [--quick] [--write]  which stages stay finishable under which modifiers (moon, turbo); --write puts the table into src/levels/zz_chunks.js · --known only asks again what the table promises (after a stage was changed)
+//   node tools/endless.mjs --daily [1-1 …] [--quick] [--write]  which stages stay finishable under which modifiers (moon, turbo); --write puts the table into src/levels/zz_chunks.js · --known only asks again what the table promises (after a stage was changed) · --tapes dir keeps the finishing tapes
 import fs from 'fs'; import path from 'path'; import vm from 'vm'; import { ROOT, simFiles } from './load.mjs'; import { S, search, field, goalCells, travel, tapeOf, packTape, solveStage } from './solve.mjs';
 const av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; }, flag = n => av.includes('--' + n), { T, IN, DT } = S, CG = 12, [part, parts] = val('part', '0/1').split('/').map(Number);
 // the side modes' own names live outside what load.mjs hands out: read them from a second copy (plain data only)
-export const X = vm.runInThisContext('(()=>{' + simFiles().map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n;\n') + '\nreturn {CHUNKS,runStretch,runRows,runCompile,runCarry,runHash,runRng,RUNLAND,BOONS,rushDef,newWorld,stepWorld,cloneW,EN,STAGES,DAILYOK,runSpeed:typeof runSpeed===\'undefined\'?null:runSpeed}})()', { filename: 'sim2.js' });
+export const X = vm.runInThisContext('(()=>{' + simFiles().map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n;\n') + '\nreturn {CHUNKS,runBoons,runStretch,runRows,runCompile,runCarry,runHash,runRng,RUNLAND,BOONS,rushDef,newWorld,stepWorld,cloneW,EN,STAGES,DAILYOK,runSpeed:typeof runSpeed===\'undefined\'?null:runSpeed}})()', { filename: 'sim2.js' });
 const names = av.filter((a, i) => /^[a-z][\w]*$/.test(a) && !/^--(only|secs|part|tapes|seq|from|len|run|seed|mod|clumsy|late|slop|k|ways|max)$/.test(av[i - 1] || '')), secs = +val('secs', 12);
 const nw = S.newWorld, mods = m => { S.newWorld = m ? (id, o) => nw(id, { ...o, mods: { [m]: 1 } }) : nw; };      // solveStage() makes its worlds through S.newWorld
 const jump = k => { S.PH.jump = 324 * k; S.PH.jumpRun = 26 * k; };
@@ -38,7 +38,7 @@ if (process.argv[1] && process.argv[1].endsWith('endless.mjs')) {
     if (val('tapes')) { fs.mkdirSync(val('tapes'), { recursive: true }); fs.writeFileSync(path.join(val('tapes'), 'run-' + seed + '.json'), JSON.stringify(packTape(all))); } console.log(`${time.toFixed(0)} s of play`);
   } else if (flag('daily')) {
     const ids = av.filter(a => /^\d+-\d+$/.test(a)), f = path.join(ROOT, 'src/levels/zz_chunks.js'), out = {};
-    for (const id of ids.length ? ids : S.STAGE_IDS.filter(q => S.STAGES[q] && !S.STAGES[q].boss && !(q in X.DAILYOK))) { const t = []; for (const [i, m] of ['moon', 'turbo'].entries()) { if (flag('known') && !(X.DAILYOK[id] || [0, 0])[i]) { t.push(0); continue; } mods(m); let r; try { r = guided(id, m); if (!r.ok && !flag('quick')) r = solveStage(id, { secs, nodes: 12e4 }); } catch (x) { r = { ok: 0, best: x.message }; } mods(); n++; t.push(r.ok ? Math.ceil(r.time) : 0); } out[id] = t; console.log(id, 'moon', t[0] || 'not proven', '· turbo', t[1] || 'not proven');
+    for (const id of ids.length ? ids : S.STAGE_IDS.filter(q => S.STAGES[q] && !S.STAGES[q].boss && !(q in X.DAILYOK))) { const t = []; for (const [i, m] of ['moon', 'turbo'].entries()) { if (flag('known') && !(X.DAILYOK[id] || [0, 0])[i]) { t.push(0); continue; } mods(m); let r; try { r = guided(id, m); if (!r.ok && !flag('quick')) r = solveStage(id, { secs, nodes: 12e4 }); } catch (x) { r = { ok: 0, best: x.message }; } mods(); n++; t.push(r.ok ? Math.ceil(r.time) : 0); if (r.ok && r.tape && val('tapes')) { fs.mkdirSync(val('tapes'), { recursive: true }); fs.writeFileSync(path.join(val('tapes'), id + '.' + m + '.json'), JSON.stringify(packTape(r.tape))); } } out[id] = t; console.log(id, 'moon', t[0] || 'not proven', '· turbo', t[1] || 'not proven');
       if (flag('write')) { const q = fs.readFileSync(f, 'utf8'), R = /\/\*DAILY\*\/const DAILYOK = (.*);\/\*END\*\//; fs.writeFileSync(f, q.replace(R, (_, o) => `/*DAILY*/const DAILYOK = ${JSON.stringify({ ...JSON.parse(o.replace(/(['"])?([\d]+-\d+)\1?:/g, '"$2":')), ...out })};/*END*/`)); }; }
   } else for (let i = 0; i < list.length; i++) {
     if (i % parts !== part) continue; const c = list[i], e = check(c), out = []; if (e.length) { bad++; console.log('FAIL', c.k, e.join(' · ')); continue; }
@@ -75,7 +75,7 @@ function guided(id, m) {
     skip = 0; tape.push(...r.tape); time += r.time; W = r.W; if (W.state === 'win') break;
   }
   const w = S.newWorld(id); for (const b of tape) { S.stepWorld(w, b); w.ev = []; if (w.state === 'win') break; }
-  return win(w) && !w.hits ? { ok: 1, time: w.time } : { ok: 0, best: 'does not replay' };
+  return win(w) && !w.hits ? { ok: 1, time: w.time, tape } : { ok: 0, best: 'does not replay' };
 }
 
 // ---------------------------------------------------------------- a clumsy person: sees everything late, mistimes, slips; the chunks' own solutions are his idea of the way
