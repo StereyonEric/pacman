@@ -92,9 +92,9 @@
     else if (st === 8) { K = ph; sick = Math.min(1, tm * 5); big = 1.45; o = 1; ck = .5; bw = .4; lump = tm / .9; ox = Math.sin(t * 60) * .8; hx = 10; hyy = -12; }
     else if (st === 11) { const q = u(0, .4); sy = 1 - .3 * q; o = .8; bw = -.2; ox = Math.sin(t * 60) * .5 * q; }
     else if (st === 12) { const v = clamp((e.vy || 0) / 360, -1, 1); sy = 1.08 + (v < 0 ? .1 : -.02); lean = v * .22; o = 1; big = 1.15; bw = v < 0 ? -.2 : .3; mo = v > 0 ? .22 : 0; hx = v < 0 ? 12 : 40; hyy = v < 0 ? 4 : -16; fold = 1; }
-    else if (st === 13) { const q = tm / .5; sy = .64 + .36 * ez(q) + Math.sin(q * 16) * .06 * (1 - q); em = q < .4 ? 1 : 0; o = .5; hx = 34; }
-    else if (st === 14) { const q = Math.min(1, tm / .5); em = 1; mo = .5 * (1 - q); sy = 1 + Math.sin(q * 14) * .1 * (1 - q); ox = Math.sin(t * 66) * 1.2; bw = .5; hx = 8; hyy = -20; }
-    else if (st === 15) { const q = tm < .12 ? tm / .12 : 1 - u(.4, .7); mo = .42 * q; mr = -.18; o = .3; ck = .4 * (1 - q); bw = .25; sy = 1 + .05 * q; }
+    else if (st === 13) { const q = tm / .4; sy = .64 + .36 * ez(q) + Math.sin(q * 16) * .06 * (1 - q); em = q < .4 ? 1 : 0; o = .5; hx = 34; }
+    else if (st === 14) { const q = Math.min(1, tm / .4); em = 1; mo = .5 * (1 - q); sy = 1 + Math.sin(q * 14) * .1 * (1 - q); ox = Math.sin(t * 66) * 1.2; bw = .5; hx = 8; hyy = -20; }
+    else if (st === 15) { const q = tm < .12 ? tm / .12 : 1 - u(.3, .55); mo = .42 * q; mr = -.18; o = .3; ck = .4 * (1 - q); bw = .25; sy = 1 + .05 * q; }
     // beaten: up it comes, and he goes down
     const back = dying ? dT < .55 : st === 9 || st === 14 && tm < .14, burp = dying ? ez((dT - .55) / .3) * (1 - ez((dT - 1.35) / .2)) : 0, tiny = dying ? ez((dT - 1.3) / .4) : 0; if (dying && !back) { mo = burp; mr = -.7 * burp; my = -25; lean = -.2 * burp; em = burp > .3 ? 1 : 3; bw = tiny ? 0 : .3; sy = 1 + .1 * burp; ck = 0; hx = 23; hyy = -1.4; ox = Math.sin(dT * 80) * 1.6 * (1 - tiny); oy = 0; tongue = 0; lump = -1; wind = 0; }
     // the draught

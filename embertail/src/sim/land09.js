@@ -100,7 +100,7 @@ EN.djinn = {
     if (st !== 2) { e.len = 0; return; }
     let n = 0; const c = Math.floor(cx / T), r = Math.floor((e.y - 4) / T), d = e.dir; if (e.up) while (n < e.rg && !sol(W, c, r - n)) n++; else while (n < e.rg && !sol(W, c + d * (n + 1), r)) n++; e.len = n * T + 6;
     const k = Math.min(1, e.tm * 4, (e.on - t) * 5), z = e.up ? { x: cx - 18, y: e.y - e.len, w: 36, h: e.len + 4 } : { x: d > 0 ? cx : cx - e.len, y: e.y - 42, w: e.len, h: 54 };
-    if (P.st === 'play' && W.state === 'play' && P.over <= 0 && P.dashT <= 0 && !P.hook && !P.rail && boxHit(P, z)) { if (e.up) { if (P.vy > -195 && P.pound !== 2) P.vy -= (PH.gDn + 760) * k * DT; } else if (P.wx * d < e.pw * k) P.wx = d * e.pw * k; }
+    if (P.st === 'play' && W.state === 'play' && P.over <= 0 && P.dashT <= 0 && !P.hook && !P.rail && boxHit(P, z)) { if (e.up) { if (P.vy > -195 && P.pound !== 2) P.vy -= (PH.gDn + 760) * k * DT; } else { const f = e.pw * k * (W.ch.anchor ? .45 : 1); if (P.wx * d < f) P.wx = d * f; } }
     for (const o of W.ents) if ((o.t === 'duneball' && o.st || o.t === 'dunewrap' && !o.st || o.t === 'bub') && boxHit(o, z)) { if (e.up) o.vy -= 500 * k * DT; else o.vx += d * 420 * k * DT; }
   },
   contact(W, e, how) { return how === 'touch'; },   // the lamp is only brass: walk past it, or jump on the lid
@@ -139,7 +139,7 @@ EN.dunewrap = {
 // pool does. Land on her then and she is tipped off: she lies on her back while the disc rolls on without her.
 //   st 0 posing 1.05-.85 s · 1 spinning up .85/.8/.75 s · 2 riding · 3 skidding .5 s, then back the other way
 //      4 drumming .75 s, then 2-3 sun-balls (bat one back into the disc and she falls, crown or not)
-//      5 on her back = open 2.9/2.65/2.4 s (+.9 when a ball did it) · 6 wings out .35 s, flies back to her disc (nobody can touch her)
+//      5 on her back = open 3.1/2.9/2.7 s (+.9 when a ball did it) · 6 wings out .35 s, flies back to her disc (nobody can touch her)
 // Rides: C across the floor · L floor first, then all the way round · U wall and ceiling first · F feint, turns after the pool · B balls
 // ============================================================================
 ARENAS.capKhepra = [`
@@ -158,7 +158,7 @@ ARENAS.capKhepra = [`
 ###########~~~~~~~~###########
 ###########~~~~~~~~###########
 ##############################`, { arena: 1, K: ['capKhepra'] }];
-const KH_PAT = ['', 'CLBU', 'LFBUC', 'FUBL'], KH_R = 15, KH_V = [0, 162, 176, 188], KH = { x: 0, y: 0, nx: 0, ny: -1, s: 0, pool: 0, w: 0, len: 0 };   // KH = scratch result of khAt
+const KH_PAT = ['', 'CLBU', 'LFBUC', 'FUBL'], KH_R = 15, KH_V = [0, 158, 168, 180], KH = { x: 0, y: 0, nx: 0, ny: -1, s: 0, pool: 0, w: 0, len: 0 };   // KH = scratch result of khAt
 // the disc's place after u px of its track: 0 floor to the right, 1 right wall up, 2 ceiling to the left, 3 left wall down; n = where its rider stands
 function khAt(W, u) {
   const A = arenaOf(W), l = A.x0 + 16 + KH_R, r = A.x1 - 16 - KH_R, t = A.y0 + 16 + KH_R, b = A.y1 - 48 - KH_R, w = r - l, h = b - t, L = 2 * (w + h); let q = (u % L + L) % L, s = 0, n = w;
@@ -170,18 +170,18 @@ function khAt(W, u) {
 const khSeat = (W, e) => { const k = khAt(W, e.u); e.x = k.x + k.nx * (KH_R + 10) - 11; e.y = k.y + k.ny * (KH_R + 10) - 11; };
 // tipped off by a stomp the disc rolls on without her; a batted ball (far) knocks it back up its own wall, out of your way, and she lies longer
 function khTip(W, e, x, far) {
-  const A = arenaOf(W), side = khAt(W, e.u).x > (A.x0 + A.x1) / 2 ? 1 : -1, flat = KH.s === 0; e.lie = 3.15 - (e.ph || 1) * .25 + (far ? .9 : 0); if (far && flat && !KH.pool) e.d = side; else if (e.go <= 8) e.d = -side;
+  const A = arenaOf(W), side = khAt(W, e.u).x > (A.x0 + A.x1) / 2 ? 1 : -1, flat = KH.s === 0; e.lie = 3.3 - (e.ph || 1) * .2 + (far ? .9 : 0); if (far && flat && !KH.pool) e.d = side; else if (e.go <= 8) e.d = -side;
   e.vx = -(far && flat ? side : e.go > 8 ? e.d : -side) * 74; e.st = 5; e.tm = 0; e.cr = 0; e.vy = -170; e.v = Math.min(e.v, 60); for (const o of W.ents) if (o.t === 'duneball' && o.boss && !o.dead) { o.dead = 1; emit(W, 'puff', o.x + 8, o.y + 8); }
   addCombo(W, 'kick', x, e.y, 200, 6); emit(W, 'crush', e.x + 11, e.y + 20); emit(W, 'screech', e.x + 11, e.y);
 }
 EN.capKhepra = {
   kind: 'boss', hi: 1, name: 'Khepra', title: 'The Sunroller', w: 22, h: 22, hp: 5, make(e) { e.wake = 60 * T; },
-  init(W, e) { khAt(W, 0); e.u = KH.w - 30; e.d = -1; e.n = e.v = e.go = e.dz = 0; e.cr = 1; e.did = spawn(W, 'khdisc', 0, 0, {}).id; khSeat(W, e); },
+  init(W, e) { khAt(W, 0); e.u = KH.w - 30; e.d = -1; e.n = e.v = e.go = e.dz = 0; e.cr = 1; khSeat(W, e); e.did = spawn(W, 'khdisc', KH.x - KH_R, KH.y - KH_R, { wake: 60 * T }).id; },
   upd(W, e, P) {
     bossPen(W, P); const A = arenaOf(W), gy = A.y1 - 48, ph = e.ph || 1;
-    if (bossIdle(W, e)) { if (!e.dying) { khSeat(W, e); e.dir = faceP(e, P); } else { e.vy = Math.min(e.vy + 700 * DT, 300); e.y = Math.min(e.y + e.vy * DT, gy - 22); } return; }
+    if (bossIdle(W, e)) { if (!e.dying) { khSeat(W, e); e.dir = faceP(e, P); } else { e.vy = Math.min(e.vy + 700 * DT, 300); e.y = Math.min(e.y + e.vy * DT, gy - 22); const c = e.x + 11 - A.x0 - 15 * T; if (Math.abs(c) < 78) e.x += (sgn(c) || 1) * 42 * DT; } return; }      // washed ashore: her core is not taken from the quicksand
     bossMercy(W, e, P, 152, 64); if (!e.go0) { e.go0 = 1; e.tm = -1; emit(W, 'roar', e.x + 11, e.y); }
-    e.tm += DT; if (e.dz > 0) e.dz -= DT; const roll = v => { const k = khAt(W, e.u); e.v = toward(e.v, v * (k.pool ? .62 : k.s === 2 ? 1.18 : 1), 620 * DT); const s = Math.min(e.v * DT, e.st === 2 ? Math.max(0, e.left) : 1e9); e.u += e.d * s; e.go += s; e.left -= s; if (k.pool) { if (!e.wet) { e.wet = 1; emit(W, 'splash', k.x, gy, { sand: 1, v: 260 }); } e.dz = 1.2; } else e.wet = 0; return k; };
+    e.tm += DT; if (e.dz > 0) e.dz -= DT; const roll = v => { const k = khAt(W, e.u); e.v = toward(e.v, v * (k.pool ? .62 : k.s === 2 ? 1.18 : 1), 620 * DT); const s = Math.min(e.v * DT, e.st === 2 ? Math.max(0, e.left) : 1e9); e.u += e.d * s; e.go += s; e.left -= s; if (k.pool) { if (!e.wet) { e.wet = 1; emit(W, 'splash', k.x, gy, { sand: 1, v: 260 }); } e.dz = 1.9; } else e.wet = 0; return k; };
     if (e.st === 0) {
       e.dir = faceP(e, P); e.v = 0; khSeat(W, e); if (P.st !== 'play') e.tm = Math.min(e.tm, .4);          // she waits for a fallen hero to come back
       if (e.tm > 1.15 - ph * .1) { const c = KH_PAT[ph][e.n++ % KH_PAT[ph].length], right = khAt(W, e.u).x > (A.x0 + A.x1) / 2; e.k = c; e.tm = 0; e.go = 0; e.em = 0; e.dir = right ? -1 : 1; if (c === 'B') { e.st = 4; e.i = 0; emit(W, 'snort', e.x + 11, e.y); } else { e.st = 1; e.d = c === 'U' ? -e.dir : e.dir; e.left = c === 'C' ? KH.w - 60 : c === 'F' ? 290 : KH.len; emit(W, 'rumble', e.x + 11, gy); } }
@@ -323,7 +323,7 @@ EN.bossSekhara = {
     else if (e.st === 9) { if (e.tm > 3.6 - ph * .2) { e.tire = .4; to(10); } } else if (e.tm > .5) to(0, 'splash');
     // the sand flows: into the jaws, and in phase 3 always towards her
     const fs = e.st === 7 ? 70 + ph * 3 : ph === 3 && e.st < 8 && e.hitT < .5 ? 42 : 0, fx = e.st === 2 ? sekX(W, e.a + e.d * e.nh) : e.tx; if (Math.abs(fx - e.fx) > 40 && e.flow > 0) e.flow = Math.max(0, e.flow - 260 * DT); else { e.fx = fx; e.flow = toward(e.flow, fs, 150 * DT); }
-    if (e.flow > 1 && P.st === 'play' && P.ground && !P.ride && P.y + 15 > F - 2 && Math.abs(e.fx - px) > 8) P.wx = sgn(e.fx - px) * e.flow;
+    if (e.flow > 1 && P.st === 'play' && P.ground && !P.ride && P.y + 15 > F - 2 && Math.abs(e.fx - px) > 8) P.wx = sgn(e.fx - px) * e.flow * (W.ch.anchor ? .45 : 1);
     // the box follows the head, or the jaws
     if (e.st === 7 || e.st === 6 && e.tm > .8) { e.x = e.bx - 17; e.y = F - 9; } else { const h = sekSeg(W, e, 0); e.x = h.x - 17; e.y = h.v ? h.y - 12 : F + 20; }
     if (e.st !== 2 || e.fall || ride || e.rg > 0 || P.st !== 'play') return;
@@ -336,7 +336,7 @@ EN.bossSekhara = {
     if (!open && !(e.st > 1 && e.st < 6 && !e.fall)) return sh ? 0 : 1;
     if (sh) { if (open) { if (bossDmg(W, e, how === 'shell' ? 1 : .5) && how === 'shell' && !e.dying) { e.st = 10; e.tm = 0; e.tire = 0; } } else emit(W, 'clank', e.x + 17, e.y + 8); return 1; }
     if (P.ride === e.back) return 1;                 // sitting right behind her crown
-    if (open && how !== 'touch' || how === 'over') { if (bossDmg(W, e, how === 'pound' ? Math.min(2, Math.ceil(e.hp)) : 1, x, e.y) && !e.dying) { e.st = e.st === 2 ? 2 : 10; if (e.st === 10) e.tm = 0; e.tire = 0; } }
+    if (open && how !== 'touch' || how === 'over') { if (bossDmg(W, e, how === 'pound' ? Math.min(2, Math.ceil(e.hp)) : 1, x, e.y) && !e.dying) { e.st = e.st === 2 ? 2 : 10; if (e.st === 10) e.tm = 0; e.tire = .34; } }
     else if (how !== 'stomp' && how !== 'pound') { if (open || e.st > 8 || e.hitT > .3) return 1; if (boxHit(P, e, 7)) hurt(W, 'boss', e.x + 17); return 1; } else if (e.hitT <= 0) emit(W, 'clank', x, e.y);
     if (how === 'dash' || how === 'over') { P.dashT = 0; P.vx = faceP(e, P) * 180; P.vy = -180; P.lock = .15; P.dashN = 1; } else bounceBoss(W, P, e); return 1;
   },

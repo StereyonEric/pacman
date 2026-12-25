@@ -102,7 +102,7 @@ EN.bossLumen = {
     } else if (e.st === 6) { e.dir = faceP(e, P); if (e.tm > .7) { e.st = 7; e.tm = 0; emit(W, 'roar', cx, cy); } }
     else if (e.st === 7) {                         // inhale: a current drags everything to her jaws
       const [mx, my] = lumMouth(e), dx = mx - px, dy = my - py, d = Math.hypot(dx, dy) || 1, f = Math.min(1, e.tm / .5) * (45 + 45 * clamp(1 - d / 320, 0, 1));
-      if (P.st === 'play' && P.dashT <= 0) { P.wx = dx / d * f; if (!P.ground) P.vy += dy / d * 190 * DT; } if (Math.abs(dx) > 20) e.dir = faceP(e, P);
+      if (P.st === 'play' && P.dashT <= 0) { const q = W.ch.anchor ? .45 : 1; P.wx = dx / d * f * q; if (!P.ground) P.vy += dy / d * 190 * q * DT; } if (Math.abs(dx) > 20) e.dir = faceP(e, P);
       if (e.tm > 2.1) { e.st = 0; e.tm = .3; }
     } else if (e.st === 8) {                       // lights out
       if (e.tm > .9) {

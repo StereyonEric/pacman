@@ -743,7 +743,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
   const PHC = [['#ff6aa8', '#ffb8d6', '#b0245e', '#5a0f34'], ['#5a86ff', '#bcd2ff', '#2a40b8', '#101c5c']];
   const phaseS = (k, on) => spr(`tl:x:ph${k}${on}`, 20, 20, g => { g.translate(10, 10); const [c, hi, lo, e] = PHC[k], em = (q, z) => { if (!k) { dot(g, q, 0, 0, 2.3 * z); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; line(g, q, 1 * z, Math.cos(a) * 3.7, Math.sin(a) * 3.7, Math.cos(a) * 4.8, Math.sin(a) * 4.8); } } else { g.beginPath(); g.arc(-.3, 0, 4.2, .75, TAU - .75); g.quadraticCurveTo(-.4, 0, 2.77, 2.86); F(g, q); } };
     if (on) { rr(g, e, -8.2, -8.2, 16.4, 16.4, 3); rr(g, lg(g, -6, -8, 6, 8, hi, c, lo), -7.2, -7.2, 14.4, 14.4, 2.2); rr(g, rgba(lo, .55), -5.4, -5.4, 10.8, 10.8, 2); rr(g, rgba(c, .9), -5, -5, 10.4, 10.4, 1.8); line(g, 'rgba(255,255,255,.85)', .9, -6.2, 4.6, -6.2, -5.2, -5.2, -6.2, 4.6, -6.2); g.save(); g.translate(.4, .6); em(rgba(e, .7), 1); g.restore(); em('#fff', 1); }
-    else { g.beginPath(); g.roundRect(-7, -7, 14, 14, 2.4); F(g, rgba(c, .14)); g.setLineDash([2.6, 2.05]); g.lineCap = 'round'; S(g, rgba(e, .55), 2.4); g.lineCap = 'butt'; S(g, mix(c, hi, .55), 1.15); g.setLineDash([]); g.globalAlpha = .5; em(mix(c, hi, .4), .8); }
+    else { g.beginPath(); g.roundRect(-7, -7, 14, 14, 2.4); F(g, rgba(c, .14)); g.setLineDash([]); S(g, rgba(e, .32), 3); g.setLineDash([2.6, 2.05]); g.lineCap = 'round'; S(g, rgba(e, .55), 2.4); g.lineCap = 'butt'; S(g, mix(c, hi, .55), 1.15); g.setLineDash([]); g.globalAlpha = .5; em(mix(c, hi, .4), .8); }
   });
   // bloom ledges
   const leafS = (k, l, r) => spr(`tl:x:leaf${k}${l}${r}`, 24, 18, g => { g.translate(12, 7);
@@ -924,7 +924,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
   function sandRun(g, W, l, key, a, b, t, back) {
     const q = qsOf(key), id = 'qs' + key, B = bodyS(id, [q[0], q[1], q[2], q[3], q[4], 1, 1]), k = B.cv.height / B.h, x0 = V.x, x1 = V.x + V.vw / V.zoom, last = l.r === W.h - 1, y = l.r * T, sx = snap(Math.max(a, x0 - 4)), ex = snap(Math.min(b, x1 + 4)), top = snap(y + (l.sf ? 2 : 0)), yb = snap(y + T), d = Math.min(l.d, 7), sy = (d * T + (l.sf ? 2 : 0)) * k; if (ex <= sx) return;
     if (back && l.sf) { const n = Math.floor((b - a) / T); if (n > 3 && a > 0) { const h = hash2(l.c, l.r), u = a + (.22 + h * .56) * (b - a), v = Math.floor(h * 30) % 3; g.save(); g.translate(u, y + 5 + Math.sin(t * .8 + h * 9) * 1.2); g.rotate(Math.sin(t * .5 + h * 7) * .06 + (h - .5) * .3); put(g, qsWreck(key, v), -20, -30); g.restore(); } }
-    g.globalAlpha = back ? 1 : .6; g.drawImage(B.cv, 1, sy, 1, Math.max(1, (yb - top) * k), sx, top, ex - sx, yb - top); if (last) g.drawImage(B.cv, 1, Math.min(B.cv.height - 2, sy + 15 * k), 1, 1, sx, yb, ex - sx, 40); qsRow(g, key, sx, ex, top, Math.max(.1, yb - top), y + (l.sf ? 2 : 0), t, back ? .9 : .5); g.globalAlpha = 1; if (back) return;
+    g.globalAlpha = back ? 1 : .6; g.drawImage(B.cv, 1, sy, 1, Math.max(1, (yb - top) * k), sx, top, ex - sx, yb - top); if (last && yb < V.y + V.vh / V.zoom) { g.drawImage(B.cv, 1, Math.min(B.cv.height - 2, sy + 15 * k), 1, 1, sx, yb, ex - sx, 40); qsRow(g, key, sx, ex, yb, 40, y + T, t, back ? .9 : .5); } g.globalAlpha = back ? 1 : .6; qsRow(g, key, sx, ex, top, Math.max(.1, yb - top), y + (l.sf ? 2 : 0), t, back ? .9 : .5); g.globalAlpha = 1; if (back) return;
     if (!last && l.dn === undefined) { const q = tAt(W, l.c, l.r + 1); l.dn = q !== QSAND && !(TF[q] & (F_SOL | F_SLOPE)) ? 1 : 0; } if (l.dn) { g.save(); g.translate(0, 2 * yb); g.scale(1, -1); qsCrest(g, key, sx, ex, yb + 2, -t); g.restore(); } if (!l.sf) return;   // sand on a ceiling: its surface hangs
     qsCrest(g, key, sx, ex, y + 2, t);
     if (l.d === undefined || l.d >= 0) for (const [X, d] of [[a, 1], [b, -1]]) if (X > sx - 1 && X < ex + 1) { g.save(); g.translate(X, 0); g.scale(d, 1); const S = spr('tl:' + key + ':qsside', 14, 4, z => { z.fillStyle = lg(z, 0, 0, 14, 0, rgba(q[2], .75), rgba(q[2], .3), rgba(q[2], 0)); z.fillRect(0, -1, 14, 6); }, .5); g.drawImage(S.cv, 0, 1, S.cv.width, 1, 0, y + 6, 14, qsDepth(W, l) * T - 6); g.restore(); }
@@ -940,7 +940,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     }
     for (const l of I.liq) {
       let a = l.c * T, b = (l.e + 1) * T; const y = l.r * T + (A && l.sf && a >= A.x0 && a < A.x1 ? I.lo : 0), lv = l.t === LAVA; if (l.t === QSAND) { if (b >= x0 && a <= x1 && y <= y1 && (l.r === W.h - 1 || l.r * T + T >= y0)) sandRun(g, W, l, keyOf(th), a <= 0 ? a - 60 : a, b >= W.w * T ? b + 60 : b, t, back); continue; } if (lv && back) continue; const last = l.r === W.h - 1, yb = l.r * T + T; if (b < x0 || a > x1 || y > y1 || !last && yb < y0) continue; if (a <= 0) a -= 60; if (b >= W.w * T) b += 60; const ax = Math.max(a, x0 - 4), bx = Math.min(b, x1 + 4), q = lv ? LIQ.magma : wc, id = lv ? 'magma' : wid, B = bodyS(id, q), k = B.cv.height / B.h, d = Math.min(l.d, 8), b2 = Math.min(l.b, 8), sx = snap(ax), ex = snap(bx), top = snap(y + (l.sf ? 2 : 0)), bot = snap(last ? yb + 40 : yb);
-      const sy = Math.min(d * T + (l.sf ? 2 : 0), 8 * T - 1) * k; g.drawImage(B.cv, 1, sy, 1, Math.max(1, b2 * T * k - sy - .5), sx, top, ex - sx, Math.max(.1, snap(yb) - top)); if (last && bot > yb) g.drawImage(B.cv, 1, (b2 * T - 1) * k, 1, 1, sx, snap(yb), ex - sx, bot - snap(yb));
+      const sy = Math.min(Math.min(d * T + (l.sf ? 2 : 0), 8 * T - 1) * k, B.cv.height - 1); g.drawImage(B.cv, 1, sy, 1, Math.max(1, b2 * T * k - sy - .5), sx, top, ex - sx, Math.max(.1, snap(yb) - top)); if (last && bot > yb) g.drawImage(B.cv, 1, Math.min(B.cv.height - 1, (b2 * T - 1) * k), 1, 1, sx, snap(yb), ex - sx, bot - snap(yb));
       if (back) continue;
       if (lv) { for (let c = Math.floor(ax / 48) - 1; c * 48 < bx; c++) { const h = hash2(c * 3 + l.r * 7, l.r * 5 + 1), u = c * 48 + (l.d & 1) * 24 + h * 30 + Math.sin(t * .3 + h * 20) * 8; if (u < a + 14 || u > b - 14 || h > .6 && !l.sf) continue; g.globalAlpha = l.sf ? .75 : .4; const C = crustS('magma', q, Math.floor(h * 40) % 3); g.drawImage(C.cv, u - 18, y + (l.sf ? 4.5 : 3) + Math.sin(t + h * 9) * .8, 36, 12); g.globalAlpha = 1; } }
       else if (V.fx > 1 && l.d < 2) { const C = caustS(), kk = C.cv.width / C.w; g.globalCompositeOperation = 'lighter'; g.globalAlpha = (.3 - l.d * .1) * (.8 + .2 * Math.sin(t * 1.3)); for (let x = sx; x < ex - .1;) { const o = ((x + t * 7) % 96 + 96) % 96, w = Math.max(.02, Math.min(ex - x, 96 - o)); g.drawImage(C.cv, o * kk, (l.d & 1) * 16 * kk, w * kk, 16 * kk, x, y + (l.sf ? 3 : 0), w, l.sf ? 13 : 16); x += w; } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
@@ -1027,10 +1027,12 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
   // ============================================================ API
   const each2 = (W, f) => { const c0 = Math.max(0, Math.floor(V.x / T)), c1 = Math.min(W.w - 1, Math.floor((V.x + V.vw / V.zoom) / T)), r0 = Math.max(0, Math.floor(V.y / T)), r1 = Math.min(W.h - 1, Math.floor((V.y + V.vh / V.zoom) / T)); for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const i = r * W.w + c; if (W.tiles[i] || W.coins[i]) f(W.tiles[i], c, r, i); } };
   return {
-    // paint block [c0..c0+n)² (or only tiles a..c × b..d of it); each area uses its own theme
+    // does a border of odd gravity run through this box?
+    crossed(W, x0, y0, x1, y1) { const I = info(W), T1 = (a, n, p, q) => a * T < q && (a + n) * T > p; return !!I.zone.length && (I.zedge.some(e => e.c * T > x0 - 7 && e.c * T < x1 + 7 && T1(e.r, e.n, y0, y1)) || I.zlev.some(e => e.r * T > y0 - 5 && e.r * T < y1 + 5 && T1(e.c, e.n, x0, x1))); },
+    // paint block [c0..c0+n)² (or only tiles a..c × b..d of it); each area uses its own theme; what hangs from three tiles further up still reaches in
     chunk(g, W, c0, r0, n, a = c0, b = r0, c = c0 + n - 1, d = r0 + n - 1) {
       const I = info(W), A0 = W.L.areas, x0 = Math.max(a, c0) * T, x1 = (Math.min(c, c0 + n - 1) + 1) * T, ks = []; W.L.areas.forEach((q, i) => { const l = q.l, r = q.r; if (r > x0 && l < x1) ks.push([l, r, I.keys[i]]); });
-      for (const [l, r, key] of ks) { g.save(); if (ks.length > 1) { g.beginPath(); const L = Math.max(l, x0 - 64), R = Math.min(r, x1 + 64); g.rect(L, (r0 - 2) * T, R - L, (n + 4) * T); g.clip(); } paint(g, W, Math.max(a, c0) - 2, Math.max(b, r0) - 2, Math.min(c, c0 + n - 1) + 2, Math.min(d, r0 + n - 1) + 2, key); g.restore(); }
+      for (const [l, r, key] of ks) { g.save(); if (ks.length > 1) { g.beginPath(); const L = Math.max(l, x0 - 64), R = Math.min(r, x1 + 64); g.rect(L, (r0 - 2) * T, R - L, (n + 4) * T); g.clip(); } paint(g, W, Math.max(a, c0) - 2, Math.max(b, r0) - 3, Math.min(c, c0 + n - 1) + 2, Math.min(d, r0 + n - 1) + 2, key); g.restore(); }
     },
     // the seam between two chunk bitmaps falls inside a device pixel: underlay a sliver of the neighbour so the sky never shines through
     backWall(g, W) {
@@ -1044,7 +1046,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     },
     dynamic(g, W, th) { dynamic(g, W, th); },
     front(g, W, th) { front(g, W, th); },
-    warm(W, c0, r0, n) { dry = 1; try { this.chunk(NOG, W, c0, r0, n); } finally { dry = 0; } },
+    warm(W, c0, r0, n, ...win) { dry = 1; try { this.chunk(NOG, W, c0, r0, n, ...win); } finally { dry = 0; } },
     // the pictures that chunk() does not touch: plants asleep and awake, coins, boxes, gates, belts, blinking blocks, water
     *tour(W) {
       const I = info(W), did = new Set(), one = k => did.has(k) ? 0 : did.add(k), at = c => I.keys[I.col[clamp(c, 0, I.w - 1)]];

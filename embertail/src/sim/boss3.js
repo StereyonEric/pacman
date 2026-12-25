@@ -60,7 +60,7 @@ EN.bossRoc = {
       if (e.tm > 2) { e.st = 6; e.tm = 0; e.n = 0; }
     } else if (e.st === 6) {                          // gust: pushes 62/74/86 px/s (you run 124); debris in 3 lanes
       const x = e.side > 0 ? r - 34 : l + 34, pw = Math.min(1, e.tm * 2.5, (3.3 - e.tm) * 3); go(x, gy - 66 + Math.sin(e.tm * 4) * 10, 4); e.dir = -e.side;
-      if (P.st === 'play' && W.arena === 1) { const f = (50 + ph * 12) * pw * -e.side; P.wx = f; }
+      if (P.st === 'play' && W.arena === 1) { const f = (50 + ph * 12) * pw * -e.side; P.wx = f * (W.ch.anchor ? .45 : 1); }
       if (e.tm > .35 + e.n * (.95 - ph * .1) && e.tm < 2.5) { const lane = [0, 1, 0, 2, 1][(e.n + e.k) % 5]; e.n++; spawn(W, 'rocGale', e.side > 0 ? A.x1 - 34 : A.x0 + 20, gy - [13, 42, 80][lane], { boss: 1, vx: -e.side * 175, warn: .55, dir: -e.side }); }
       if (e.tm > 3.3) { e.st = 0; e.tm = 0; }
     } else if (e.st === 10) {                         // charges up: electrified

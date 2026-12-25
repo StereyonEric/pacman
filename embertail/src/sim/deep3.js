@@ -97,7 +97,7 @@ EN.bossRoc2 = {
     const own = e.st === 5 || e.st === 4; e.wt += DT;
     if (e.ws === 0) { if (e.wt > roc2Calm(ph) && !(ph === 1 && e.st > 5) || own) { e.ws = 1; e.wt = 0; emit(W, 'wallJump', e.wd > 0 ? A.x0 + 20 : A.x1 - 20, gy - 60, { d: e.wd, wind: 1 }); } }
     else if (e.ws === 1) { if (e.wt > 1) { e.ws = 2; e.wt = 0; emit(W, 'jet', mid, gy - 90, { wind: e.wd }); } } else if (e.wt > 2.4) { e.ws = 0; e.wt = 0; e.wd *= -1; }
-    if (P.st === 'play' && e.wp > 0) P.wx = e.wd * e.wp * (36 + ph * 6) * (e.st === 5 ? 1.25 : e.st >= 6 ? .6 : 1) * (P.ground ? .65 : 1);
+    if (P.st === 'play' && e.wp > 0) P.wx = e.wd * e.wp * (36 + ph * 6) * (e.st === 5 ? 1.25 : e.st >= 6 ? .6 : 1) * (P.ground ? .65 : 1) * (W.ch.anchor ? .45 : 1);
     // ---- the storm does not let go so easily: a fall into the gap is thrown back up, time and again. Only dropping straight back in (within 1.5 s) costs what a fall costs
     if (P.st === 'play' && W.arena === 1 && !(e.sv > W.t) && P.y > gy + 34 && P.vy > 0) { e.sv = W.t + 1.5; P.vy = -440; P.jumping = 0; P.cut = 0; P.pound = 0; P.dashT = 0; P.dashN = dashMax(W); P.jets = 1; P.vx = ps * 70; e.up = 1; emit(W, 'jet', P.x + 5, P.y + 15, { wind: ps }); emit(W, 'spring', P.x + 5, P.y + 15, { v: 440 }); }
     if (e.up) { if (P.st !== 'play' || P.y < gy - 30 || W.t > e.sv - 1.1) e.up = 0; else { P.vy = Math.min(P.vy, -360); P.dashT = P.pound = 0; P.dashN = dashMax(W); } }          // the updraft carries him clear of the edge first: a hasty dash or pound below the rim no longer throws the rescue away

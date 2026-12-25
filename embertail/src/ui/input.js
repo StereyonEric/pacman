@@ -6,7 +6,7 @@
 // ============================================================================
 // --- keyboard: what each action is played with. Three places per action; Save.d.opts.keys holds the player's own table (x_keys.js is its screen)
 const INPACT = ['L', 'R', 'U', 'D', 'J', 'A', 'F', 'pause', 'again', 'full', 'mute'];
-const INPDEF = { L: ['ArrowLeft', 'KeyA'], R: ['ArrowRight', 'KeyD'], U: ['ArrowUp', 'KeyW'], D: ['ArrowDown', 'KeyS'], J: ['Space', 'KeyZ', 'KeyK'], A: ['KeyX', 'KeyJ', 'Shift'], F: ['KeyC', 'KeyL'], pause: ['KeyP'], again: ['KeyR'], full: ['KeyF'], mute: ['KeyM'] };
+const INPDEF = { L: ['ArrowLeft', 'KeyA'], R: ['ArrowRight', 'KeyD'], U: ['ArrowUp', 'KeyW'], D: ['ArrowDown', 'KeyS'], J: ['Space', 'KeyZ', 'KeyK'], A: ['KeyX', 'KeyJ', 'Shift'], F: ['KeyC', 'KeyL', 'KeyF'], pause: ['KeyP'], again: ['KeyR'], full: ['KeyG'], mute: ['KeyM'] };
 // keys that may be given away. Not Esc (always pause and back), not Tab, F1-F12, Ctrl, Alt or the system keys: those belong to the browser
 const INPOK = /^(Key[A-Z]|Digit\d|Arrow(Left|Right|Up|Down)|Space|Shift|Enter|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter|Comma|Equal)|Comma|Period|Slash|Semicolon|Quote|Bracket(Left|Right)|Backslash|Backquote|Minus|Equal|Intl(Backslash|Ro|Yen)|Insert|Delete|Home|End|Page(Up|Down))$/;
 const INPSAY = { ArrowLeft: 'Left arrow', ArrowRight: 'Right arrow', ArrowUp: 'Up arrow', ArrowDown: 'Down arrow', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`', Minus: '-', Equal: '=', IntlBackslash: '<', IntlRo: '\\', IntlYen: '¥', Insert: 'Ins', Delete: 'Del', PageUp: 'PgUp', PageDown: 'PgDn', NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *', NumpadDivide: 'Num /', NumpadDecimal: 'Num .', NumpadEnter: 'Num Enter', NumpadComma: 'Num ,', NumpadEqual: 'Num =' };
@@ -45,6 +45,8 @@ const Input = {
     document.body.appendChild(pad); INPV.pad = pad; INPV.L = pad.querySelector('#padL'); INPV.R = pad.querySelector('#padR'); INPV.stk = pad.querySelector('#stk'); INPV.knob = pad.querySelector('#knob');
     pad.querySelectorAll('.tb').forEach(e => INPV.el[e.dataset.k] = e);
     const sa = document.createElement('div'); sa.id = 'sap'; document.body.appendChild(sa); INPV.sa = sa;
+    // the camera hole changes sides when the phone is turned right round: no resize is sent for that, and the browser may tell the new margins late
+    sa.innerHTML = '<i style="position:absolute;width:calc(env(safe-area-inset-left,0px)*3 + env(safe-area-inset-right,0px));height:calc(env(safe-area-inset-top,0px)*3 + env(safe-area-inset-bottom,0px))"></i>'; try { let n = 0; new ResizeObserver(() => { if (n++) this.layout(); }).observe(sa.firstChild); } catch (e) {}
     // --- touch
     const o = { passive: false };
     pad.addEventListener('pointerdown', e => { e.preventDefault(); if (e.pointerType === 'mouse' && !INPV.edit && this.kind !== 'touch') return; this.pdown(e); }, o);
@@ -67,18 +69,18 @@ const Input = {
       if (e.ctrlKey || e.metaKey || e.altKey) return; if (!e.shiftKey || /^Key/.test(c)) this.learn(c, e.key); if (this.keys.Shift && !e.shiftKey && c !== 'Shift') delete this.keys.Shift;
       const tx = /^(TEXTAREA|INPUT)$/.test((e.target && e.target.tagName) || '') && e.target.type !== 'range';
       if (tx) { if (c === 'Escape') { e.target.blur(); e.preventDefault(); } return; }
-      if (a === 'mute') { if (!e.repeat) UI.mute(); return; } if (a === 'full') { e.preventDefault(); if (!e.repeat) { this.use('key'); INPV.fs = performance.now(); UI.full(); } return; }
+      if (a === 'mute') { if (!e.repeat) UI.mute(); return; } if (a === 'full') { e.preventDefault(); if (!e.repeat) { this.use('key'); INPV.fs = performance.now(); if (uiCanFull()) UI.full(); else UI.toast('Full screen is not possible here'); } return; }
       if (UI.active()) {
         if (!e.repeat) INPV.held.set(c, null); const n = INPNAV[c] || (m[a] && ({ L: 'L', R: 'R', U: 'U', D: 'D', J: 'ok', A: c === 'Shift' ? '' : 'back' })[a]) || !a && INPNAV2[c];
         if (n === 'tab') { e.preventDefault(); this.use('key'); UI.nav(e.shiftKey ? 'prev' : 'next'); } else if (n) { e.preventDefault(); this.use('key'); if (!e.repeat || 'LRUD'.includes(n)) UI.nav(n); }
         else if (a === 'pause' && !e.repeat) UI.nav('pause'); else if (a === 'again' && !e.repeat && Game.paused && UIZ.stack.length === 1 && UIZ.stack[0].name === 'pause' && UIZ.ovl.querySelector('[data-a="restart"]')) { this.use('key'); UI.act('restart', []); } return;
       }
       if (c === 'Escape' || a === 'pause' || c === 'Enter' && !a) { e.preventDefault(); if (!e.repeat) { this.use('key'); Game.pause(); } return; }
-      if (a === 'again') { e.preventDefault(); if (!e.repeat) { this.use('key'); this.again(); } return; }
+      if (a === 'again') { e.preventDefault(); if (!e.repeat) { this.use('key'); clearTimeout(INPV.rt); INPV.rc = c; const W = Game.W; INPV.rt = setTimeout(() => { INPV.rc = 0; if (W === Game.W) this.again(); }, 380); } return; }      // held, not tapped: it sits next to the walking keys
       const b = IN[a]; if (!b) { if (/^(Space|Tab|Arrow|Page|Home|End|Quote|Slash)/.test(c)) e.preventDefault(); return; } e.preventDefault(); this.use('key'); INPV.lk[a] = c; if (!e.repeat) INPV.held.set(c, Game.W);      // whatever is on the keys: no scrolling of a page around the game, no walk to the round buttons, no quick search
       if (!e.repeat || b & 15 && !(this.kb & b)) { if (!e.repeat && this.kb & b & ~15) this.tap(b); this.keys[c] = b; this.sync(); }
     }, o);
-    addEventListener('blur', () => { INPV.held.clear(); INPV.ctl = 0; }); addEventListener('keyup', e => { const c = inpCode(e); INPV.held.delete(c); if (e.key === 'Control') INPV.ctl = 0; if (e.key === 'Meta') { this.keys = {}; INPV.held.clear(); } else if (this.keys[c]) delete this.keys[c]; else return; this.sync(); });      // a Mac forgets to say which keys were let go while Cmd was down
+    addEventListener('blur', () => { INPV.held.clear(); INPV.ctl = 0; clearTimeout(INPV.rt); INPV.rc = 0; }); addEventListener('keyup', e => { const c = inpCode(e); INPV.held.delete(c); if (INPV.rc === c) { clearTimeout(INPV.rt); INPV.rc = 0; if (this.canAgain()) UI.toast(`Hold ${this.keyName(c)} to ${Game.run && Game.run.kind === 'rush' ? 'start this foe again' : 'go back to the last lantern'}`, 2.2); } if (e.key === 'Control') INPV.ctl = 0; if (e.key === 'Meta') { this.keys = {}; INPV.held.clear(); } else if (this.keys[c]) delete this.keys[c]; else return; this.sync(); });      // a Mac forgets to say which keys were let go while Cmd was down
     try { navigator.keyboard.getLayoutMap().then(q => { for (const [c, k] of q) this.learn(c, k); }).catch(() => {}); } catch (e) {}                                          // what is printed on the caps, where the browser tells
     // leaving fullscreen pauses the game (a phone's Back does that), but not when it was the player's own key
     for (const n of ['fullscreenchange', 'webkitfullscreenchange']) addEventListener(n, e => { if (performance.now() - INPV.fs < 1500) { e.stopImmediatePropagation(); setTimeout(() => dispatchEvent(new Event('resize')), 60); } }, true);
@@ -95,13 +97,14 @@ const Input = {
   binds() { const o = Save.d.opts.keys; if (INPV.kref !== o || !INPV.kmap) { const m = inpFix(o); if (o) Save.d.opts.keys = m; INPV.kref = Save.d.opts.keys; INPV.km = m || INPDEF; INPV.kmap = {}; for (const a of INPACT) for (const c of INPV.km[a]) INPV.kmap[c] = a; INPV.lk = {}; INPV.kv++; } return INPV.km; },
   learn(c, k) { if (/^(Key|Digit|Semi|Quote|Bracket|Back[sq]|Comma|Period|Slash|Minus|Equal|Intl)/.test(c) && /^[!-~¡-ɏ]$/.test(k || '')) { const s = k.toUpperCase(); if (/^Digit/.test(c) ? /\d/.test(s) : INPV.lab[c] !== s && !(INPV.lab[c] && !/^Key/.test(c))) { INPV.lab[c] = s.length === 1 ? s : k; INPV.kv++; } } },
   keyName(c) { return INPV.lab[c] || INPSAY[c] || c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num '); },
-  // the key to talk about: the one the player uses, else one the free hand can reach (arrows leave the left hand, WASD the right)
-  keyFor(a) { const L = this.binds()[a] || [], u = INPV.lk[a]; if (u && L.includes(u)) return u; const w = INPV.lk.R || INPV.lk.L || ''; return /^Key[A-G]|^Key[Q-Z]/.test(w) && 'JAF'.includes(a) && L.find(c => /^(Space|Enter|Arrow|Num|Key[H-PUY])/.test(c)) || L[0] || ''; },
+  // the key to talk about: the one the player uses, else one the free hand can reach (arrows leave the left hand, WASD the right); directions come from the set he walks with
+  keyFor(a) { const L = this.binds()[a] || [], u = INPV.lk[a]; if (u && L.includes(u)) return u; const w = INPV.lk.R || INPV.lk.L || ''; if (w && 'LRUD'.includes(a)) return L.find(c => /^Arrow/.test(c) === /^Arrow/.test(w)) || L[0]; return /^Key[A-G]|^Key[Q-Z]/.test(w) && 'JAF'.includes(a) && L.find(c => /^(Space|Enter|Arrow|Num|Key[H-PUY])/.test(c)) || L[0] || ''; },
   // a control by name, for the device in hand: Jump · Space · A
   btn(a) { return this.kind === 'touch' ? { J: 'Jump', A: 'Dash', F: 'Power', U: 'Up', D: 'Down', L: 'Left', R: 'Right' }[a] : this.kind === 'pad' ? inpPad(a) : this.keyName(this.keyFor(a)); },
   how(a) { return (this.kind === 'touch' ? 'tap ' : 'press ') + this.btn(a); },
-  // back to the last lantern, straight from the game (a mode without lanterns has none to go back to)
-  again() { const W = Game.W, M = Game.run; if (M && !(M.acts || []).some(a => a[0] === 'restart')) return; if (W && W.state === 'play' && W.P.st === 'play' && W.t > .5 && !bossWon(W)) Game.checkpoint(); },
+  // back to the last lantern, straight from the game (a mode without lanterns has none to go back to, and a pause opened meanwhile stays)
+  canAgain() { const W = Game.W, M = Game.run; return !!W && !UI.active() && W.state === 'play' && !(M && !(M.acts || []).some(a => a[0] === 'restart')) && !bossWon(W); },
+  again() { const W = Game.W; if (this.canAgain() && W.P.st === 'play' && W.t > .5) Game.checkpoint(); },
   // the mouse pointer rests while the game runs and shows itself when the mouse is moved
   mouse(e) { if (!INPV.playing) return; const d = Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); if (d < 2) return; INPV.cur = V.t + 1.5; this.cursor(); },
   cursor() { const h = INPV.playing && V.t > INPV.cur ? 1 : 0; if (h !== INPV.cur0) { INPV.cur0 = h; document.documentElement.classList.toggle('nocur', !!h); } },
@@ -152,22 +155,24 @@ const Input = {
   // ------------------------------------------------------------- touch
   pdown(e) {
     const x = e.clientX, y = e.clientY; if (INPV.edit) { INPV.ptr.set(e.pointerId, { ed: x < INPV.split ? 'l' : 'r', x, y }); return; }
-    if (y < INPV.top) return; const p = { id: e.pointerId, side: x < INPV.split ? 0 : 1, bits: 0, n: '', x, y, x0: x, y0: y, t: V.t, bx: e.bx === undefined ? x : e.bx, by: e.by === undefined ? y : e.by }, stick = !p.side && Save.d.opts.stick; let busy = 0; for (const q of INPV.ptr.values()) if (q.side === p.side && !q.dead) busy = 1; INPV.ptr.set(e.pointerId, p);
-    if (busy && (stick || this.off(p) > (p.side ? 34 : 16) * INPV.u)) { p.dead = 1; return; }          // the thumb on this side is at work: a palm or a stray finger beside the buttons waits until it moves or the thumb is gone
-    if (stick) this.stickAt(p.bx, p.by);
+    if (y < INPV.top) return; const u = INPV.u, ex = clamp(20 * u - x, 0, 10 * u), ey = clamp(y - (V.ch || innerHeight) + 20 * u, 0, 10 * u), k = ex && ey ? .7 : 1, p = { id: e.pointerId, side: x < INPV.split ? 0 : 1, bits: 0, n: '', x, y, x0: x, y0: y, t: V.t, bx: e.bx === undefined ? x + ex * k : e.bx, by: e.by === undefined ? y - ey * k : e.by }, stick = !p.side && Save.d.opts.stick, busy = this.busy(p); INPV.ptr.set(e.pointerId, p);
+    if (busy && (stick || this.off(p) > (p.side ? 34 : 16) * INPV.u)) { p.dead = 1; return; }          // the thumb on this side is at work: a palm or a stray finger beside the buttons waits until it slides onto one, or the thumb is gone
+    if (stick) this.stickAt(p.bx, p.by);                                                                                    // its middle keeps a little off the edges: from there, too, Left and Down can be reached
     this.steer(p, x, y, 1); if (p.bits & this.tc & ~15) this.tap(p.bits & this.tc & ~15); this.touchSync();          // the bit may already be down (sprint lock, a second finger): still a fresh press
   },
   pmove(e) {
     let p = INPV.ptr.get(e.pointerId);
-    if (!p) { if (!INPV.playing || INPV.edit || e.pointerType === 'mouse' || !(e.buttons & 1)) return; this.pdown(e); return; }      // adopt a thumb that was already down
+    if (!p) { if (!INPV.playing || INPV.edit || this.kind !== 'touch' || e.pointerType === 'mouse' || !(e.buttons & 1)) return; this.pdown(e); return; }      // adopt a thumb that was already down (but not a hand that rests on the glass while keys or a gamepad play)
     if (p.ed) { this.editDrag(p, e.clientX, e.clientY); return; }
-    if (p.dead) { p.x = e.clientX; p.y = e.clientY; if (Math.hypot(p.x - p.x0, p.y - p.y0) < 14) return; p.dead = 0; if (!p.side && Save.d.opts.stick) { for (const q of INPV.ptr.values()) if (q !== p && !q.side) { q.dead = 1; q.x0 = q.x; q.y0 = q.y; } this.stickAt(p.bx, p.by); } } this.steer(p, e.clientX, e.clientY, 0); this.touchSync();
+    if (p.dead) { p.x = e.clientX; p.y = e.clientY; if (Math.hypot(p.x - p.x0, p.y - p.y0) < 14 || !(!p.side && Save.d.opts.stick) && this.off(p) > (p.side ? 34 : 16) * INPV.u && this.busy(p)) return; p.dead = 0; if (!p.side && Save.d.opts.stick) { for (const q of INPV.ptr.values()) if (q !== p && !q.side) { q.dead = 1; q.x0 = q.x; q.y0 = q.y; } this.stickAt(p.bx, p.by); } } this.steer(p, e.clientX, e.clientY, 0); this.touchSync();
   },
+  // is another finger at work on this side?
+  busy(p) { for (const q of INPV.ptr.values()) if (q !== p && q.side === p.side && !q.dead) return 1; return 0; },
   // how far a finger is from the nearest button of its side
   off(p) { let d = 1e9; if (p.side) { for (const q of INPV.btn) d = Math.min(d, Math.hypot(p.x - q.x, p.y - q.y) - q.r); return d; } for (const k of 'LRUD') { const s = INPV.el[k].style, x = parseFloat(s.left), y = parseFloat(s.top); d = Math.min(d, Math.hypot(Math.max(x - p.x, 0, p.x - x - parseFloat(s.width)), Math.max(y - p.y, 0, p.y - y - parseFloat(s.height)))); } return d; },
   pup(e) {
     const p = INPV.ptr.get(e.pointerId); if (!p) return; INPV.ptr.delete(e.pointerId); if (p.ed) { Save.write(); return; }
-    let q = null, live = 0; for (const r of INPV.ptr.values()) if (r.side === p.side) { if (!r.dead) live = 1; else q = r; } if (!p.side) { if (!q && !live) INPV.lock = 0; if (!p.dead && !live) this.knob(0, 0, 0); }
+    let q = null, live = 0; for (const r of INPV.ptr.values()) if (r.side === p.side) { if (!r.dead) live = 1; else { q = r; r.x0 = r.x; r.y0 = r.y; } } if (!p.side) { if (!q && !live) INPV.lock = 0; if (!p.dead && !live) this.knob(0, 0, 0); }
     if (!live && q && !p.dead && (!p.side && Save.d.opts.stick || V.t - q.t < .4)) { q.dead = 0; if (!p.side && Save.d.opts.stick) this.stickAt(q.bx, q.by); this.steer(q, q.x, q.y, 1); if (q.bits & this.tc & ~15) this.tap(q.bits & this.tc & ~15); }      // the thumb changed: the waiting one takes over
     this.touchSync();
   },

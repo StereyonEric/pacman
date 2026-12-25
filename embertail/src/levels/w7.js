@@ -152,7 +152,7 @@ wwwwwww##wwowowow##wwwwwwwwwwwwwwwwwww
 #####################`, 8),
     ],
     rooms: {
-      hut: { fill: '#', dark: .5, main: [[`
+      hut: { name: "The Fisher's Hut", fill: '#', dark: .5, main: [[`
 ############################
 #..........................#
 #..T....................T..#
@@ -541,7 +541,7 @@ IIIIIIIIIIII##################
 ##########################`, 35),
     ],
     rooms: {
-      belfry: { fill: '#', dark: .45, main: [[`
+      belfry: { name: 'The Belfry', fill: '#', dark: .45, main: [[`
 ########################
 #......................#
 #.....o....o....o......#

@@ -355,7 +355,7 @@ stage('11-6', {
 #####............................#####
 #####............................#####
 #####..F...C..G...............T..#####`, { A: ['plat', { n: 4, dy: -8, per: 5 }], M: ['maglet', { hang: 1, rg: 9, ph: 2.6 }], D: ['door', { name: 'rootx', to: 'root' }], N: ['drone', { ax: 2, sw: 34 }], B: ['maglet', { hang: 1, rg: 9, ph: 1.3 }], E: ['maglet', { hang: 1, rg: 9, ph: 0 }], F: ['door', { name: 'coolx' }], G: ['sign', { s: 'A humming magnet lifts your jump' }] }],
-    // — the pump room: the way up is shut, the coolant pipe is not
+    // — the pump room: the way up is shut, the coolant pipe is not, and nobody swims back: the grille above wants the key from rack A
     [`
 ######################################
 ######################################
@@ -365,7 +365,7 @@ stage('11-6', {
 #####...........?M?..............#####
 #####............................#####
 #####............................#####
-#####..T.A..C........g.g.g.S...D.#####`, { A: ['sign', { s: 'Way up shut. Coolant pipe open' }], S: ['sparkbot', { d: -1 }], D: ['door', { to: 'cool' }] }],
+#####..T.A..C........g.g.g.S...D.#####`, { A: ['sign', { s: 'The pipe is one way. Did you find the key?' }], S: ['sparkbot', { d: -1 }], D: ['door', { to: 'cool' }] }],
     // — rack A: climb behind the scan. The wall on the right is not all wall
     [`
 ##############======##################
@@ -390,7 +390,7 @@ stage('11-6', {
 #########XXXXXXXXX...............#####
 #####............................#####
 #####.........................o..#####
-#####........D...T..XX..C....o...#####`, { Z: ['laser', { d: 'R', per: 3.9, on: 0.8, ph: 1.3 }], A: ['laser', { d: 'R', per: 3.9, on: 0.8, ph: 2.6 }], B: ['laser', { d: 'R', per: 3.9, on: 0.8, ph: 0 }], n: ['key', {  }], S: ['sparkbot', { d: -1 }], D: ['sign', { s: 'Climb behind the scan, shelf by shelf' }] }],
+#####........D...T..XX..C....o...#####`, { Z: ['laser', { d: 'R', per: 3.9, on: 0.65, ph: 1.3 }], A: ['laser', { d: 'R', per: 3.9, on: 0.65, ph: 2.6 }], B: ['laser', { d: 'R', per: 3.9, on: 0.65, ph: 0 }], n: ['key', {  }], S: ['sparkbot', { d: -1 }], D: ['sign', { s: 'Climb behind the scan, shelf by shelf' }] }],
     // — loading bay: one beam over flat ground
     [`
 ##########################======######
@@ -699,7 +699,7 @@ stage('11-8', {
 #############################################
 #############################################
 #############################################`, { Z: ['laser', { d: 'D', per: 2.6, on: 1.05, ph: 0 }], A: ['laser', { d: 'D', per: 2.6, on: 1.05, ph: 0.53 }], B: ['laser', { d: 'D', per: 2.6, on: 1.05, ph: 1.06 }], D: ['laser', { d: 'D', per: 2.6, on: 1.05, ph: 1.59 }], E: ['sign', { s: 'It fires where you will be. Stop: it is wrong' }], F: ['door', { to: 'fore' }] }],
-    // — balcony and high wires: relic 3; the lamps below lead to the gate
+    // — balcony and high wires: relic 3; whoever steps off lands on soft grubs. The boxes and the step over them lead back up; the lamps lead to the gate
     [`
 #..........................................
 #..........................................
@@ -711,16 +711,16 @@ stage('11-8', {
 #........o...o.............................
 #.D....T....===............................
 ########...................................
-########...................................
+########.....................===...........
 ########...................................
 #..........................................
 #................................?M?.......
 #..........................................
 #..........................................
-#...+....s...g.g.g.S....T..A..T.....T..C...
+#...+........g.g.g.g....T..A...ST...T..C...
 ###########################################
 ###########################################
-###########################################`, { N: ['drone', { ax: 3, rg: 6 }], D: ['door', { name: 'high' }], S: ['sparkbot', { d: -1, ph: 0.8 }], A: ['sign', { s: 'I knew you would come. Do sit down' }] }],
+###########################################`, { N: ['drone', { ax: 3, rg: 6 }], D: ['door', { name: 'high' }], S: ['sparkbot', { d: -1, ph: 0.8 }], A: ['sign', { s: 'I aim ahead of you. Please mind my wall lamps' }] }],
     ARENAS.bossOracle,
   ],
   rooms: {

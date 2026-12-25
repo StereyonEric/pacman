@@ -19,7 +19,7 @@ function grabHook(W, P) {
 function stepHook(W, P, inp, pr, dir) {
   const up = inp & IN.U, dn = inp & IN.D, tl = up ? 26 : dn ? 74 : clamp(P.hl, 26, 64); P.hl = toward(P.hl, tl, (P.hl > 74 ? 170 : 70) * DT);
   let l = P.hl; P.hw += (-(960 / l) * Math.sin(P.ha) + dir * Math.cos(P.ha) * 230 / l) * DT; P.hw *= 1 - .22 * DT; P.hw = clamp(P.hw, -335 / l, 335 / l); if (dir) P.face = dir;
-  P.buf = pr & IN.J ? PH.buf : P.buf - DT; P.wall = 0; P.ground = 0; P.coy = 0; P.swim = 0; P.glide = 0;
+  P.buf = pr & IN.J ? PH.buf : P.buf - DT; P.wall = 0; P.ground = 0; P.coy = 0; P.glide = 0;
   if (P.buf > 0) {
     const vx = l * P.hw * Math.cos(P.ha), vy = -l * P.hw * Math.sin(P.ha); P.hook = 0; P.nt = .3; P.buf = 0; P.vx = clamp(vx * 1.1 + dir * 30, -310, 310); P.vy = dn ? 0 : clamp(Math.min(vy, 0) * .75 - 235, -400, 0); P.jumping = 1; P.cut = 0; P.dashN = dashMax(W); P.jets = 1; P.lastWall = 0; if (Math.abs(P.vx) > 20) P.face = sgn(P.vx);
     emit(W, 'jump', P.x + 5, P.y + 15, { swing: 1 }); return;
@@ -66,7 +66,7 @@ EN.portal = {
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2; let x = cx - 5 + (n1 ? n1[0] * 9 : 0), y = n1 && n1[1] ? cy - 7.5 + n1[1] * 11 : Math.min(cy - 7.5 + (n0 && !n0[1] || !n1 ? clamp(P.y + 7.5 - e.y - e.h / 2, -6, 6) : 0), o.y + o.h - 15.1);
     if (!freeAt(W, x, y, 10, 15)) { y = o.y + o.h - 15.1; if (!freeAt(W, x, y, 10, 15)) x = cx - 5; }
     P.x = P.px = x; P.y = P.py = y; P.vx = vx; P.vy = vy; P.nt = .34; P.pt = o.d ? 0 : o.id; if (o.aw) o.tm = .34; P.lock = n1 && n1[0] ? .12 : .05; P.ride = 0; P.ground = 0; P.coy = 0; P.pound = 0; P.dashN = dashMax(W); P.jets = 1; P.jumping = 0; P.cut = 0; P.hook = P.rail = 0; if (vx) P.face = sgn(vx) || P.face;
-    if (P.dashT > 0 && n1) { P.dx = n1[0]; P.dy = n1[1]; P.dashT = Math.min(P.dashT, .1); }
+    if (P.dashT > 0 && n1) { P.dx = n1[0]; P.dy = n1[1]; P.dashT = Math.min(P.dashT, .1); } if (W.arena !== 1) shield(W, 64);
     emit(W, 'portal', x + 5, y + 8, { fx: e.x + e.w / 2, fy: e.y + e.h / 2, far: Math.abs(o.x - e.x) > 300 ? 1 : 0 });
   },
 };

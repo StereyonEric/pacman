@@ -158,7 +158,7 @@ o....o....................o##
 ....###########################`,
   ],
   rooms: {
-    musicbox: { dark: .3, fill: '#', main: [
+    musicbox: { name: 'The Music Box', dark: .3, fill: '#', main: [
     [`
 #####......########........#######
 ###..........................#####
@@ -592,7 +592,7 @@ o.............
 ##############`,
     ARENAS.bossGeodon],
   rooms: {
-    nest: { dark: .3, fill: '#', main: [
+    nest: { name: 'Six Grubs, One Shell', dark: .3, fill: '#', main: [
     // — the grub nest: one shell, six pins
     [`
 ##########.............#############

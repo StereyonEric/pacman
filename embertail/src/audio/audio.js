@@ -539,9 +539,9 @@ function auEngine(c, out) {
     // ---- hero
     jump: [.05, 0, (t, o, to) => { const r = rr2(); whoosh(to, t, 500, o.hi ? 2800 : 2000, .13, .3); tn(to, t, 'tri', (o.hi ? 300 : 250) * r, (o.hi ? 640 : 520) * r, .1, .2); }],
     wallJump: [.05, 0, (t, o, to) => { hit('thud', t, .3, 1.5, to); whoosh(to, t, 800, 3200, .14, .32); tn(to, t + .01, 'tri', 340, 760 * rr2(), .11, .2); if (o.c > 1) voice(AUI.pluck, t + .04, deg(clmb(o.c), 60), .1, .5, to); }],
-    land: [.07, 0, (t, o, to) => { const k = clamp((o.v || 120) / 430, .12, 1); if (o.pound) return; hit('thud', t, .08 + .3 * k, 1.35 - .35 * k, to); if (k > .45) whoosh(to, t, 1100, 500, .09, .12 * k, .004); }],
+    land: [.07, 0, (t, o, to) => { const k = clamp((o.v || 120) / 430, .12, 1); if (o.pound) return; hit('thud', t, .08 + .3 * k, (1.35 - .35 * k) * (1 + .08 * auRnd()), to); if (k > .45) whoosh(to, t, 1100, 500, .09, .12 * k, .004); }],
     skid: [.16, 0, (t, o, to) => { whoosh(to, t, 2400, 1300, .19, .33, .02, 1.4); whoosh(to, t + .03, 900, 500, .14, .2, .02, 1.2); }],
-    dash: [.06, 0, (t, o, to) => { if (o.rail) { hit('anvil', t, .2, 1.5, to, { d: .2 }); hit('crackle', t, .6, 1.7, to); voice(AUI.chip, t + .03, deg(7, 60), .06, .7, to); } whoosh(to, t, 700, 4600, .2, .62, .015, .8); whoosh(to, t + .05, 3800, 900, .22, .25, .03, .8); tn(to, t, 'p25', 220, 700, .13, .1); hit('crackle', t + .03, .3, 1.3, to); }],
+    dash: [.06, 0, (t, o, to) => { if (o.rail) { hit('anvil', t, .2, 1.5, to, { d: .2 }); hit('crackle', t, .6, 1.7, to); voice(AUI.chip, t + .03, deg(7, 60), .06, .7, to); } const r = 1 + .13 * auRnd(); whoosh(to, t, 700 * r, 4600 * r, .2, .62, .015, .8); whoosh(to, t + .05, 3800, 900, .22, .25, .03, .8); tn(to, t, 'p25', 220 * r, 700 * r, .13, .1); hit('crackle', t + .03, .3, 1.3, to); }],
     pound: [.05, 0, (t, o, to) => { whoosh(to, t, 500, 1700, .13, .26); tn(to, t, 'tri', 380, 760, .13, .2); }],
     poundLand: [.06, 1, (t, o, to) => { hit('boom', t, .55, 1.7, to, { d: .4 }); hit('thud', t, .6, .85, to); hit('crunch', t, o.through ? .4 : .2, .75, to); whoosh(to, t, 1800, 300, .26, .24, .004); }],
     thud: [.06, 0, (t, o, to) => { hit('thud', t, o.big ? .5 : .24, o.big ? .8 : 1.15, to); if (o.big) hit('boom', t, .26, 1.9, to, { d: .3 }); }],
@@ -614,7 +614,7 @@ function auEngine(c, out) {
     puff: [.05, 0, (t, o, to) => { if (o.k === 'frost') voice(AUI.box, t, deg(8), .1, .2, to); whoosh(to, t, 1500, 420, .13, o.spit ? .28 : .42, .003); tn(to, t, 'tri', 300, 120, .08, o.spit ? .05 : .1); }],
     rumble: [.2, 0, (t, o, to) => hit('rumble', t, .34, 1, to, { d: .5 })],
     crush: [.1, 1, (t, o, to) => { hit('boom', t, .55, 1.35, to, { d: .5 }); hit('thud', t, .55, .7, to); hit('anvil', t, .08, .5, to); hit('crunch', t, .22, .6, to); }],
-    cannon: [.1, 0, (t, o, to) => { hit('boom', t, .2, 2.1, to, { d: .28 }); whoosh(to, t, 1500, 300, .18, .16, .003); }],
+    cannon: [.1, 0, (t, o, to) => { hit('boom', t, .2, 2.1, to, { d: .28 }); whoosh(to, t, 1500, 400, .18, .34, .003); }],
     laser: [.12, 0, (t, o, to) => { tn(to, t, 'p12', 2300, 420, .12, .14); [108, 162.6].forEach((f, i) => tn(to, t, 'saw', f, f * .98, .8, i ? .05 : .08, .02)); whoosh(to, t, 2800, 2400, .7, .1, .03, 3); }],
     laserOff: [.12, 0, (t, o, to) => { if (o.st === 1) tn(to, t, 'sine', 260, 1150, .5, .07, .2); else tn(to, t, 'p12', 420, 110, .12, .05); }],
     crackle: [.1, 0, (t, o, to) => { hit('crackle', t, .5, 1.25, to); hit('shatter', t, .1, 1.8, to, { d: .12 }); }],
@@ -665,7 +665,7 @@ function auEngine(c, out) {
     roarLaugh: [.3, 1, (t, o, to) => { [12, 9, 7, 9, 5, 2].forEach((n, i) => { const s = t + i * .105; voice(AUI.fair, s, deg(0, 50) + n, .06, 1.5 - i * .1, to); voice(AUI.reed, s, deg(0, 50) + n - 12, .06, 1, to); hit('clap', s, .1, .8, to); }); tn(to, t + .7, 'reed', 300, 140, .2, .2, .01); hit('roar', t, .22, 1.3, to); }],
     roarPaper: [.2, 1, (t, o, to) => { for (let i = 0; i < 6; i++) hit('page', t + i * .075, .5 - i * .05, .7 + (i % 3) * .2, to); whoosh(to, t, 1200, 380, .8, .4, .12, 1.8); tn(to, t, 'reed', 82, 64, .7, .26, .06); hit('roar', t, .24, .62, to); }],
     roarGlass: [.2, 1, (t, o, to) => { hit('shatter', t, .4, .8, to); [0, 1, 6, 13].forEach((n, i) => voice(AUI.glh, t + i * .015, deg(5, 62) + n, .6, .9, to)); tn(to, t, 'sine', 2300, 1500, .6, .1, .05); hit('roar', t, .28, 1.15, to); }],
-    roarDeep: [.2, 1, (t, o, to) => { tn(to, t, 'soft', 62, 38, 1, .5, .08); tn(to, t, 'aah', 196, 131, .9, .16, .12); tn(to, t + .03, 'aah', 208, 123, .9, .14, .12); whoosh(to, t, 300, 1500, .9, .34, .3, 1.4); hit('roar', t, .3, .5, to); }],
+    roarDeep: [.2, 1, (t, o, to) => { tn(to, t, 'soft', 62, 38, 1, .5, .08); tn(to, t, 'aah', 196, 131, .9, .16, .12); tn(to, t + .03, 'aah', 208, 123, .9, .14, .12); tn(to, t + .02, 'aah', 415, 262, .7, .13, .1); whoosh(to, t, 300, 1500, .9, .34, .3, 1.4); hit('roar', t, .3, .5, to); }],
     roarFire: [.18, 1, (t, o, to) => { hit('roar', t, .6, .84 * rr2(), to); whoosh(to, t, 260, 1700, .7, .7, .12, .7); hit('crackle', t + .1, .7, .7, to); hit('crackle', t + .3, .6, .8, to); hit('rumble', t, .3, .8, to); }],
     roarCroak: [.18, 1, (t, o, to) => { for (let i = 0; i < 7; i++) { hit('ge', t + i * .055, .42 - i * .03, 1.1 + i * .05, to, { d: .12 }); hit('plop', t + i * .055, .2, .5, to); } hit('roar', t, .4, .7, to); tn(to, t, 'reed', 110, 58, .5, .22, .02); }],
     roarSand: [.18, 1, (t, o, to) => { hit('roar', t, .5, .74 * rr2(), to); whoosh(to, t, 5200, 2300, .9, .4, .08, .8); for (let i = 0; i < 8; i++) hit('jing', t + i * .06, .12, 1.3, to, { d: .05 }); hit('rumble', t, .3, .9, to); }],
@@ -675,7 +675,7 @@ function auEngine(c, out) {
     tellJest: [.15, 0, (t, o, to) => { [0, .07, .14, .21].forEach((d, i) => voice(AUI.fair, t + d, deg(4 - (i & 1) * 2 + (i >> 1), 60), .05, 1, to)); hit('snare', t, .12, 1.3, to); hit('snare', t + .1, .16, 1.3, to); hit('cow', t + .2, .2, 1.2, to); }],
     tellPaper: [.15, 0, (t, o, to) => { [0, .09, .19].forEach((d, i) => hit('page', t + d, .34 + i * .05, .8 + i * .2, to)); tn(to, t, 'reed', 120, 88, .26, .12, .03); }],
     tellGlass: [.15, 1, (t, o, to) => { [0, .06, .12].forEach((d, i) => voice(AUI.glh, t + d, deg(3 + i * 2, 64), .12, .8, to)); hit('glint', t + .12, .2, .9, to); }],
-    tellDeep: [.15, 1, (t, o, to) => { tn(to, t, 'soft', 70, 118, .36, .34, .05); tn(to, t + .02, 'aah', 140, 233, .34, .09, .08); }],
+    tellDeep: [.15, 1, (t, o, to) => { tn(to, t, 'soft', 70, 118, .36, .34, .05); tn(to, t + .02, 'aah', 140, 233, .34, .09, .08); tn(to, t + .03, 'aah', 311, 466, .3, .2, .06); }],
     tellFire: [.15, 0, (t, o, to) => { whoosh(to, t, 380, 1500, .34, .5, .14, .8); hit('crackle', t + .05, .5, .9, to); tn(to, t, 'reed', 84, 120, .3, .14, .05); }],
     tellCroak: [.15, 0, (t, o, to) => { for (let i = 0; i < 4; i++) hit('ge', t + i * .06, .34, 1.2 + i * .16, to, { d: .09 }); tn(to, t, 'reed', 96, 150, .26, .18, .03); hit('plop', t + .24, .34, .8, to); }],
     tellSand: [.15, 0, (t, o, to) => { whoosh(to, t, 1500, 5200, .36, .36, .18, .8); for (let i = 0; i < 6; i++) hit('jing', t + i * .05, .06 + i * .02, 1.3, to, { d: .05 }); tn(to, t, 'reed', 88, 70, .3, .12, .04); }],
@@ -702,7 +702,7 @@ function auEngine(c, out) {
     chime: [.08, 1, (t, o, to) => { [0, 2, 5].forEach((n, i) => voice(AUI.vibes, t + i * .05, deg(5 + n + (o.n || 0), 60), .3, .6 - i * .1, to)); }],
     drums: [.2, 0, (t, o, to) => { [0, .12, .18, .3].forEach((d, i) => { hit('ge', t + d, .5, 1 + (i & 1) * .3, to); hit('na', t + d, .2, 1, to); }); }],
     alarm: [.3, 0, (t, o, to) => { for (let i = 0; i < 4; i++) tn(to, t + i * .11, 'p25', i & 1 ? 660 : 880, i & 1 ? 650 : 870, .08, .12, .004); }],
-    gust: [.2, 0, (t, o, to) => { whoosh(to, t, 360, 1500, .6, .5, .2, 1.1); whoosh(to, t + .15, 1200, 420, .6, .26, .15, 1.4); }],
+    gust: [.45, 0, (t, o, to) => { whoosh(to, t, 360, 1500, .6, .5, .2, 1.1); whoosh(to, t + .15, 1200, 420, .6, .26, .15, 1.4); }],
     slash: [.06, 0, (t, o, to) => { whoosh(to, t, 1200, 6500, .12, .44, .012, 1); hit('glint', t + .03, .14, 1.3, to, { d: .16 }); }],
     snare: [.1, 0, (t, o, to) => { hit('snare', t, .4, 1, to); }],
     flare: [.1, 1, (t, o, to) => { whoosh(to, t, 300, 2600, .36, .55, .02, .7); hit('crackle', t + .03, .6, .9, to); hit('thud', t, .3, 1.1, to); }],
@@ -724,15 +724,18 @@ function auEngine(c, out) {
     start: [.3, 1, (t, o, to) => { whoosh(to, t, 300, 3400, .5, .45, .2); run(to, t, 'harp', maj(57), [0, 7, 12, 14, 19, 24], .045, .8, .2); }],
   };
   // level trims, measured offline (node tools/song.mjs --sfx): what you hear every second stays under what you hear once a stage
-  const MIX = { laserOff: 1.3, toc: 1.4, key: .8, lock: .8, light: .8, barsOpen: .85, grav: .55, seal: .75, portal: .68, pop: .8, zap: .72, roll: .68, blow: .7, echoSet: .7, echo: .62, quicksand: .75, barrelOut: .8, drums: .45, gong: .75, pageflip: .5, tellPaper: .64, tellGlass: .7, tellDeep: .66, tellJest: .85, tellCroak: .9, tellSand: .88, tellFire: 1.1, tellNull: 2.4, bossBare: .6, scribble: 1.2, strike: .8, fanfare: .8, gulp: .5, roarBot: .75, roarLaugh: .72, roarPaper: .64, roarGlass: .68, roarDeep: .56, roarFire: .76, roarCroak: .82, roarSand: .76, roarNull: .84, charmOn: .6, charmOff: .7, page: .75, flutter: 3, alarm: 2.2, grindOff: 1.6, fuse: 2.6, gears: 1.3, honk: .8, spit: 1.7, snort: 1.4, screech: 1.35, rumble: 1.6, crackle: 1.25, laser: 1.25, gust: 1.3, slash: 1.4, tellBot: 1.3, phase: 1.3, mireSing: .55, tick: 1.4, clank: 1.4, bonk: 1.2, charge: 1.15, die: .8, goal: .85, bossDead: .8, bossStart: .85, bossPhase: .85, bossDying: .85, toll: .75, riseStart: .85, wallStart: .88, bloom: .8, relic: .9, letter: .9 };
+  const MIX = { laserOff: 1.3, toc: 1.4, key: .8, lock: .8, light: .8, barsOpen: .85, grav: .55, seal: .75, portal: .68, pop: .8, zap: .72, roll: .68, blow: .7, echoSet: .7, echo: .62, quicksand: .75, barrelOut: .8, drums: .45, gong: .75, pageflip: .5, tellPaper: .64, tellGlass: .7, tellDeep: .66, tellJest: 1.05, tellCroak: .9, tellSand: .88, tellFire: 1.35, tellNull: 2.4, bossBare: .6, scribble: 1.2, strike: .8, fanfare: .8, gulp: .5, roarBot: .75, roarLaugh: .72, roarPaper: .64, roarGlass: .68, roarDeep: .56, roarFire: .76, roarCroak: .82, roarSand: .76, roarNull: .84, charmOn: .6, charmOff: .7, page: .75, flutter: 3, alarm: 2.2, grindOff: 1.6, fuse: 3.6, gears: 1.3, honk: .8, spit: 1.7, snort: 1.4, screech: 1.35, rumble: 1.6, crackle: 1.25, laser: 1.25, gust: 1.3, slash: 1.4, tellBot: 1.3, phase: 1.3, mireSing: .55, tick: 1.4, clank: 1.4, bonk: 1.2, charge: 1.15, die: .8, goal: .85, bossDead: .8, bossStart: .85, bossPhase: .85, bossDying: .85, toll: .75, riseStart: .85, wallStart: .88, bloom: .8, relic: .9, letter: .9 };
   // the rail sings while you ride it: hiss and joints from a loop, a fifth in the song's key on top. v = speed, 0 = silence at once
   let rl = null; E.rail = (v, x = 0) => {
     const t = c.currentTime; if (!v || E.mute || !E.sv) { if (rl) { const r = rl; rl = null; at(r.g.gain, 0, .006); for (const o of r.o) o.stop(t + .07); } return; }
     const k = clamp(v / 335, .2, 1); if (!rl) { const g = G(0, null), p = pan(x, E.dry, g), sg = G(.085, g), f = F('bandpass', 2600, .5, g), b = c.createBufferSource(); b.buffer = buf('rail'); b.loop = true; b.loopEnd = b.buffer.duration * .94; b.connect(f); b.start(t); const m = auHz(deg(0, 45)), o = [1, 1.5, 3.01].map(r => { const o = osc('soft', m * r, t, t + 600); o.connect(sg); return o; }); E.nv++; b.onended = () => { E.nv--; p.disconnect(); g.disconnect(); }; rl = { g, p, f, b, sg, o: [b, ...o], k: -1, x: 9 }; g.gain.setValueAtTime(0, t); }
     if (Math.abs(k - rl.k) > .02) { rl.k = k; at(rl.g.gain, .1 + .15 * k, .03); at(rl.f.frequency, 1100 + 1900 * k, .04); at(rl.b.playbackRate, .62 + .62 * k, .04); rl.o.forEach((o, i) => { if (i) at(o.detune, (k - .6) * 260, .06); }); } if (Math.abs(x - rl.x) > .04) { rl.x = x; at(rl.p.pan, x, .05); }
   };
+  // what comes again and again (steam, a typewriter, dash after dash) steps back until it has been quiet for a while: name → [softest share, how many in five seconds or so are still fine]
+  const TIRED = { coin: [.65, 10], dash: [.62, 4], land: [.6, 4], jump: [.7, 5], wallJump: [.7, 4], pound: [.7, 4], skid: [.6, 3], stroke: [.6, 4], splash: [.55, 3], hop: [.7, 4], gust: [.5, 3], typing: [.45, 4], thud: [.6, 3], laserOff: [.5, 3], stone: [.6, 3], unstone: [.6, 3], crumble: [.6, 3], puff: [.65, 3], hook: [.7, 4], letgo: [.7, 4], railhop: [.7, 4], grind: [.7, 4], brick: [.7, 4] }, tired = {};
+  const CUE = /^(tell|snort$|screech$|charge$|alarm$|mireSing$|scribble$)/;                                            // a guardian draws breath: the band makes room for it
   E.sfx = (name, o, x = 0, vol = 1, ui = 0) => {
-    const q = E.fx[name]; if (!q || E.mute || !E.sv || vol < .03) return; const t = c.currentTime + .004; if (t - (E.last[name] === undefined ? -9 : E.last[name]) < q[0] || E.nv > 180) return; E.last[name] = t;
+    const q = E.fx[name]; if (!q || E.mute || !E.sv || vol < .03) return; const t = c.currentTime + .004; if (t - (E.last[name] === undefined ? -9 : E.last[name]) < q[0] || E.nv > 180) return; E.last[name] = t; const Z = TIRED[name]; if (Z) { const q = tired[name] || (tired[name] = [0, t]); q[0] = q[0] * Math.exp((q[1] - t) / 5) + 1; q[1] = t; vol *= Math.max(Z[0], 1 / (1 + .1 * Math.max(0, q[0] - Z[1]))); } if (o && o.cue && CUE.test(name)) { E.dip(.66, .3); vol *= 1.2; }
     const g = G(vol * (MIX[name] || 1), null), d = ui ? E.ui : E.dry; if (Math.abs(x) > .05) pan(x, d, g); else g.connect(d); if (q[1]) g.connect(E.sRev);
     q[2](t, o || {}, g); E.trash.push([t + 4.5, g]);
   };
@@ -755,16 +758,16 @@ const AUFUSE = [.5, 1, 1.45, 1.8, 2.1, 2.3, 2.45, 2.6, 2.72];                   
 const AU = {
   E: null, want: 'none', o: { mute: 0, m: .7, s: .9 }, tap: -1e9, hid: 0, dead: 0, armed: 0, n: 0, pt: 0, zt: 0, la: .2, W: null, sw: 0, fu: 0, et: 0,
   init() {
-    if (this.dead || typeof window === 'undefined') return; this.tap = performance.now();
+    if (this.dead > 5 || typeof window === 'undefined' || this.dead && performance.now() - this.tap < 900) return; this.tap = performance.now(); if (this.E && this.E.c.state === 'closed') { clearInterval(this.tm); this.E = null; }
     try {
-      if (!this.E) { const C = window.AudioContext || window.webkitAudioContext; if (!C) { this.dead = 1; return; } const c = new C({ latencyHint: 'interactive' }), E = this.E = auEngine(c, c.destination); c.onstatechange = () => { if (this.hid && c.state === 'running') this.suspend(); }; this.apply(); E.out.gain.value = this.o.mute ? 0 : 1; E.play(this.want); this.tm = setInterval(() => this.pump(), 25); }
+      if (!this.E) { const C = window.AudioContext || window.webkitAudioContext; if (!C) { this.dead = 9; return; } const c = new C({ latencyHint: 'interactive' }), E = this.E = auEngine(c, c.destination); c.onstatechange = () => { if (this.hid && c.state === 'running') this.suspend(); }; this.apply(); E.out.gain.value = this.o.mute ? 0 : 1; E.play(this.want); this.tm = setInterval(() => this.pump(), 25); }
       this.wake();
-    } catch (e) { this.dead = 1; this.E = null; }
+    } catch (e) { this.dead++; this.E = null; }                                                 // no device just now: later taps try again, a few times
   },
   // browsers only unlock audio on certain gesture events, and may re-suspend it (calls, bluetooth): listen for all of them, forever
   arm() { if (this.armed || typeof document === 'undefined') return; this.armed = 1; const f = () => { if (!this.E || this.E.c.state !== 'running') this.init(); }; for (const k of ['pointerup', 'touchend', 'mousedown', 'keydown', 'click']) addEventListener(k, f, { capture: true, passive: true }); },
   off() { const o = this.o; return o.mute || !(o.m > 0 || o.s > 0); },                                              // muted, or both sliders at zero: let the whole context sleep
-  wake() { const E = this.E; if (E && !this.hid && !this.off() && E.c.state !== 'running' && E.c.state !== 'closed') { const p = E.c.resume(); if (p && p.catch) p.catch(() => {}); } },
+  wake() { const E = this.E; if (E && !this.hid && !this.off() && E.c.state !== 'running' && E.c.state !== 'closed') try { const p = E.c.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} },
   resume() { this.hid = 0; this.wake(); },
   suspend() { this.hid = 1; const E = this.E; if (E && E.c.state !== 'closed') { const p = E.c.suspend(); if (p && p.catch) p.catch(() => {}); } },
   pump(ahead) {
@@ -795,7 +798,7 @@ const AU = {
   // game events: panned by screen position, fading out beyond the edges of the view
   event(e, W) {
     this.W = W; if (!this.live()) return; const n = AUALT[e.t] ? AUALT[e.t](e, W) : e.t; if (!this.E.fx[n] || auClock(n, e, W) && !auSwap(W)) return; const hw = V.vw / V.zoom / 2 || 240, hh = V.vh / V.zoom / 2 || 108, dx = (e.x - V.x - hw) / hw, dy = (e.y - V.y - hh) / hh; let near = 1 - clamp((Math.max(Math.abs(dx), Math.abs(dy)) - 1.05) / .8, 0, 1); if (e.t.startsWith('boss') || e.t === 'roar' || e.t === 'goal' || e.t === 'die' || dx !== dx) near = 1; else if (e.t === 'barsOpen') near = Math.max(near, .6);
-    try { this.E.sfx(n, { ...e, c: W.combo }, clamp(dx || 0, -1, 1) * .6, near * near); } catch (x) {}
+    try { this.E.sfx(n, { ...e, c: W.combo, cue: W.arena === 1 && near > .7 }, clamp(dx || 0, -1, 1) * .6, near * near); } catch (x) {}
   },
   _: { engine: auEngine, songs: AUD, compile: auCompile, parse: auParse, scale: auScale, lint: auLint, inst: AUI, drums: AUK, needs: auNeeds,
     sfxTest: { laserOff: [{ st: 1 }, { st: 0 }], jump: [{}, { hi: 1 }], land: [{ v: 430 }], coin: [{ n: 1 }, { n: 10 }], shoot: [{ k: 'plasma' }, { k: 'frost' }], stomp: [{ n: 1 }, { n: 9 }], kill: [{ c: 3 }], pop: [{ c: 1 }, { c: 6, hi: 1 }, { b: 1, c: 2 }], light: [{ n: 1, all: 3 }, { n: 3, all: 3 }], letter: [{ i: 2 }, { i: 4, all: 1 }], zap: [{ n: 0 }, { n: 3 }], grav: [{ g: -1 }, { g: 1 }], seal: [{ p: 1 }], swing: [{ v: 1 }], power: ['berry', 'plasma', 'frost', 'cloak', 'over', 'volt', 'terra', 'tide', 'echo'].map(k => ({ k })), goal: [{ h: 1 }], combo: [{ n: 4 }, { n: 12 }], fever: [{ on: 1 }], thud: [{ big: 1 }], medal: [{ n: 3 }], box: [{ item: 'coin' }, { item: 'plasma' }], pipe: [{}, { door: 1 }], splash: [{ v: 330 }, { v: 330, lava: 1 }] } },

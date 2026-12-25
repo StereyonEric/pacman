@@ -30,7 +30,7 @@ function stepEnts(W, platPass) {
     for (let k = 0; k < m + E.length - n0; k++) {
       const i = k < m ? old[k] : n0 + k - m; let e = E[i]; const d = Math.abs(e.x + e.w / 2 - P.x), df = EN[e.t];
       if (!e.aw) { const dy = Math.abs(e.y - P.y) - 24 * T - (e.t === 'rail' ? e.h : 0), dx = d - (e.wake || WAKE); if (dx > 0 || dy > 0) { const q = Math.max(dx, dy); if (q < sl) sl = q; if (!all) stir = 1; continue; } e = E[i] = { fz: 0, ...e, aw: 1 }; if (df.init) df.init(W, e, P); }
-      else if (d > SLEEP + (e.w > 400 ? e.w : 0) && df.kind !== 'boss' && e.t !== 'core') { e.aw = 0; stir = 1; if (k >= m) { if (A === old) A = old.slice(); A.push(i); } continue; }
+      else if (d > Math.max(SLEEP, (e.wake || 0) + 2 * T) + (e.w > 400 ? e.w : 0) && df.kind !== 'boss' && e.t !== 'core') { e.aw = 0; stir = 1; if (k >= m) { if (A === old) A = old.slice(); A.push(i); } continue; }
       if (k >= m) { if (A === old) A = old.slice(); A.push(i); }
       e.px = e.x; e.py = e.y; if (e.t === 'rail') RL.push(e); else if (e.t === 'hook') HK.push(e); else if (e.t === 'boost') BO.push(e);
       if (df.kind === 'plat') {
@@ -233,7 +233,7 @@ const LZD = { D: [0, 1], U: [0, -1], R: [1, 0], L: [-1, 0] };
 EN.laser = {
   kind: 'haz', make(e, L, c, r) { L.tiles[r * L.w + c] = HARD; e.d = e.d || 'D'; e.per = e.per || 3; e.on = e.on || 1.2; e.ph = e.ph || 0; e.c = c; e.r = r; e.len = 0; },
   upd(W, e, P) {
-    const [dx, dy] = LZD[e.d]; let n = 0; while (n < 40 && !sol(W, e.c + dx * (n + 1), e.r + dy * (n + 1)) && e.r + dy * (n + 1) < W.h && e.r + dy * (n + 1) >= 0) n++; e.len = n;
+    const [dx, dy] = LZD[e.d]; let n = 0; const far = W.L.def && W.L.def.world < 9 && W.L.def.num < 5 ? 24 : 40; while (n < far && !sol(W, e.c + dx * (n + 1), e.r + dy * (n + 1)) && e.r + dy * (n + 1) < W.h && e.r + dy * (n + 1) >= 0) n++; e.len = n;
     const k = (W.t + e.ph) % e.per, st = k < e.on ? 2 : k > e.per - .55 ? 1 : 0; if (st !== e.st) { if (Math.abs(P.x - e.x) < 16 * T) emit(W, st === 2 ? 'laser' : 'laserOff', e.x + 8, e.y + 8, { st }); e.st = st; }
     if (st === 2) { const x0 = dx < 0 ? e.x - n * T : dx > 0 ? e.x + T : e.x + 5, y0 = dy < 0 ? e.y - n * T : dy > 0 ? e.y + T : e.y + 5; if (boxHit(P, { x: x0, y: y0, w: dx ? n * T : 6, h: dy ? n * T : 6 }, 0)) hurt(W, 'laser', e.x + 8); }
   },
@@ -309,7 +309,7 @@ EN.door = {
   hit(W, e, P) { if ((e.to || e.warp) && (P.ground || P.swim) && (P.pin & IN.U) && !P.nd && P.x + 5 > e.x && P.x + 5 < e.x + 20) enter(W, e, P, 0); },
 };
 function enter(W, e, P, pd) {
-  P.st = 'pipe'; P.sT = 0; P.nd = 1; P.warped = 0; P.pd = pd; P.x = e.x + e.w / 2 - 5; P.vx = P.vy = 0; P.dashT = 0; P.ride = 0; P.stage = e.warp || null; P.inv = 1; P.ground = 1;
+  P.st = 'pipe'; P.sT = 0; P.nd = 1; P.warped = 0; P.pd = pd; P.x = e.x + e.w / 2 - 5; P.vx = P.vy = 0; P.dashT = P.pound = 0; P.ride = P.hook = P.rail = P.roll = 0; P.stage = e.warp || null; P.inv = 1; P.ground = 1;
   if (!e.warp) { const q = W.L.ents.find(o => (o.t === 'pipe' || o.t === 'door') && o.name === e.to); if (!q) throw new Error(W.id + ': pipe target missing ' + e.to); P.tx = q.x + q.w / 2 - 5; P.ty = q.t === 'pipe' ? q.y - 15 : q.y + q.h - 15; P.td = q.t === 'pipe' ? 'D' : 'O'; }
   emit(W, 'pipe', P.x + 5, P.y + 8, { door: !pd });
 }

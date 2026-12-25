@@ -131,7 +131,7 @@ EN.bossKing = {
     // --- phase 2
     else if (st === 12) { if (e.tm > .6) { next(13); kingEcho(W, e, P, A, F, C); } }
     else if (st === 13) {
-      if (e.k === 'V') { const dx = cx - px, f = Math.min(1, e.tm / .5) * (e.tm < e.du - .3 ? 1 : 0) * (55 + 37 * clamp(1 - Math.abs(dx) / 260, 0, 1)); kingGo(e, C, F - 52, 150, 400); if (P.st === 'play' && P.dashT <= 0) { P.wx = sgn(dx) * f; if (!P.ground) P.vy += (cy - py) * .8 * DT; } }
+      if (e.k === 'V') { const dx = cx - px, f = Math.min(1, e.tm / .5) * (e.tm < e.du - .3 ? 1 : 0) * (55 + 37 * clamp(1 - Math.abs(dx) / 260, 0, 1)); kingGo(e, C, F - 52, 150, 400); if (P.st === 'play' && P.dashT <= 0) { const q = W.ch.anchor ? .45 : 1; P.wx = sgn(dx) * f * q; if (!P.ground) P.vy += (cy - py) * .8 * q * DT; } }
       else if (e.k === 'I') { kingGo(e, C, F - 36, 220, 900); if (e.tm > .75 && !e.c) { e.c = 1; emit(W, 'crush', cx, F); for (const d of [-1, 1]) for (let i = 0; i < 12; i++) spawn(W, 'hoarspk', cx + d * (34 + i * 18) - 8, F - 24, { tm: -i * .105, warn: .4, snd: i % 3 === 0 && d > 0 ? 1 : 0 }); } }
       if (e.tm > e.du) next(0);
     } else if (st === 14) { kingGo(e, C, F - 30, 170, 500); if (e.tm > 3.1) next(0); }

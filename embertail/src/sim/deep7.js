@@ -115,8 +115,9 @@ const GLAC_PAT = ['', 'BPP', 'BDHBPP', 'BPHBDP'], GLAC_LEAP = .62;
 const glacF = W => arenaOf(W).y1 - 48;             // floor height
 const glacIce = (W, x) => tAt(W, Math.floor(x / T), Math.round(glacF(W) / T)) === ICE;
 function glacFloor(W, a, b, ice) {                 // freeze (or snow over) the floor between two x positions
-  const A = arenaOf(W), r = Math.round(glacF(W) / T), c0 = Math.max(Math.floor(a / T), A.x0 / T + 1), c1 = Math.min(Math.floor(b / T), A.x1 / T - 2); let n = 0;
-  for (let c = c0; c <= c1; c++) { const i = r * W.w + c, t = W.tiles[i]; if (t === (ice ? SOLID : ICE)) { setT(W, i, ice ? ICE : SOLID); n++; } } return n;
+  const A = arenaOf(W), r = Math.round(glacF(W) / T), c0 = Math.max(Math.floor(a / T), A.x0 / T + 1), c1 = Math.min(Math.floor(b / T), A.x1 / T - 2), cells = []; let n = 0, k = -9;
+  for (let c = c0; c <= c1; c++) { const i = r * W.w + c, t = W.tiles[i]; if (t === (ice ? SOLID : ICE)) { setT(W, i, ice ? ICE : SOLID); n++; if (c > k) { cells.push(i + 1); k = c + 2; } } }
+  if (n) emit(W, 'firn', cells[0] % W.w * T, glacF(W), { cells }); return n;        // the picture of the floor is painted once: say where it changed (one cell repaints its neighbours too)
 }
 EN.glacgust = {                                    // a breath of frost: gathers .3 s before her jaws, then rolls along the floor and leaves ice behind. Jump it
   kind: 'haz', w: 30, h: 22, m: 4, boss: 1,

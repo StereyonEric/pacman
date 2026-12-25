@@ -1,7 +1,7 @@
 // ============================================================================
 // ui/x_modes.js : side modes. Endless Ember, Daily Trial, Boss Rush.
 // A mode is Game.run (see main.js): it builds worlds under the id 'run' and keeps its results in Save.d.rec
-// (whole numbers only): eScore eDist eRuns eLand · dDay dStk dTop dN (won: last day, days in a row, longest row, total) dTry dBest (tried: day, best) dOn dSt (the trial of day dOn: stage number + 1, 0 = road) · rN rT rH (Boss Rush: foes, ms, hits) · cN cI cT cH cF cC (a round that waits: foes in it, next foe, ms, hits, falls, coins)
+// (whole numbers only): eScore eDist eRuns eLand · dDay dStk dTop dN (won: last day, days in a row, longest row, total) dTry dBest (tried: day, best) dOn dSt (the trial of day dOn: stage number + 1, 0 = road) · rN rT rH (Boss Rush: foes, ms, hits) · cN cI cT cH cF cC cM (a round that waits: foes in it, next foe, ms, hits, falls, coins, which foes: one bit each)
 // ============================================================================
 const MOD_INFO = { glass: ['Glass', 'One heart, no more'], moon: ['Moonlight', 'You weigh half as much'], turbo: ['Tailwind', 'You run faster'], dark: ['Lights Out', 'Only embers and lanterns glow'] };
 // what a camp can offer. Charms look as they do on the garland (ui/x_charms.js); the short line is for reading while you run
@@ -74,8 +74,9 @@ function endlessRun(o = {}) {
     kind: 'endless', name: 'Endless Ember', quitTxt: 'End the run', acts: [['retry', 'replay', 'New run']], o, mods: o.mods || {}, W: null,
     world() {
       if (Game.W && Game.W === this.W) this.keep(Game.W); this.seed = o.seed || this.fixed || 'e' + Math.floor(Math.random() * 1e9).toString(36); this.n = 0; this.base = 0; this.top = 0; this.sp = runSpeed(0); this.bk = 0; this.nx = null; this.done = 0; this.flag = 0; this.pay = null; this.old = { s: Save.d.rec.eScore || 0, m: Save.d.rec.eDist || 0 }; this.x0 = 0;
-      const q = runStretch(this.seed, 0, {}, this.mod()); this.land = q.land; return this.W = this.make(q, runHearts());
+      const q = runStretch(this.seed, 0, this.no(), this.mod()); this.land = q.land; return this.W = this.make(q, runHearts());
     },
+    no(own) { const m = this.mods; return { ...own, ...m.glass && { fur: 1, heal: 1 }, ...m.moon && { feather: 1 } }; },      // gifts that would do nothing under the rules of the day, or break them (one heart, no more)
     mod() { return this.mods.moon ? 'moon' : this.mods.turbo ? 'turbo' : ''; },
     make(q, h) { const L = runCompile(q.def); L.def.name = o.day ? 'Daily Trial' : 'Endless Ember'; if (this.mods.dark) runDark(L); const W = newWorld(L, { ...h, mods: this.mods }); this.gx = L.ents.find(e => e.t === 'egate' && !e.st).x + 8; return W; },
     began(W) { this.x0 = W.P.x + 5; HUDZ.goal = o.day ? this.sub : this.old.m ? `Your best: ${runNum(this.old.m)} m` : 'How far can one ember run?'; },
@@ -100,7 +101,7 @@ function endlessRun(o = {}) {
       else if (N.k === 3 && !all) { if (!N.ch) { N.ch = new Map(); N.s = V.s; } if (N.ch.size >= 10 || N.s !== V.s) { N.k = 4; return; } const i = N.ch.size, x = i >> 1, y = 1 - (i & 1), z = CN * T, cv = CHP.pop() || mkCanvas(z * V.s, z * V.s), g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.scale(V.s, V.s); g.translate(-x * z, -y * z); Tiles.chunk(g, N.W, x * CN, y * CN, CN); N.ch.set(x + ',' + y, { cv, u: V.t }); }
     },
     next(W) {
-      this.prep(W, 1); const N = this.nx, B = N.W, own = W.ch, two = runBoons(this.seed, this.n + 1, own); this.base += (this.gx - this.x0) / T; let i = 0; for (const e of B.ents) if (e.t === 'boon') e.k = two[i++];
+      this.prep(W, 1); const N = this.nx, B = N.W, own = W.ch, two = runBoons(this.seed, this.n + 1, this.no(own)); this.base += (this.gx - this.x0) / T; let i = 0; for (const e of B.ents) if (e.t === 'boon') e.k = two[i++];
       const dx = runCarry(W, B); this.x0 = B.P.x + 5 - (W.P.x + 5 - this.gx); this.gx = N.gx; this.nx = null; this.n++; this.land = N.q.land; this.W = B; this.sp = runSpeed(this.n); AU.sfx('warp');
       V.x0 += dx; V.tx += dx; V.x += dx; for (let k = 0; k < fxN; k++) fxA[k].x += dx; for (const L of [fxO, HR.dots, HR.hist]) for (const q of L) q.x += dx; for (const q of fxT) if (q.k !== 'w') q.x += dx; for (const k of ['x', 'lx']) if (HR[k] !== undefined) HR[k] += dx; HR.ok = 0;
       Game.swap(B); if (N.ch && N.s === V.s) for (const [k, c] of N.ch) { c.u = V.t; CH.set(k, c); } HUD.say(`${landName(this.land)}`, 'flame', 'gold', 2.2); this.keep(B);
@@ -111,7 +112,7 @@ function endlessRun(o = {}) {
       RUNBASE.hud.call(this, g, W, dt); if (Game.paused) return; g.setTransform(HUDV.R, 0, 0, HUDV.R, 0, 0); for (const e of W.ents) if (e.t === 'boon' && e.x > V.x - 40 && e.x < V.x + V.vw + 40) runTag(g, W, e); g.setTransform(1, 0, 0, 1, 0, 0);
     },
     info(g, W, x, y) {
-      const goal = o.goal, m = this.dist(); hudText(g, ' m', x, y, 17, 'gold', 1); hudNum(g, runNum(m) + (goal ? ' / ' + goal : ''), x - 24, y + .5, 19, goal && m >= goal ? 'gold' : 'w', 1); hudNum(g, runNum(this.score(W)), x, y + 21, 13, 'dim', 1); let i = 0; for (const k in W.ch) if (BOON_INFO[k]) hudIcon(g, 'boon_' + k, x - 10 - i++ * 23, y + 43, 20);
+      const goal = o.goal, m = this.dist(); hudText(g, ' m', x, y, 17, 'gold', 1); hudNum(g, runNum(m) + (goal ? ' / ' + goal : ''), x - 24, y + .5, 19, goal && m >= goal ? 'gold' : 'w', 1); hudNum(g, runNum(this.score(W)), x, y + 21, 13, 'dim', 1); let i = 0; for (const k in W.ch) if (BOON_INFO[k]) { hudIcon(g, 'boon_' + k, x - 10 - i % 6 * 23, y + 43 + Math.floor(i / 6) * 23, 20); i++; }
     },
     stats() { const W = Game.W; return `<div class="h" style="font-size:1.75em;color:#fff">${landName(this.land)}</div>${runStat(uiIcon('flag'), runNum(this.dist()) + ' m')}${runStat(uiImg('relic'), runNum(this.score(W)))}${runStat(uiImg('coin'), W.coinsGot)}<div class="row" style="flex-wrap:wrap;max-width:14em">${Object.keys(W.ch).filter(k => BOON_INFO[k]).map(k => uiImg('boon_' + k)).join('')}</div>`; },
     // kept at every gate, on leaving and when the page goes away; the same run may be kept many times
@@ -128,18 +129,21 @@ function endlessRun(o = {}) {
 // ============================================================================
 // Boss Rush
 // ============================================================================
-const rushWaits = () => { const R = Save.d.rec; return R.cI > 0 && R.cN === bossList().length && R.cI < R.cN ? R.cI : 0; };      // the foe an unfinished round waits at (a newly beaten guardian changes the round: then it begins again)
+// an unfinished round goes on with the foes it began with, also when more guardians are beaten meanwhile
+const rushAll = () => STAGE_IDS.filter(id => STAGES[id] && STAGES[id].boss), rushMask = L => rushAll().reduce((m, id, i) => m + (L.includes(id) ? 2 ** i : 0), 0);
+const rushList = () => { const L = bossList(), m = Save.d.rec.cM; if (!m) return L; const A = rushAll(), O = L.filter(id => Math.floor(m / 2 ** A.indexOf(id)) % 2); return O.length === Save.d.rec.cN ? O : L; };
+const rushWaits = () => { const R = Save.d.rec; return R.cI > 0 && R.cN === rushList().length && R.cI < R.cN ? R.cI : 0; };      // the foe an unfinished round waits at
 function rushRun() {
   return Object.assign(Object.create(RUNBASE), {
     kind: 'rush', name: 'Boss Rush', acts: [['restart', 'flag', 'This foe again'], ['retry', 'replay', 'New round']],
     world() {
-      const R = Save.d.rec, go = this.begun ? 0 : rushWaits(); this.begun = 1; this.list = bossList(); this.i = go; this.time = go ? R.cT / 1000 : 0; this.hits = go ? R.cH : 0; this.falls = go ? R.cF : 0; this.coins = go ? R.cC : 0; this.kept = 0; if (!go) this.wait();
+      const R = Save.d.rec, go = this.begun ? 0 : rushWaits(); this.begun = 1; this.list = go ? rushList() : bossList(); this.i = go; this.time = go ? R.cT / 1000 : 0; this.hits = go ? R.cH : 0; this.falls = go ? R.cF : 0; this.coins = go ? R.cC : 0; this.kept = 0; if (!go) this.wait();
       this.old = Save.d.rec.rN === this.list.length ? Save.d.rec.rT : 0; return this.make(); },
     make() { const id = this.list[this.i], L = runCompile(rushDef(id)); L.def = { ...L.def, name: EN[L.def.boss].name || L.def.name }; for (const a of L.areas) if (a.name === 'main') a.def = L.def; const h = runHearts(); return newWorld(L, { ...h, relics: 7, charms: Game.worn() }); },
     began() { HUDZ.goal = `Foe ${this.i + 1} of ${this.list.length}`; },
     ask(k) { return this.i && k === 'retry' ? `${this.i} of ${this.list.length} foes are beaten already. This would begin the whole round again.` : ''; },
     // a round may take longer than a sitting: after every foe, on leaving and when the page goes away it is written down and waits there
-    wait(W) { const R = Save.d.rec, on = this.i > 0 && this.i < this.list.length; R.cN = on ? this.list.length : 0; R.cI = on ? this.i : 0; R.cT = on ? this.ms(W) : 0; R.cH = on ? this.bad(W) : 0; R.cF = on ? this.fall(W) : 0; R.cC = on ? this.coins + (W ? W.coinsGot : 0) : 0; Save.write(); },
+    wait(W) { const R = Save.d.rec, on = this.i > 0 && this.i < this.list.length; R.cN = on ? this.list.length : 0; R.cM = on ? rushMask(this.list) : 0; R.cI = on ? this.i : 0; R.cT = on ? this.ms(W) : 0; R.cH = on ? this.bad(W) : 0; R.cF = on ? this.fall(W) : 0; R.cC = on ? this.coins + (W ? W.coinsGot : 0) : 0; Save.write(); },
     note(tot, hits) { const R = Save.d.rec, n = this.list.length, best = !(R.rN > n) && (R.rN !== n || !R.rT || tot < R.rT); if (best) { R.rN = n; R.rT = tot; R.rH = hits; } if (!this.kept) { this.kept = 1; R.rRuns = (R.rRuns || 0) + 1; } Save.write(); return best; },
     // the page goes away after the last blow: that foe is beaten, and after the last foe the round counts (his core would have been a few steps away)
     keep(W) {
@@ -218,10 +222,10 @@ uiS.modes = {
   html() {
     const R = Save.d.rec, day = dayNow(), p = this.plan = dailyPlan(day), done = dayWon(day), st = dailyStreak(day), nb = bossList().length, c = clearedN(), rw = nb >= 2 ? rushWaits() : 0;
     const card = (k, ic, t, sub, body, lock) => { const on = modeOpen[k](); return `<div class="panel mode in m-${k}${on ? '' : ' shut'}"><div class="ic1">${ic}</div><div class="h t">${t}</div><div class="sb">${on ? sub : lock}</div><div class="b">${on ? body : ''}</div>${on ? uiBtn('run:' + k, 'play', k === 'daily' && done ? 'Play again' : k === 'rush' && rw ? 'Continue' : 'Start', 'pri' + (k === 'endless' ? ' def' : '')) : uiBtn('back', 'lock', 'Locked', 'ghost')}</div>`; };
-    return `<div class="scr modes fadein"><div class="top">${uiBtn('back', 'map', '', 'round ghost', 'aria-label="Map"')}<div class="h h1">Ember Games</div><div class="sp"></div><div class="pill">${uiImg('coin')}<span>${Save.d.coins}</span></div>${uiBtn('mute', uiOpts().mute ? 'mute' : 'sound', '', 'round ghost', 'aria-label="Mute"')}</div><div class="cards">
+    return `<div class="scr modes fadein"><div class="top">${uiBtn('back', 'map', '', 'round ghost', 'aria-label="Map"')}<div class="h h1">Modes</div><div class="sp"></div><div class="pill">${uiImg('coin')}<span>${Save.d.coins}</span></div>${uiBtn('mute', uiOpts().mute ? 'mute' : 'sound', '', 'round ghost', 'aria-label="Mute"')}</div><div class="cards">
       ${card('endless', '<canvas class="mc" data-k="endless"></canvas>', 'Endless Ember', 'One life, new roads every time. Pick a gift at every camp.', R.eDist ? `<div class="kv"><span>Best run</span><b>${runNum(R.eDist)} m</b></div><div class="kv"><span>Best score</span><b>${runNum(R.eScore)}</b></div>` : '<div class="kv"><span>No run yet</span></div>', `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
       ${card('daily', '<canvas class="mc" data-k="daily"></canvas>', 'Daily Trial', `<b>${p.id ? `${stageLabel(p.id)} ${uiEsc(STAGES[p.id].name)}` : 'Endless road of the day'}</b><br>${Object.keys(p.mods).map(k => MOD_INFO[k][1]).join('. ')}.`, `${modeMods(p.mods)}<div class="kv"><span>${p.text}</span>${done ? '<b class="ok">Done</b>' : `<b>${uiImg('coin')}+${dailyPrize(st + 1)}</b>`}</div><div class="kv"><span>${!p.id && !done && R.dTry === day && R.dBest ? `Best today: ${runNum(R.dBest)} m` : 'Streak'}</span><b>${st} day${st === 1 ? '' : 's'}</b></div>`, `Clear ${3 - c} more stage${3 - c === 1 ? '' : 's'} to open this`)}
-      ${card('rush', '<canvas class="mc" data-k="rush"></canvas>', 'Boss Rush', rw ? `<b>Your round waits: foe ${rw + 1} of ${nb}</b><br>${uiTime(R.cT)}, ${R.cH} hit${R.cH === 1 ? '' : 's'} so far` : `${nb} foes in a row, full hearts each time. A hit adds 5 seconds.`, R.rN ? `<div class="kv"><span>Best round</span><b>${uiTime(R.rT)}</b></div><div class="kv"><span>${R.rN} foes</span><b>${runCnt(R.rH || 0, 'hit')}</b></div>` : '<div class="kv"><span>No round yet</span></div>', `Beat ${2 - nb} more guardian${2 - nb === 1 ? '' : 's'} to open this`)}
+      ${card('rush', '<canvas class="mc" data-k="rush"></canvas>', 'Boss Rush', rw ? `<b>Your round waits: foe ${rw + 1} of ${R.cN}</b><br>${uiTime(R.cT)}, ${R.cH} hit${R.cH === 1 ? '' : 's'} so far` : `${nb} foes in a row, full hearts each time. A hit adds 5 seconds.`, R.rN ? `<div class="kv"><span>Best round</span><b>${uiTime(R.rT)}</b></div><div class="kv"><span>${R.rN} foes</span><b>${runCnt(R.rH || 0, 'hit')}</b></div>` : '<div class="kv"><span>No round yet</span></div>', `Beat ${2 - nb} more guardian${2 - nb === 1 ? '' : 's'} to open this`)}
     </div></div>`;
   },
   enter(d, root) { this.cv = [...root.querySelectorAll('.mc')]; this.day = this.plan.day; if (!d.again) this.back0 = d.from || ''; this.sec = 0; },
@@ -239,7 +243,7 @@ uiS.modes = {
 const modeArt = {
   endless(g, t) { for (let i = 0; i < 4; i++) { const x = 100 - (t * 46 + i * 50) % 200; uiDisc(g, '#1d0a22', x, 57, 17, 5.5); uiDisc(g, '#ffb35c', x, 56, 14.5, 3.6); } for (let i = 0; i < 5; i++) { const x = 100 - (t * 70 + i * 40) % 200; hudIcon(g, 'coin', x, 13 + Math.sin(i * 2) * 5, 11); } uiFox(g, 0, 54, 2.1, t, 'run', 1); },
   daily(g, t) { g.save(); g.translate(0, 31); const a = t * .25; for (let i = 0; i < 12; i++) { const q = i * TAU / 12 + a; g.strokeStyle = i & 1 ? '#ffb13f' : '#ffe58c'; g.lineWidth = 3.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(Math.cos(q) * 19, Math.sin(q) * 19); g.lineTo(Math.cos(q) * (i & 1 ? 24 : 27), Math.sin(q) * (i & 1 ? 24 : 27)); g.stroke(); } uiDisc(g, '#1d0a22', 0, 0, 16.5); uiDisc(g, '#ffcf4a', 0, 0, 14); uiDisc(g, '#ffe98a', -2, -3, 9); g.font = `900 15px ${HUDFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#7a2c10'; g.fillText(String(new Date().getDate()), 0, 1); g.restore(); },
-  rush(g, t) { const L = ['boss1', 'boss2', 'boss3']; void L; for (let i = -1; i < 2; i++) { g.save(); g.translate(i * 33, 31 + Math.sin(t * 2 + i) * 2); const z = 1.05; g.scale(z, z); g.translate(-16, -16); HUDA.boss(g, ['#7df0ff', '#ff6a72', '#ffd873'][i + 1]); g.restore(); } },
+  rush(g, t) { const L = ['boss1', 'boss2', 'boss3']; void L; for (let i = -1; i < 2; i++) { g.save(); g.translate(i * 30, 31 + Math.sin(t * 2 + i) * 2); const z = .94; g.scale(z, z); g.translate(-16, -16); HUDA.boss(g, ['#7df0ff', '#ff6a72', '#ffd873'][i + 1]); g.restore(); } },
 };
 uiS.runend = {
   music: r => r.happy ? 'win' : 'map',

@@ -5,7 +5,7 @@
 //   node tools/endless.mjs --run 12 [--seed x]       a real run: stretch after stretch as the game builds them, state carried through the gates, charms picked up
 //   node tools/endless.mjs --clumsy 12 [--seed c] [--late .25] [--slop .18] [--k 6] [--assist] [--mod moon|turbo|glass] [--ways file]   how far does a clumsy person with real hearts get (the player of tools/clumsy.mjs)? Prints gates, metres and what ended each run, then hits per stretch and per chunk
 //        --chunks [names] : every chunk alone instead, hits per visit against the difficulty written on it (--part 0/4)
-//   node tools/endless.mjs --daily [1-1 …] [--quick] [--write]  which stages stay finishable under which modifiers (moon, turbo); --write puts the table into src/levels/zz_chunks.js
+//   node tools/endless.mjs --daily [1-1 …] [--quick] [--write]  which stages stay finishable under which modifiers (moon, turbo); --write puts the table into src/levels/zz_chunks.js · --known only asks again what the table promises (after a stage was changed)
 import fs from 'fs'; import path from 'path'; import vm from 'vm'; import { ROOT, simFiles } from './load.mjs'; import { S, search, field, goalCells, travel, tapeOf, packTape, solveStage } from './solve.mjs';
 const av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av[i + 1]; }, flag = n => av.includes('--' + n), { T, IN, DT } = S, CG = 12, [part, parts] = val('part', '0/1').split('/').map(Number);
 // the side modes' own names live outside what load.mjs hands out: read them from a second copy (plain data only)
@@ -38,7 +38,7 @@ if (process.argv[1] && process.argv[1].endsWith('endless.mjs')) {
     if (val('tapes')) { fs.mkdirSync(val('tapes'), { recursive: true }); fs.writeFileSync(path.join(val('tapes'), 'run-' + seed + '.json'), JSON.stringify(packTape(all))); } console.log(`${time.toFixed(0)} s of play`);
   } else if (flag('daily')) {
     const ids = av.filter(a => /^\d+-\d+$/.test(a)), f = path.join(ROOT, 'src/levels/zz_chunks.js'), out = {};
-    for (const id of ids.length ? ids : S.STAGE_IDS.filter(q => S.STAGES[q] && !S.STAGES[q].boss && !(q in X.DAILYOK))) { const t = []; for (const m of ['moon', 'turbo']) { mods(m); let r; try { r = guided(id, m); if (!r.ok && !flag('quick')) r = solveStage(id, { secs, nodes: 12e4 }); } catch (x) { r = { ok: 0, best: x.message }; } mods(); n++; t.push(r.ok ? Math.ceil(r.time) : 0); } out[id] = t; console.log(id, 'moon', t[0] || 'not proven', '· turbo', t[1] || 'not proven');
+    for (const id of ids.length ? ids : S.STAGE_IDS.filter(q => S.STAGES[q] && !S.STAGES[q].boss && !(q in X.DAILYOK))) { const t = []; for (const [i, m] of ['moon', 'turbo'].entries()) { if (flag('known') && !(X.DAILYOK[id] || [0, 0])[i]) { t.push(0); continue; } mods(m); let r; try { r = guided(id, m); if (!r.ok && !flag('quick')) r = solveStage(id, { secs, nodes: 12e4 }); } catch (x) { r = { ok: 0, best: x.message }; } mods(); n++; t.push(r.ok ? Math.ceil(r.time) : 0); } out[id] = t; console.log(id, 'moon', t[0] || 'not proven', '· turbo', t[1] || 'not proven');
       if (flag('write')) { const q = fs.readFileSync(f, 'utf8'), R = /\/\*DAILY\*\/const DAILYOK = (.*);\/\*END\*\//; fs.writeFileSync(f, q.replace(R, (_, o) => `/*DAILY*/const DAILYOK = ${JSON.stringify({ ...JSON.parse(o.replace(/(['"])?([\d]+-\d+)\1?:/g, '"$2":')), ...out })};/*END*/`)); }; }
   } else for (let i = 0; i < list.length; i++) {
     if (i % parts !== part) continue; const c = list[i], e = check(c), out = []; if (e.length) { bad++; console.log('FAIL', c.k, e.join(' · ')); continue; }
@@ -114,7 +114,7 @@ function clumsy(N) {
     const L = X.CHUNKS.filter(c => !names.length || names.includes(c.k)), out = []; for (let i = 0; i < L.length; i++) { if (i % parts !== part) continue; const c = L[i], p = chunkWay(c, ways, file), Q = road(); Q.add(walkWay(16, 128), 0); Q.add(p, 128); Q.add(walkWay(0, 90), 128 + p.w * T); const ph = c.ph; let h = 0, t = 0, sh = 0; const s = {};
       for (let k = 1; k <= N; k++) { const W = X.newWorld(X.runCompile({ ...alone({ ...c, ph }), id: 'run' }), opt); t += person(W, Q, dice(k), { over: w => w.P.x > (9 + p.w) * T && w.P.ground, hurt(w, src) { h++; s[src] = (s[src] || 0) + 1; w.P.hp = Math.max(w.P.hp, 3); if (w.P.st === 'dead') { w.P.st = 'play'; w.P.hp = 3; } }, shown() { sh++; }, max: 90 }); }
       out.push([c, h / N, t / N, sh / N]); console.log(c.k.padEnd(12), 'd' + c.d, 'hits', (h / N).toFixed(2), 'secs', (t / N).toFixed(1), sh ? 'helped ' + (sh / N).toFixed(1) : '', JSON.stringify(s)); }
-    for (const d of [1, 2, 3, 4]) { const q = out.filter(o => o[0].d === d); if (q.length) console.log(`difficulty ${d}: ${q.length} chunks, ${(q.reduce((a, o) => a + o[1], 0) / q.length).toFixed(2)} hits each`); } return;
+    for (const d of [1, 2, 3, 4]) { const q = out.filter(o => Math.round(o[0].d) === d); if (q.length) console.log(`difficulty ${d}: ${q.length} chunks, ${(q.reduce((a, o) => a + o[1], 0) / q.length).toFixed(2)} hits each`); } return;
   }
   for (let s0 = 1; s0 <= N; s0++) {
     const seed = val('seed', 'c') + s0, R = dice(s0), hits = []; let W = null, own = {}, n = 0, m = 0, t = 0, help = 0;

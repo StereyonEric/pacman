@@ -171,7 +171,7 @@ EN.capPip = {
     let q = null, b = null, nb = 0, bang = null, lock = 0; for (const o of W.ents) { if (o.dead) continue; if (o.t === 'fairPop') q = o; else if (o.t === 'barrel' && o.cap) b = o; else if (o.t === 'fairBomb') { nb++; if (o.red && o.st) { if (o.st < 3) lock = 1; else if (o.tm < .1) bang = o; } } }
     const mine = b && P.st === 'barrel' && P.bid === b.id; if (mine) e.shT = 0, e.sh = 1; else if (e.sh) { e.sh = 0; e.shT = P.st === 'play' && P.fly > 0 ? .8 : 0; } else if (e.shT > 0) e.shT = P.ground ? 0 : e.shT - DT;      // shT: the hero is a cannonball right now
     if (bossIdle(W, e)) { if (e.dying) { if (e.y < F - 20) { e.vy = Math.min((e.vy || 0) + 500 * DT, 260); e.y = Math.min(F - 20, e.y + e.vy * DT); } if (q) fairPopSt(q, 3); } return; }
-    if (!e.go) { e.go = 1; e.st = 0; e.tm = -.9; emit(W, 'roar', cx, e.y); }
+    if (!e.go) { e.go = 1; e.st = 0; e.tm = -1.7; emit(W, 'roar', cx, e.y); }      // the first toss of the hat waits until his name card has left the sky
     e.tm += DT; if (e.cd > 0) e.cd -= DT; if (e.st !== 2 && e.st !== 4) e.dir = faceP(e, P);
     const aim = () => { const x0 = b.x + 13, y0 = b.y + 13, dx = cx - x0, dy = e.y + 16 - y0, d = Math.hypot(dx, dy), a = Math.atan2(dx, -dy) * 180 / Math.PI; b.a = toward(b.a, a, 260 * DT); b.ft = d / FPIP.v + .08; q.ang = b.a; };
     const stride = (tx, v) => { const s = clamp(tx - cx, -1, 1); e.vx = toward(e.vx, s * v, 320 * DT); e.x = clamp(e.x + e.vx * DT, l - 11, r + 7); };

@@ -184,7 +184,7 @@ function stepCombo(W) {
 // ---------------------------------------------------------------- box bonking & breaking
 function breakTile(W, c, r, how) {
   const i = i_(W, c, r), t = W.tiles[i];
-  if (t !== BRICK && t !== CRACK) return 0;
+  if (c < 0 || c >= W.w || t !== BRICK && t !== CRACK) return 0;
   setT(W, i, AIR); W.score += 50; emit(W, 'brick', c * T + 8, r * T + 8, { how, crack: t === CRACK });
   bumpAbove(W, c, r); return 1;
 }
@@ -220,7 +220,7 @@ function hurt(W, src, fromX) {
   W.hits++; W.combo = 0; W.comboT = 0; W.streak = 0;
   if (P.pow) { emit(W, 'hurt', P.x + 5, P.y + 8, { lost: P.pow, src }); if (W.ch.grip && !P.grip) P.grip = 1; else { P.pow = null; P.grip = 0; } }
   else { P.hp--; emit(W, 'hurt', P.x + 5, P.y + 8, { hp: P.hp, src }); if (P.hp <= 0) { if (!W.wind2) return die(W, src); W.wind2 = 0; P.hp = 1; emit(W, 'wind2', P.x + 5, P.y + 8); } }
-  P.inv = W.assist ? 2.6 : 1.6; P.dashT = 0; P.pound = 0; P.vy = -190 * P.grav; P.vx = (fromX !== undefined ? sgn(P.x + 5 - fromX) || 1 : -P.face) * 120; P.lock = .22; P.ground = 0; P.ride = 0; P.cut = 0;
+  P.inv = W.assist ? 2.6 : 1.6; P.dashT = 0; P.pound = 0; P.fly = 0; P.vy = -190 * P.grav; P.vx = (fromX !== undefined ? sgn(P.x + 5 - fromX) || 1 : -P.face) * 120; P.lock = .22; P.ground = 0; P.ride = 0; P.cut = 0;
   return 1;
 }
 function die(W, src) {
@@ -495,12 +495,15 @@ function stepSpecial(W, P, inp, pr) {
       P.x = P.tx; P.y = P.ty + (P.td === 'D' ? 16 : 0); P.sx = P.x; P.sy = P.ty; P.px = P.x; P.py = P.y; warpWall(W, P); if (W.rise && W.rise.on && riseAt(W, P.x)) W.rise.y = Math.max(W.rise.y, P.ty + 15 + 5 * T);      // no door leads straight into the rising heat
       emit(W, 'warped', P.x, P.y);
     } else if (P.sT < .84) { if (P.td === 'D') P.y = Math.max(P.ty, P.y - 40 * DT); }
-    else { P.st = 'play'; P.warped = 0; P.y = P.ty; P.vx = P.vy = 0; P.inv = Math.max(P.inv, .5); P.ground = 1; }
+    else { P.st = 'play'; P.warped = 0; P.y = P.ty; P.vx = P.vy = 0; P.inv = Math.max(P.inv, .5); shield(W, 64); P.ground = 1; }
     return;
   }
   if (P.st === 'barrel') return stepBarrel(W, P, pr);
   if (P.st === 'launch') { P.x = P.fx; P.y = P.fy; if (P.sT > .32 || (inp & IN.J && P.sT > .1)) { P.st = 'play'; P.vx = P.tx; P.vy = P.ty; P.lock = P.tl; P.dashN = dashMax(W); P.jets = 1; P.jumping = 0; P.cut = 0; P.ground = 0; addCombo(W, 'launch', P.x + 5, P.y + 8, 100, 4); emit(W, 'launch', P.x + 5, P.y + 8, { vx: P.vx, vy: P.vy }); } return; }
-  if (P.st === 'win') { P.vy += 700 * DT; P.vx = toward(P.vx, W.L.def.boss || P.sT > .5 ? 0 : 70, 400 * DT); moveX(W, P, P.vx * DT); if (moveY(W, P, P.vy * DT) > 0) { P.vy = 0; P.ground = 1; } else P.ground = 0; return; }
+  if (P.st === 'win') {                              // whoever has won sinks no more: quicksand, lava and the open bottom of the map bear him up, and he celebrates on top
+    const soft = d => { const k = tAt(W, Math.floor((P.x + 5) / T), Math.floor((P.y + d) / T)); return k === QSAND || k === LAVA; }, low = P.y + 15 - (W.h - 1) * T, up = soft(10) || low > 4, on = up || soft(14) || low >= 0;
+    P.vx = toward(P.vx, W.L.def.boss || P.sT > .5 ? 0 : 70, 400 * DT); moveX(W, P, P.vx * DT); P.vy = up ? -60 : on ? 0 : P.vy + 700 * DT; if (moveY(W, P, P.vy * DT) > 0) { P.vy = 0; P.ground = 1; } else P.ground = on ? 1 : 0; return;
+  }
 }
 function winStage(W, secret, h) {
   if (W.state !== 'play') return;
@@ -511,6 +514,8 @@ function winStage(W, secret, h) {
 }
 
 // ---------------------------------------------------------------- main step
+// who steps out among foes that could not be seen before (a door, a portal, a lantern) has a moment to look
+function shield(W, d) { const P = W.P; if (P.inv < .9 && W.ents.some(e => !e.dead && Math.abs(e.x + e.w / 2 - P.x - 5) < d && Math.abs(e.y + e.h / 2 - P.y - 7) < 48 && ['foe', 'haz', 'shot'].includes(EN[e.t].kind))) P.inv = .9; }
 function stepWorld(W, inp) {
   W.t += DT; if (W.state === 'play') { if (W.moved) W.time += DT; } else W.stT += DT;
   const D = W.L.def, P = W.P;
@@ -520,7 +525,7 @@ function stepWorld(W, inp) {
     if (k !== W.phase) { W.phase = k; W.phT = 9; emit(W, 'phase', P.x, P.y, { p: k }); }
   }
   if (W.bloomT > 0) { W.bloomT -= DT; if (W.bloomT <= 0) { W.bloomT = 0; emit(W, 'bloomEnd', P.x, P.y); } }
-  if (W.calm && inp) { W.calm = 0; if (P.inv < .9 && W.ents.some(e => !e.dead && Math.abs(e.x + e.w / 2 - P.x - 5) < 48 && Math.abs(e.y + e.h / 2 - P.y - 7) < 48 && ['foe', 'haz', 'shot'].includes(EN[e.t].kind))) P.inv = .9; }
+  if (W.calm && inp) { W.calm = 0; shield(W, 48); }
   if (W.rise && !W.calm && riseAt(W, P.x)) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && P.st !== 'bubble' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : far < 5.5 * T ? .4 : 1) * DT); } }
   if (W.wall && !W.calm) { const V = W.wall; if (!V.on) { if (P.x > V.trig) { V.on = 1; V.x = Math.max(V.x, P.x - 13 * T); emit(W, 'wallStart', P.x, P.y); } } else if (P.st === 'play') { const far = P.x - V.x; V.x = Math.min(V.to, V.x + V.spd * (far > 9.5 * T ? 2.4 : far < 7 * T ? .45 : 1) * DT); } }
   P.px = P.x; P.py = P.y; P.rvy = 0;

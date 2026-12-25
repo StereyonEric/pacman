@@ -162,7 +162,7 @@ stage('8-1', {
 #######............###.........................#################`, { Z: ['laser', { d: 'D', per: 3, on: 3 }] }],
   ],
   rooms: {
-    vault: { dark: .4, fill: '#', main: [
+    vault: { name: 'The Shifting Vault', dark: .4, fill: '#', main: [
       // — the vault: each door is shut while its walkway exists — leap, and go through as it opens
       [`
 ##................2.......1.......##
@@ -326,7 +326,7 @@ stage('8-3', {
 ###########################..############################################`, { A: ['sign', { s: 'Push Up to step through a door' }], D: ['door', { name: 'd0', to: 'vale' }], E: ['door', { name: 'crown' }], Z: ['laser', { d: 'D', per: 2.6, on: 1, ph: 0 }], Y: ['laser', { d: 'D', per: 2.6, on: 1, ph: 2.05 }], X: ['laser', { d: 'D', per: 2.6, on: 1, ph: 1.5 }], W: ['laser', { d: 'D', per: 2.6, on: 1, ph: .95 }] }],
   ],
   rooms: {
-    frost: { theme: 'frost', main: [
+    frost: { name: 'Seven: Ice', theme: 'frost', main: [
       // — VII frost — one long sled run beneath the icicles; let the lip throw you
       [`
 ............#########################..........
@@ -354,7 +354,7 @@ stage('8-3', {
 ###################......##############...#####
 ###################......##############...#####`, { D: ['door', { name: 'frost' }], E: ['door', { name: 'w2', to: 'crown' }] }],
     ] },
-    clock: { theme: 'clock', main: [
+    clock: { name: 'Six: Clockwork', theme: 'clock', main: [
       // — VI clock — two great wheels, then statues that hold still only while you look at them
       [`
 .................................V.............
@@ -378,7 +378,7 @@ stage('8-3', {
 ######..................................#######
 ######..................................#######`, { D: ['door', { name: 'clock' }], E: ['door', { name: 'k2', to: 'frost' }], W: ['gear', { r: 4, n: 4, sp: .85, pw: 3 }], V: ['pendulum', { len: 6, sp: 1.7, am: .8 }] }],
     ] },
-    reef: { theme: 'reef', dark: .25, main: [
+    reef: { name: 'Five: Tide', theme: 'reef', dark: .25, main: [
       // — V reef — seas hung up in bowls: dive in, breach out. The last bowl leaks
       [`
 .....................+.........................
@@ -398,7 +398,7 @@ stage('8-3', {
 ..............................#####............
 ..............................#####............`, { D: ['door', { name: 'reef' }], E: ['door', { name: 'r2', to: 'clock' }], J: ['jelly', { ay: 1.2, sp: 1.6 }] }],
     ] },
-    forge: { theme: 'forge', fill: '#', main: [
+    forge: { name: 'Four: Fire', theme: 'forge', fill: '#', main: [
       // — IV forge — the press falls, then climbs: ride it
       [`
 #...................................#
@@ -422,7 +422,7 @@ stage('8-3', {
 #########LLL#########################
 #####################################`, { D: ['door', { name: 'forge' }], E: ['door', { name: 'f2', to: 'reef' }], K: ['skipper', { hgt: 4, per: 2.4 }], A: ['sign', { s: 'Ride the press up!' }] }],
     ] },
-    sky: { theme: 'sky', main: [
+    sky: { name: 'Three: Wind', theme: 'sky', main: [
       // — III sky — ride the lifts, dive through the falling air between them
       [`
 ...............,,..............................
@@ -446,7 +446,7 @@ stage('8-3', {
 ..........uuu.....uuuu...........uuuuuu........
 ..........uuu.....uuuu...........uuuuuu........`, { D: ['door', { name: 'sky' }], E: ['door', { name: 's2', to: 'forge' }], R: ['chain', { n: 2, sp: 2 }] }],
     ] },
-    cave: { theme: 'cave', fill: '#', main: [
+    cave: { name: 'Two: Crystal', theme: 'cave', fill: '#', main: [
       // — II cave — a low ceiling asks for a soft bounce, the well beyond for a hard one, and the last chime throws you
       [`
 #....d.....................vvvv.....#
@@ -473,7 +473,7 @@ stage('8-3', {
 #####################################
 #####################################`, { D: ['door', { name: 'cave' }], E: ['door', { name: 'c2', to: 'sky' }], A: ['sign', { s: 'Hold Jump to bounce higher' }], Q: ['spring', { vx0: 235, pw: .72 }] }],
     ] },
-    vale: { theme: 'vale', main: [
+    vale: { name: 'One: Green', theme: 'vale', main: [
       // — I vale — buds that bloom only while you hurry; the second grows on the leaves of the first
       [`
 ..............................*......

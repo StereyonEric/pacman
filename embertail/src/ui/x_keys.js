@@ -10,7 +10,7 @@ for (const [k, p] of Object.entries({
 })) if (!UII[k]) UII[k] = p;
 
 // ---------------------------------------------------------------- the key table: pick a cap, press a key
-const KEYSN = { L: ['Left'], R: ['Right'], U: ['Up', 'doors, climbing'], D: ['Down', 'duck, sled, pound'], J: ['Jump', 'hold to go higher'], A: ['Dash', 'hold to sprint'], F: ['Power'], pause: ['Pause'], again: ['Last lantern', 'back to the checkpoint'], full: ['Full screen'], mute: ['Sound on or off'] };
+const KEYSN = { L: ['Left'], R: ['Right'], U: ['Up', 'doors, climbing'], D: ['Down', 'duck, sled, pound'], J: ['Jump', 'hold to go higher'], A: ['Dash', 'hold to sprint'], F: ['Power'], pause: ['Pause'], again: ['Last lantern', 'hold to go back to it'], full: ['Full screen'], mute: ['Sound on or off'] };
 const keysCap = c => { const ar = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[c]; return ar ? uiIcon(ar) : uiEsc(Input.keyName(c)); };
 uiO.keys = {
   a: '', i: 0,
@@ -54,10 +54,12 @@ uiS.keys = { html: () => '', frame() {} };
 { const go = UI.go; UI.go = function (n, d) { if (n === 'keys') { this.open('keys', d); return; } return go.call(this, n, d); }; }
 // "Controls" in the pause menu means the touch buttons on a phone and the keys on a laptop
 { const open = UI.open; UI.open = function (n, d) { const q = UIZ.stack[UIZ.stack.length - 1]; return open.call(this, n === 'layout' && Input.kind !== 'touch' && q && q.name === 'pause' ? 'keys' : n, d); }; }
+// the map's footer names the caps of this keyboard (Q E are A E in France), or the pair that always works when those two have another job
+if (uiS.map) { const h = uiS.map.html; uiS.map.html = function (d) { Input.binds(); const m = INPV.kmap, n = m.KeyQ || m.KeyE ? 'PgUp PgDn' : Input.keyName('KeyQ') + ' ' + Input.keyName('KeyE'); return h.call(this, d).replaceAll('<b>Q E</b>', `<b>${uiEsc(n)}</b>`); }; }
 // Settings: a row that leads here, unless the settings page brings its own; it comes first when a keyboard is in use
 if (uiO.settings && uiO.settings.body) {
   const body = uiO.settings.body; uiO.settings.body = function () {
-    body.call(this); const b = document.getElementById('uiSetB'); if (uiSet.tab !== 'controls' || !b) return; const q = b.querySelector('[data-a$=":keys"]'), o = q && q.closest('.opt'); if (o && Input.kind !== 'touch') b.prepend(o); if (q) return;
+    body.call(this); const b = document.getElementById('uiSetB'); if (uiSet.tab !== 'controls' || !b) return; if (Input.kind !== 'touch') { const e = b.querySelector('[data-a="tog:sprint"]'), t = e && e.closest('.opt').querySelector('.lb span'); if (t) t.textContent = 'For the touch buttons: one tap on Dash keeps Cinder sprinting'; } const q = b.querySelector('[data-a$=":keys"]'), o = q && q.closest('.opt'); if (o && Input.kind !== 'touch') b.prepend(o); if (q) return;
     b.insertAdjacentHTML(Input.kind === 'touch' ? 'beforeend' : 'afterbegin', `<div class="opt"><div class="lb"><b>Keyboard</b><span>Put any action on any key</span></div>${uiBtn('open:keys', 'keyb', 'Keys')}</div>`);
   };
 }
@@ -80,13 +82,13 @@ function keysLines(s, key) {                       // tightest box with the fewe
 // the words wait until doors, lamp posts and rails are painted, so that none of them stands in the text; foes and Cinder still pass in front
 const keysQ = [], keysOut = g => { for (const [S, X, Y, k, o, bw, bh] of keysQ) { g.save(); g.globalAlpha = Math.min(1, o * 1.3); g.translate(X, Y); g.scale(k, k); put(g, S, -bw / 2 - 4, -bh - 9); g.restore(); } keysWas.push(...keysQ); keysQ.length = 0; }, keysWas = [];
 if (DRAW.sign) {
-  const front = Tiles.front; Tiles.front = (g, W, th) => { front(g, W, th); for (const q of keysWas) { const [, X, Y, , , bw, bh] = q; if ([-.5, -.25, 0, .25, .5].some(k => Tiles.veil(W, X + bw * k, Y - 6) > .05 || Tiles.veil(W, X + bw * k, Y - bh + 4) > .05)) keysQ.push(q); } keysWas.length = 0; if (keysQ.length) { keysOut(g); keysWas.length = 0; } };       // a false wall beside a sign does not cover its words
+  const front = Tiles.front; Tiles.front = (g, W, th) => { front(g, W, th); for (const q of keysWas) { const [, X, Y, , , bw, bh] = q; if (Tiles.crossed(W, X - bw / 2, Y - bh, X + bw / 2, Y) || [-.5, -.25, 0, .25, .5].some(k => Tiles.veil(W, X + bw * k, Y - 6) > .05 || Tiles.veil(W, X + bw * k, Y - bh + 4) > .05)) keysQ.push(q); } keysWas.length = 0; if (keysQ.length) { keysOut(g); keysWas.length = 0; } };       // neither a false wall beside a sign nor a border of odd gravity covers its words
   for (const t in DRAW) if (EN[t] && ORDER[EN[t].kind] > 3) { const f = DRAW[t]; DRAW[t] = (g, ...a) => { if (keysQ.length && g !== NOG && !(a[0] && (a[0].dead || a[0].ko))) keysOut(g); f(g, ...a); }; }
   const hero = Hero.draw; Hero.draw = function (g, ...a) { if (keysQ.length) keysOut(g); return hero.call(this, g, ...a); };
   const post = DRAW.sign, bare = { t: 'sign', id: 0, s: '', k: '' }, ez = { id: '' }; DRAW.sign = (g, e, W, x, y, t) => {
     g.save(); bare.id = e.id; bare.x = e.x; bare.y = e.y; post(g, bare, W, x, y, t); g.restore(); if (!e.s) return;
-    const P = W.P || {}, cx = x + 8, on = P.st === 'play' && Math.abs(P.x + 5 - cx) < 68 && Math.abs(P.y + 8 - y) < 76 ? 1 : 0; ez.id = 'k' + e.id; const o = objEase(W, ez, on, 11); if (o < .03) return;
-    const kd = Input.kind, txt = /\ban arrow\b/.test(e.s) ? kd === 'pad' ? 'Push the left stick to run' : e.s.replace(/\ban arrow\b/, '{L} {R}') : kd !== 'touch' && e.k || e.s, key = 'sk' + kd + INPV.kv + (kd === 'key' ? Input.keyFor('J') + Input.keyFor('A') + Input.keyFor('F') : inpPS()) + hudFontOk + txt, L = keysLines(txt, key), lh = 11, bw = L.w + 16, bh = L.l.length * lh + 8;
+    const P = W.P || {}, cx = x + 8, on = P.st === 'play' && W.arena !== 1 && Math.abs(P.x + 5 - cx) < 68 && Math.abs(P.y + 8 - y) < 76 ? 1 : 0; ez.id = 'k' + e.id; const o = objEase(W, ez, on, 11); if (o < .03) return;
+    const kd = Input.kind, txt = /\ban arrow\b/.test(e.s) ? kd === 'pad' ? 'Push the left stick to run' : e.s.replace(/\ban arrow\b/, '{L} {R}') : kd !== 'touch' && e.k || e.s, key = 'sk' + kd + INPV.kv + (kd === 'key' ? Input.keyFor('U') + Input.keyFor('J') + Input.keyFor('A') + Input.keyFor('F') : inpPS()) + hudFontOk + txt, L = keysLines(txt, key), lh = 11, bw = L.w + 16, bh = L.l.length * lh + 8;
     const S = spr(key, bw + 8, bh + 14, g => {
       g.translate(4, 4); objR(g, 0, 0, bw, bh, 6); objS(g, '#ffd27a', 2.6); objP(g, bw / 2 - 4.5, bh - 1, bw / 2, bh + 5.4, bw / 2 + 4.5, bh - 1); objS(g, '#ffd27a', 2.6); objF(g, '#1b1230'); objR(g, 0, 0, bw, bh, 6); objF(g, objG(g, 0, 0, 0, bh, '#2c2048', '#1b1230')); g.textBaseline = 'middle';
       L.l.forEach((ln, i) => { const y0 = 4 + lh * (i + .5), x0 = (bw - ln.w) / 2; for (const [w, wx] of ln) for (const [q, a, px] of w.ps) { if (q === null) { g.save(); g.translate(x0 + wx + px, y0 - KEYSH / 2 - .2); hudCtl(g, a, KEYSH); g.restore(); } else { g.font = KEYSC[a] ? KEYSF : KEYSF0; g.fillStyle = KEYSC[a] || '#fff6e0'; g.fillText(q, x0 + wx + px, y0 + .3); } } });

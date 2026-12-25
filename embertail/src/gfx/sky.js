@@ -16,7 +16,7 @@ const SKY_EXT = 80;                                                        // sp
 const skyMod = (a, n) => ((a % n) + n) % n;
 const skyRng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 // vertical gradient from absolute [y,colour] stops
-const skyG = (g, ...c) => { const a = c[0][0], b = c[c.length - 1][0], r = g.createLinearGradient(0, a, 0, b); for (const [y, q] of c) r.addColorStop((y - a) / (b - a), q); return r; };
+const skyG = (g, ...c) => { const a = c[0][0], b = c[c.length - 1][0], r = g.createLinearGradient(0, a, 0, b); for (const [y, q] of c) r.addColorStop(clamp((y - a) / (b - a), 0, 1), q); return r; };      // in a very wide, low window the sky begins below its first colours
 // soft squashable blob
 function skyBlob(g, x, y, r, col, a, sy = 1) { g.save(); g.translate(x, y); g.scale(1, sy); const q = g.createRadialGradient(0, 0, 0, 0, 0, r); q.addColorStop(0, rgba(col, a)); q.addColorStop(.35, rgba(col, a * .55)); q.addColorStop(.7, rgba(col, a * .14)); q.addColorStop(1, rgba(col, 0)); g.fillStyle = q; g.fillRect(-r, -r, r * 2, r * 2); g.restore(); }
 // smooth periodic height line: sum of integer harmonics, so strips tile seamlessly
@@ -386,7 +386,8 @@ function* skyBuild(S) {
     const c = mkCanvas(L.p * s * L.r, (L.y1 - L.y0) * s * L.r), q = c.getContext('2d'); q.scale(c.width / L.p, c.height / (L.y1 - L.y0)); q.translate(0, -L.y0); yield* L.paint(q, L, skyRng(101 * ++n)); L.op = skySolid(L, c); L.cv = c; L.t0 = V.t - (S.first ? 9 : 0); yield;
   }
   // everything that lives in this sky, played to a painter that paints nothing: its pictures are ready before the land is entered
-  const try_ = f => { const n = V.lights.length; try { f(); } catch (e) {} V.lights.length = n; }; skyVig(S.key, SKYV[S.key], .09, .46); try_(() => skyNear(NOG, S)); yield;
+  const try_ = f => { const n = V.lights.length; try { f(); } catch (e) {} lightsWarm(n); }; skyVig(S.key, SKYV[S.key], .09, .46); try_(() => skyNear(NOG, S)); yield;
+  if (S.D.tall) for (let i = 0; i < 6; i++) { try_(() => S.D.tall(NOG, i, i >> 1, 0, 0, hash2(i, 3), hash2(i + 91, 3), SKY.t + i)); if (i & 1) yield; }
   for (const d of [0, 2.3, 5.1, 9.7]) { for (const L of S.L) if (L.live) { try_(() => L.live(NOG, L, SKY.t + d, S)); yield; } try_(() => SKYF[S.key](NOG, SKY.t + d)); yield; }
 }
 // from which height down is a strip solid from edge to edge? What lies behind that need not be painted
@@ -398,6 +399,13 @@ let skyNz = null; function skyNoise() { if (skyNz) return skyNz; skyNz = mkCanva
 function skySet(key) {
   let S = SKY.sets.get(key); if (!S) { S = { key, s: V.s, vw: V.vw, vh: V.vh, th: THEMES[key], D: SKYD[key], base: null, done: 0, first: 1, L: SKYD[key].layers.map(l => ({ p: 1e4, y0: 0, y1: 216, k: 0, v: 0, m: 1e9, d: 0, r: .5, X: 0, Y: 0, t0: 0, cv: null, pts: [], ...l })) }; S.job = skyBuild(S); SKY.sets.set(key, S); if (SKY.sets.size > 3) { let o; for (const q of SKY.sets.values()) if (q !== S && (!o || q.u < o.u)) o = q; SKY.sets.delete(o.key); } }
   S.u = V.t; return S;
+}
+// the other lands of this stage, at most two, whose skies are painted while Cinder is still on the way there: first those behind the nearest ways out of this room, then any that are left
+const SKYA = { L: null, a: null, ex: [], k: ['', ''] };
+function skyAhead(W, key) {
+  const L = W.L, a = areaAt(W, W.P.x), A = SKYA, land = b => b.def.theme || L.def.theme, way = e => (e.t === 'pipe' || e.t === 'door') && e.name; if (A.L !== L || A.a !== a) {
+    A.L = L; A.a = a; A.ex = []; for (const e of L.ents) if (e.to && (e.t === 'pipe' || e.t === 'door') && e.x >= a.l && e.x < a.r) { const q = L.ents.find(o => way(o) && o.name === e.to); if (q) A.ex.push([e.x, land(areaAt(W, q.x))]); } for (const b of L.areas) A.ex.push([1e9, land(b)]); }
+  A.k[0] = A.k[1] = ''; for (let i = 0; i < 2; i++) { let m = 2e9; for (const [x, k] of A.ex) { const d = Math.abs(x - W.P.x); if (d < m && k !== key && k !== (i ? A.k[0] : '') && SKYD[k]) { m = d; A.k[i] = k; } } }
 }
 function skyWork(S, ms) { const t = performance.now(); do { if (S.job.next().done) { S.done = 1; S.job = null; break; } } while (performance.now() - t < ms); S.first = 0; }
 const skyKey = th => { for (const k in THEMES) if (THEMES[k] === th) return k; return 'vale'; };
@@ -484,7 +492,7 @@ const Sky = {
   clear() { for (const [k, S] of SKY.sets) if (Math.abs(S.vw - V.vw) > 6 || Math.abs(S.vh - V.vh) > 4 || V.s > S.s * 1.3 || V.s < S.s * .4) SKY.sets.delete(k); },
   back(g, W, th, dt) {
     skyView(W, W ? 0 : SKY.x, W ? V.t : SKY.t); const S = skySet(skyKey(th));
-    if (!S.done) skyWork(S, S.first ? 60 : 3); else if (W) { let n = 0, seen = S.key; for (const a of W.L.areas) { const k = a.def.theme || W.L.def.theme; if (!SKYD[k] || seen.includes(k)) continue; seen += k; if (++n > 2) break; const q = skySet(k); if (!q.done) { skyWork(q, 1.5); q.first = 1; break; } } }   // warm up (at most two) other rooms of this stage
+    if (!S.done) skyWork(S, S.first ? 60 : 3); else if (W) { skyAhead(W, S.key); for (let i = 0; i < 2; i++) { const k = SKYA.k[i]; if (!k) break; if (i && !SKY.sets.has(k) && SKY.sets.size > 2) break; const q = skySet(k); if (!q.done) { skyWork(q, V.dt > .012 ? 3 : 1.5); q.first = 1; break; } } }
     skyScene(g, S); const q = W && SKYD[S.key] && SKYD[S.key].sun; if (q) light(V.x + q[0] * V.vw / V.zoom, V.y + (q[1] + SKY.sy) / V.zoom, 74, '#000000', .8);   // the sun outshines a stage's gloom
   },
   front(g, W, th, dt) {

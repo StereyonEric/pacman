@@ -284,7 +284,11 @@
     }
   }
   // hung up when he is first drawn: by then the land has put its own props into the back wall, and his set stands in front of them
-  let hung = 0; const hang = () => { if (hung) return; hung = 1; const was = Tiles.backWall; Tiles.backWall = function (g, W, th) { if (was) was.call(this, g, W, th); if (W.L.arena) { g.save(); stageSet(g, W); g.restore(); } }; };
+  // (where the arena fits the screen exactly, zoom 1, nobody asks for a back wall: then the set is put up after the ground, cut off at the boards)
+  let hung = 0; const hang = () => {
+    if (hung) return; hung = 1; const was = Tiles.backWall, dyn = Tiles.dynamic; Tiles.backWall = function (g, W, th) { if (was) was.call(this, g, W, th); if (W.L.arena) { g.save(); stageSet(g, W); g.restore(); } };
+    Tiles.dynamic = function (g, W, th) { if (V.zoom === 1 && W.L.arena) { const A = arenaOf(W), F = fairFloorY(W); g.save(); g.beginPath(); g.rect(A.x0 + T, V.y - 9, A.x1 - A.x0 - 2 * T, F - V.y + 9); g.clip(); stageSet(g, W); g.restore(); } dyn.call(this, g, W, th); };
+  };
 
   // ---- what he throws
   DRAW.fairClub = (g, e, W, x, y, t) => {

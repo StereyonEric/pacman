@@ -835,7 +835,7 @@ stage('15-4', {
 ############^^^^####################################
 ####################################################`, { F: ['portal', { name: 'a2', to: 'a', d: 'R' }], E: ['portal', { name: 'b2', to: 'b', d: 'L' }], k: ['shardling', { d: 1 }], n: ['knightlet', { d: -1 }], p: ['prism', { d: -1 }], Z: ['laser', { d: 'D', per: 2.8, on: 1.1 }], Y: ['laser', { d: 'D', per: 2.8, on: 1.1, ph: 2.3 }] }]] },
     // — somebody has left the light on: a mirror for pounding, a tall wardrobe above its twin (relic 3), and a berry for the nerves
-    dress: { name: 'Dressing Room', dark: .25, fill: '#', main: [[`
+    dress: { name: 'Fitting Room', dark: .25, fill: '#', main: [[`
 ##################################
 ##################################
 ####################.....#########

@@ -107,7 +107,7 @@ stage('15-5', {
 ###################################`, { s: ['seal'], Q: ['laser', { d: 'U', per: 3, on: 3 }], V: ['laser', { d: 'D', per: 3, on: 3 }], W: ['laser', { d: 'L', per: 3, on: 3 }], Z: ['laser', { d: 'R', per: 3, on: 3 }], g: ['shardling'], D: ['door', { name: 'r1', to: 'r0' }], E: ['door', { to: 'r2' }] }],
     ] },
     blue: { name: 'Blue Facet', grav: 'low', fill: '#', dark: .2, main: [
-      // — the same rose, and nothing weighs anything: once round it for the key. Two ways lead there, and one of them is always open
+      // — the same rose, and nothing weighs anything: once round it for the key. Two ways lead there, and one of them is always open. The right ray burns between two shelves: whoever drifts over there lands above it or below it, never in it
       [`
 #######################################
 ##...................................##
@@ -115,13 +115,13 @@ stage('15-5', {
 ##.n....o......s...o...o.............##
 ##XXXX...............................##
 ##..........................s........##
-##..o....f........111................##
+##..o....f........111......XXXXXXXXXX##
 ##...............2XQX2...............##
-##...............2WXZ2......o........##
+##...............2WXZ2......o..o.....##
 ##..o............2XVX2...............##
-##................111..........o.....##
-##..s........................f.......##
-##.............s...............XXXXXX##
+##................111......XXXXXXXXXX##
+##..s..........................U.....##
+##.............s.........f.....U.....##
 ##........o........o...........U.....##
 ##......................o......U.....##
 ##..D..........................U..E..##

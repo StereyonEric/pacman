@@ -2,16 +2,18 @@
 // main.js : game state machine, fixed-step loop with interpolation, rewards
 // ============================================================================
 // a rehearsal for each stage, spread over its first second or two: sprites get painted now, not when they are first needed
-const WARM2 = { check: [{ st: 1 }], brazier: [{ st: 1 }], relic: [{ ghost: 1 }], foe: [1, 2, 3, 4, 5].map(st => ({ st, tm: .3 })) };       // the other faces of a thing, drawn once each
+const WARM2 = { check: [{ st: 1 }], brazier: [{ st: 1 }], relic: [{ ghost: 1 }], letter: [0, 1, 2, 3, 4].map(i => ({ i })), foe: [1, 2, 3, 4, 5].map(st => ({ st, tm: .3 })) };       // the other faces of a thing, drawn once each
 function* warmUp(W) {
-  const seen = new Set(), P = W.P, ow = W.state, as = (e, k, f) => { if (seen.has(k)) return 0; seen.add(k); const { x, y } = P; P.x = clamp(e.x, 0, W.w * T); P.y = e.y; try { f(); } catch (q) {} finally { P.x = x; P.y = y; W.state = ow; } return 1; };   // rooms may have lands of their own: stand where the thing is
-  for (const c of ['#ffffff', '#fff0b0', '#ffb52e', '#ffcf6a', '#ffb45a', '#ffc05a', '#ffb02e', '#ffb84a', '#ff9a5a', '#ffd23f', '#ffe9a0', '#fff0a0', '#ffc040']) glowSpr(c); yield; for (const e of W.ents) {
-    const d = DRAW[e.t], K = EN[e.t].kind, a = areaAt(W, e.x), th = a.def.theme || W.L.def.theme; if (!d || K === 'boss') continue; const o = (z, n) => d(NOG, { ...e, id: -1 - seen.size, aw: 1, ...z }, W, e.x, e.y, W.t + (n || 0));
-    if (as(e, e.t + th, () => o())) yield; const more = WARM2[e.t] || (K === 'foe' || K === 'haz' ? WARM2.foe : 0); if (more && as(e, e.t, () => { for (const z of more) o(z, 1); })) yield;
-  }
+  const seen = new Set(), P = W.P, ow = W.state, as = (e, k, f) => { if (seen.has(k)) return 0; seen.add(k); const { x, y } = P, vx = V.x, vy = V.y, n = V.lights.length; P.x = clamp(e.x, 0, W.w * T); P.y = e.y; V.x = P.x - V.vw / 2; V.y = P.y - V.vh / 2; try { f(); } catch (q) {} finally { P.x = x; P.y = y; V.x = vx; V.y = vy; W.state = ow; lightsWarm(n); } return 1; };   // rooms may have lands of their own: stand where the thing is
+  for (const c of ['#ffffff', '#fff0b0', '#ffb52e', '#ffcf6a', '#ffb45a', '#ffc05a', '#ffb02e', '#ffb84a', '#ff9a5a', '#ffd23f', '#ffe9a0', '#fff0a0', '#ffc040', '#ffb04a', '#ffa040']) glowSpr(c); yield; const far = e => Math.abs(e.x - P.x) + Math.abs(e.y - P.y), E = W.ents.map(e => [far(e), e]).sort((a, b) => a[0] - b[0]), n = E.findIndex(q => q[0] > 900), all = function* (L) { for (const [, e] of L) {      // what stands nearest first
+    const d = DRAW[e.t], K = EN[e.t].kind, a = areaAt(W, e.x), th = a.def.theme || W.L.def.theme; if (!d || K === 'boss') continue; const o = (z, n) => d(NOG, { ...e, id: e.t === 'portal' ? e.id : -1 - seen.size, aw: 1, ...z }, W, e.x, e.y, W.t + (n || 0));
+    if (as(e, [e.t, th, e.n, e.r, e.w, e.h, e.g, e.d, e.secret, e.t === 'sign' ? e.id : e.t === 'portal' ? e.name : ''].join(), () => o())) yield; const more = WARM2[e.t] || (K === 'foe' || K === 'haz' ? WARM2.foe : 0); if (more && as(e, e.t === 'brazier' ? e.t + th + e.g : e.t, () => { for (const z of more) o(z, 1); })) yield;
+  } };
+  yield* all(n < 0 ? E : E.slice(0, n));
   const pw = new Set(['berry', W.L.def.power, ...Object.values(W.L.boxes)]); for (const [t, l] of [['spark', [{}]], ['item', [...pw].filter(k => k && k !== 'auto' && k !== 'coin' && k !== 'multi').map(k => ({ k }))], ['shot', ['plasma', 'frost'].filter(k => pw.has(k)).map(k => ({ k, vx: 200 }))], ['core', W.L.arena ? [{}] : []]])      // what will be thrown in later
     for (const z of l) { try { DRAW[t](NOG, { t, id: -999, x: P.x, y: P.y, w: EN[t].w, h: EN[t].h, vx: 0, vy: 0, tm: 1, dir: 1, ...z }, W, P.x, P.y, W.t); } catch (q) {} yield; }
-  yield* Tiles.tour(W); yield* FX.warm(W); for (let c = 0; c < W.w; c += CN) for (let r = 0; r < W.h; r += CN) if (!CH.has(c / CN + ',' + r / CN)) { Tiles.warm(W, c, r, CN); yield; }
+  yield* FX.warm(W); yield* Tiles.tour(W); if (n >= 0) yield* all(E.slice(n)); for (let c = 0, h = CN / 2; c < W.w; c += CN) for (let r = 0; r < W.h; r += CN) if (!CH.has(c / CN + ',' + r / CN)) {
+    const k = areaAt(W, c * T + 80).def.theme || W.L.def.theme, m = seen[k] = (seen[k] || 0) + 1; if (m > 3) Tiles.warm(W, c, r, CN); else for (let q = 0; q < 4; q++) { const a = c + (q >> 1) * h, b = r + (q & 1) * h; Tiles.warm(W, c, r, CN, a, b, a + h - 1, b + h - 1); yield; } yield; }      // the first blocks of a land bring most of its pictures: in quarters
   yield* HUD.warm(); while (CH.size + CHP.length < 20) { const c = mkCanvas(CN * T * V.s, CN * T * V.s); c.getContext('2d').clearRect(0, 0, 9, 9); CHP.push(c); yield; }      // room for the land to come
 }
 // Game.run is a side mode (ui/x_modes.js) or null for the journey. A mode builds its own worlds under the id 'run'; whatever happens there touches the purse only:
@@ -51,7 +53,7 @@ const Game = {
   finish() {
     if (this.id === 'run') { this.bank(); this.run.won(this.W); return; }
     Save.sync(); const W = this.W, id = this.id, s = Save.st(id), ms = Math.round(W.time * 1000), old = { t: s.t, s: s.s, k: s.k || 0, r: this.had, medal: Save.medal(id) };                 // relics are banked the moment they are touched: compare with what was there at the start
-    if (W.out.warp) { Save.unlock(W.out.warp); Save.d.secrets[id] = 1; this.bank(); this.W = null; Input.show(false); Save.d.last = W.out.warp; Save.write(); UI.toast('Warped to world ' + wOf(W.out.warp)); UI.go('map', { from: id, to: W.out.warp }); return; }
+    if (W.out.warp) { Save.unlock(W.out.warp); Save.d.secrets[id] = 1; this.bank(); this.W = null; Input.show(false); Save.d.last = W.out.warp; Save.write(); if (typeof Feats !== 'undefined') Feats.check(); UI.toast('Warped to world ' + wOf(W.out.warp)); UI.go('map', { from: id, to: W.out.warp }); return; }
     const timeBonus = Math.max(0, Math.round((PAR[id][2] * 1.3 - W.time) * 50)); W.score += timeBonus;
     const timed = !W.out.secret, best = timed && (!s.t || ms < s.t); if (best) { s.t = ms; Save.setGhost(id, this.rec); } s.s = Math.max(s.s, W.score); s.k = Math.max(s.k || 0, W.best); s.d = (s.d || 0) + W.deaths; const first = !s.c; s.c = 1;
     const st = Save.d.stats; st.deaths += W.deaths; st.kills += W.kills; st.time += ms / 1000; st.combo = Math.max(st.combo, W.best);
@@ -74,7 +76,7 @@ const Game = {
         const W = this.W, a = this.paused ? 1 : clamp(this.acc / DT, 0, 1), cut = this.snapCam; if (cut || !this.paused) camera(W, dt, a, cut === 1); this.snapCam = 0;       // 2: only the number of pixels changed, the view stays where it is
         drawWorld(W, a, this.paused ? 0 : dt); this.drawGhost(W); if (this.id === 'run') this.run.hud(V.g, W, dt); else HUD.draw(V.g, W, dt);
         if (cut) this.last = 0;                        // a new view may take a while to paint: do not make up for that time
-        else if (this.warm && !this.paused) { const t0 = performance.now(), ms = W.t < .15 ? 6 : 1.5; try { do if (this.warm.next().done) { this.warm = null; break; } while (performance.now() - t0 < ms); } catch (x) { this.warm = null; } }
+        else if (this.warm && !this.paused) { const t0 = performance.now(), ms = W.t < .15 ? 6 : V.dt > .012 ? 3 : 1.5; try { do if (this.warm.next().done) { this.warm = null; break; } while (performance.now() - t0 < ms); } catch (x) { this.warm = null; } }
       }
     } else UI.frame(V.g, dt);
   },
@@ -95,7 +97,7 @@ const Game = {
   event(e, W) {
     if (e.t === 'box' || e.t === 'brick') tileChanged(W, Math.floor(e.x / T), Math.floor((e.y + (e.t === 'box' ? 2 : 0)) / T));
     if (e.cells) for (const i of e.cells) tileChanged(W, i % W.w, Math.floor(i / W.w));
-    if (e.t === 'respawn' || e.t === 'warped' || (e.t === 'portal' || e.t === 'echo') && (e.far || areaAt(W, e.x) !== areaAt(W, e.fx))) { this.snapCam = 1; retune(); if (e.t === 'respawn') { clearChunks(); FX.reset(); Hero.reset(); this.bank(); } AU.music(this.track()); }
+    if (e.t === 'respawn' || e.t === 'warped' || (e.t === 'portal' || e.t === 'echo') && (e.far || Math.abs(e.y - e.fy) > 240 || areaAt(W, e.x) !== areaAt(W, e.fx))) { this.snapCam = 1; retune(); if (e.t === 'respawn') { clearChunks(); FX.reset(); Hero.reset(); this.bank(); } AU.music(this.track()); }
     if (e.t === 'bossStart' || e.t === 'bossDead') AU.music(e.t === 'bossStart' ? this.track() : 'none');
     if (this.id !== 'run') {
       if (e.t === 'relic' || e.t === 'check' || e.t === 'letter' && e.all) { if (W.glyphs === 31) Save.st(this.id).g = 1; }

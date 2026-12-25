@@ -21,14 +21,14 @@ function viewProbe() { VPB = mkCanvas(160, 160); const g = VPB.getContext('2d');
 const viewAlive = () => { try { return VPB.getContext('2d').getImageData(80, 80, 1, 1).data[3] > 0; } catch (e) { return false; } };
 function viewLost() { V.lost = 0; viewProbe(); clearCaches(); CHP.length = 0; LB = LC = null; SKY.sets.clear(); skyNz = null; Tiles.lost(); HUDV.c.clear(); uiM.spr.clear(); hudMg = objSignG = null; V.g.imageSmoothingQuality = 'medium'; }
 function resizeView() {
-  const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight), dpr = Math.max(.5, Math.min(devicePixelRatio || 1, 3, V.big || Math.sqrt(4.6e6 / (cw * ch))) * V.q);        // never more pixels than a phone paints, however large the window
+  const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight), dpr = Math.max(.5, Math.min(devicePixelRatio || 1, 3, Math.sqrt((V.big ? 9e6 : 4.6e6) / (cw * ch))) * V.q);        // never more pixels than a phone paints, however large the window; Ultra: a whole 4K screen, not more (at 5K its pictures would take 1.5 GB)
   const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
   if (V.cv.width !== w || V.cv.height !== h) { V.cv.width = w; V.cv.height = h; }
   V.cw = cw; V.ch = ch; V.dpr = dpr;
   V.vh = VIEW_H; V.vw = VIEW_H * cw / ch; if (V.vw < 432) { V.vw = 432; V.vh = Math.min(432 * ch / cw, 300); V.vw = V.vh * cw / ch; } if (V.vw < 260) { V.vw = 260; V.vh = 260 * ch / cw; }      // a squarer window (laptop, tablet) sees as far ahead as a phone, and more sky above
   if (V.vw > 560) { V.vw = 560; V.vh = 560 * ch / cw; }
   // a tile is a whole number of device pixels: tile blocks are copied 1:1 (sharp, no seams, no mipmaps), what is seen of the world changes by less than 1%
-  const s = Math.max(1, Math.round(w / V.vw * T)) / T; V.vw = w / s; V.vh = h / s; if (Math.abs(s - V.s) > 1e-6) { V.s = s; clearCaches(); }
+  const s = Math.max(1, Math.round(w / V.vw * T)) / T; V.vw = w / s; V.vh = h / s; if (Math.abs(s - V.s) > 1e-6) { V.s = s; clearCaches(); } else Sky.clear();
   V.g.imageSmoothingQuality = 'medium';
 }
 // ---------------------------------------------------------------- sprite cache
@@ -51,6 +51,8 @@ const glowSpr = col => spr('glow' + col, 64, 64, g => { const r = g.createRadial
 function glow(g, x, y, r, col, a = 1) { const o = g.globalAlpha, c = g.globalCompositeOperation; g.globalAlpha = o * a; g.globalCompositeOperation = 'lighter'; g.drawImage(glowSpr(col).cv, x - r, y - r, r * 2, r * 2); g.globalAlpha = o; g.globalCompositeOperation = c; }
 // register a light for this frame (punches a hole in darkness + adds coloured glow)
 function light(x, y, r, col, a = 1) { const z = V.rz || V.zoom; if (x + r < V.x || x - r > V.x + V.vw / z || y + r < V.y || y - r > V.y + V.vh / z) return; V.lights.push(x, y, r, col, a); }
+
+const lightsWarm = n => { for (let i = n + 3; i < V.lights.length; i += 5) glowSpr(V.lights[i]); V.lights.length = n; };      // after a rehearsal: the lights it asked for from the n-th on are not wanted, only their colours
 
 // ---------------------------------------------------------------- terrain chunks
 const CN = 10, CH = new Map(), CHP = [];          // chunk size in tiles, painted chunks, spare canvases (4 MB each at DPR 3: reuse, never churn)
@@ -75,16 +77,28 @@ function tileChanged(W, c, r) {
   }
 }
 function drawChunks(g, W) {
-  const n = CN * T, x0 = Math.floor(V.x / n), x1 = Math.floor((V.x + V.vw / V.zoom) / n), y0 = Math.floor(V.y / n), y1 = Math.floor((V.y + V.vh / V.zoom) / n);
+  const n = CN * T, x0 = Math.floor(V.x / n), y0 = Math.floor(V.y / n); let x1 = Math.floor((V.x + V.vw / V.zoom) / n), y1 = Math.floor((V.y + V.vh / V.zoom) / n);
   // place chunks on whole device pixels (shared edges computed once) so no hairline seams appear
   const k = V.s * V.zoom, X = c => Math.round((c * n - V.x) * k), Y = r => Math.round((r * n - V.y) * k); g.setTransform(1, 0, 0, 1, 0, 0);
+  if (x1 > x0 && X(x1) >= V.cv.width) x1--; if (y1 > y0 && Y(y1) >= V.cv.height) y1--;         // rounding let in a row of which not one pixel shows
   const q = g.imageSmoothingQuality; g.imageSmoothingQuality = 'low';       // no mipmaps of 4 MB pictures that are shown at their own size
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const cv = chunk(W, x, y).cv; if (V.zoom === 1) g.drawImage(cv, X(x), Y(y)); else g.drawImage(cv, X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y)); }
   g.imageSmoothingQuality = q; worldXf(g);
   // paint what comes next ahead of time, a quarter chunk a frame (half a chunk at 60 Hz): the column we run towards, then the row we climb or fall towards, then their corner
-  V.cn = (x1 - x0 + 2) * (y1 - y0 + 2) + 4; const A = areaAt(W, W.P.x), nx = W.P.face > 0 ? x1 + 1 : x0 - 1, up = V.y < V.py; if (V.y !== V.py) { V.dn = up ? 0 : 1; V.py = V.y; } const ny = V.dn ? y1 + 1 : y0 - 1, R = (x, y) => {
-    if (x * n >= A.x1 || (x + 1) * n <= A.x0 || y * n >= A.y1 + camPad() || (y + 1) * n <= A.y0) return 0; const c = CH.get(x + ',' + y); if (c && !c.l) { c.u = V.t; return 0; } chunk(W, x, y, 1); if (V.dt > .012) chunk(W, x, y, 1); return 1; };
-  for (let y = y0; y <= y1; y++) if (R(nx, y)) return; for (let x = x0; x <= x1; x++) if (R(x, ny)) return; R(nx, ny);
+  V.cn = (x1 - x0 + 2) * (y1 - y0 + 3) + 4; const A = areaAt(W, W.P.x), nx = W.P.face > 0 ? x1 + 1 : x0 - 1, up = V.y < V.py; if (V.y !== V.py) { V.dn = up ? 0 : 1; V.py = V.y; } const ny = V.dn ? y1 + 1 : y0 - 1, R = (x, y, a = A) => {
+    if (x * n >= a.x1 + 9 || (x + 1) * n <= a.x0 - 9 || y * n >= a.y1 + camPad() + 9 || (y + 1) * n <= a.y0 - 9) return 0;       /* 9: a shake looks that far over the edge */ const c = CH.get(x + ',' + y); if (c && !c.l) { c.u = V.t; return 0; } chunk(W, x, y, 1); if (V.dt > .012) chunk(W, x, y, 1); return 1; };
+  for (let y = y0; y <= y1; y++) if (R(nx, y)) return; for (let x = x0; x <= x1; x++) if (R(x, ny)) return; if (R(nx, ny)) return;
+  // then the land behind the door or portal close by: stepping through must not cost a dozen blocks at once
+  const o = landing(W); if (o) { const a = areaAt(W, o.x), w = V.vw, h = V.vh, pad = camPad(), X0 = clamp(o.x + 5 + W.P.face * 22 - w * .47, a.x0, Math.max(a.x0, a.x1 - w)), Y0 = a.y1 + pad - a.y0 <= h ? a.y1 + pad - h : clamp(o.y + 8 - h * .6, a.y0, a.y1 + pad - h);
+  const c0 = Math.floor(X0 / n), c1 = Math.floor((X0 + w) / n), r0 = Math.floor(Y0 / n), r1 = Math.floor((Y0 + h) / n); V.cn = Math.min(48, V.cn + (c1 - c0 + 1) * (r1 - r0 + 1));
+  for (let x = c0; x <= c1; x++) for (let y = r0; y <= r1; y++) if (R(x, y, a)) return; }
+  // last the row on the other side: a spring or an updraft turns the view round at once
+  for (let x = x0; x <= x1; x++) if (R(x, V.dn ? y0 - 1 : y1 + 1)) return;
+}
+// where the door, pipe or portal close by leads to
+function landing(W) {
+  const P = W.P, E = W.ents, way = e => e.t === 'portal' ? 2 : e.t === 'pipe' || e.t === 'door' ? 1 : 0; if (P.st === 'pipe') return P.warped || P.stage ? null : { x: P.tx, y: P.ty };
+  let m = 240, q = null; for (const e of E) if (e.to && way(e)) { const d = Math.abs(e.x - P.x) + Math.abs(e.y - P.y); if (d < m) { m = d; q = e; } } if (!q) return null; for (const e of E) if (e.name === q.to && way(e) === way(q)) return e; return null;
 }
 
 // ---------------------------------------------------------------- camera
@@ -93,17 +107,17 @@ const camPad = () => V.touch ? 32 : 0;               // extra ground shown below
 function camera(W, dt, a, snap) {
   const P = W.P, px = lerp(P.px, P.x, a) + 5, py = lerp(P.py, P.y, a) + 8, [x0, x1, y0, y1] = camBounds(W);
   const pad = camPad(), ar = W.arena === 1; let tz = ar ? clamp(V.vw / (x1 - x0), .86, 1.12) : 1, zr = 2.5; V.az = tz;
-  if (ar) { const far = Math.max(.79, V.vh / Math.max(1, y1 + pad - py + 26)); if (far < tz) { tz = far; zr = 7; } }           // high above a boss the view steps back, so the floor and whoever walks there stay in the picture
+  if (ar) { let far = Math.max(.8, V.vh / Math.max(1, y1 - 16 - py + 24)); V.zh = snap || far <= (V.zh || 9) ? far : V.zh + (far - V.zh) * Math.min(1, dt * .5); far = V.zh; if (far < tz) { tz = far; zr = 5; } }           // high above a boss the view steps back, so the floor and whoever walks there stay in the picture
   V.zoom = snap || Math.abs(tz - V.zoom) < .0004 ? tz : V.zoom + (tz - V.zoom) * Math.min(1, dt * (tz < V.zoom ? zr : 1.8)); const w = V.vw / V.zoom, h = V.vh / V.zoom;
   const la = clamp(P.vx * .26 + P.face * 22, -64, 64); V.lx = snap ? la : V.lx + (la - V.lx) * Math.min(1, dt * 2.6);
   let tx = px + V.lx - w * .47;
   // vertical: re-anchor on landing, otherwise only follow near the edges
-  if (P.ground || P.swim || P.st !== 'play' || P.wall || snap) V.cy = py; else { if (py < V.cy - h * .24) V.cy = py + h * .24; if (py > V.cy + h * .06) V.cy = py - h * .06; }
+  if (P.ground || P.swim || P.st !== 'play' || P.wall || snap) V.cy = py; else { const up = P.grav < 0 ? .06 : .24, dn = .3 - up; if (py < V.cy - h * up) V.cy = py + h * up; if (py > V.cy + h * dn) V.cy = py - h * dn; }
   // look where you are going: up in a thermal, down a long fall or a fast sled run
-  const fall = !P.ground && !P.swim && P.vy > 200 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
+  const gd = P.grav < 0 ? -1 : 1, fall = !P.ground && !P.swim && P.vy * gd > 200 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
   const flw = (W.flow || W.L.flow)[clamp(Math.floor(py / T), 0, W.h - 1) * W.w + clamp(Math.floor(px / T), 0, W.w - 1)];
-  const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .3 ? h * .2 : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * 3.2);
-  V.ga = snap ? +(P.grav < 0) : (V.ga || 0) + ((P.grav < 0) - (V.ga || 0)) * Math.min(1, dt * 2.4); let ty = V.cy - h * (W.arena === 1 ? .38 : .60 - .2 * V.ga) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
+  const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .12 ? h * .26 * gd : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * (fall ? 5.5 : 3.2));
+  V.ga = snap ? +(P.grav < 0) : (V.ga || 0) + ((P.grav < 0) - (V.ga || 0)) * Math.min(1, dt * 4); let ty = V.cy - h * (W.arena === 1 ? .38 : .60 - .2 * V.ga) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
   if (P.crouch && P.sT > .5 && P.ground) ty += 26;
   if (W.arena === 1 && !snap) { let b = null; for (const e of W.ents) if (EN[e.t].hi && !e.dead) b = e; const up = b ? clamp(y1 + pad - h - b.y + 12, 0, 34) : 0; V.bu = (V.bu || 0) + (up - (V.bu || 0)) * Math.min(1, dt * 3); } else V.bu = 0;       // a boss who takes to the ceiling keeps her head in the picture
   tx = x1 - x0 <= w ? (x0 + x1 - w) / 2 : clamp(tx, x0, x1 - w);
@@ -112,8 +126,9 @@ function camera(W, dt, a, snap) {
   // a bounce off a boss or a goal leap may carry you over the top edge: under open sky the view follows, so the hero is never out of sight
   if (W.arena === 1 || y0 <= 0 && tAt(W, clamp(Math.floor(px / T), 0, W.w - 1), 0) === AIR) ty = Math.min(ty, py - 24);
   if (snap) { V.tx = V.x0 = tx; V.ty = V.y0 = ty; }
-  const kx = 1 - Math.exp(-dt * 11), ky = 1 - Math.exp(-dt * (P.vy > 250 ? 13 : 6.5));
-  V.x0 += (tx - V.x0) * kx; V.y0 += (ty - V.y0) * ky;
+  V.ky = snap ? 6.5 : (V.ky || 6.5) + ((P.vy * gd > 250 ? 13 : 6.5) - (V.ky || 6.5)) * Math.min(1, dt * 14); const kx = 1 - Math.exp(-dt * 11), ky = 1 - Math.exp(-dt * V.ky);
+  // up and down the view gathers speed within a few pictures instead of being thrown (a wall touched, a landing, a fall that begins); a long way off it hurries as before
+  let dy = (ty - V.y0) * ky; const u = V.uy || 0, m = 5400 * dt * dt; if (Math.abs(ty - V.y0) < 70 && Math.abs(dy) > Math.abs(u * dt)) dy = clamp(dy, u * dt - m, u * dt + m); V.uy = snap || !(dt > 0) ? 0 : dy / dt; V.x0 += (tx - V.x0) * kx; V.y0 += dy;
   V.trauma = Math.max(0, V.trauma - dt * 1.7); const tr = V.trauma * V.trauma * (V.noShake ? 0 : 1);
   V.sx = tr * 9 * Math.sin(V.t * 71); V.sy = tr * 9 * Math.sin(V.t * 83 + 2);
   const k = V.s * V.zoom; V.x = Math.round((V.x0 + V.sx) * k) / k; V.y = Math.round((V.y0 + V.sy) * k) / k;
@@ -151,10 +166,10 @@ function drawWorld(W, a, dt) {
   for (const e of W.ents) { const R = REACH[e.t], m = R ? Math.max(0, R(e) - 80) : 0; if (e.x + e.w + m > x0 && e.x - m < x1 && e.y + e.h + m > y0 && e.y - m < y1 || EN[e.t].kind === 'boss') vis.push(e); }
   vis.sort((p, q) => ORDER[EN[p.t].kind] - ORDER[EN[q.t].kind] || (p.t === 'sign') - (q.t === 'sign'));          // words over doors
   const de = e => { let d = DRAW[e.t]; if (!d) return; if (OWNPIC[e.t]) { const f = d; d = (...a) => { V.rz = V.zoom; V.zoom = V.az || 1; try { f(...a); } finally { V.zoom = V.rz; V.rz = 0; } }; } const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' || e.t === 'item' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
-  const tent = W.L.def.theme === 'fair';             // painted canvas walls are part of the tiles there: lanterns hang in front of them
-  let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) if (!tent || vis[i].t !== 'lamp') de(vis[i]);
+  const tent = W.L.def.theme === 'fair', hung = e => e.t === 'lamp' || e.t === 'gear' && areaAt(W, e.x).name !== 'main';             // painted canvas walls are part of the tiles there: lanterns and wheels hang in front of them
+  let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) if (!tent || !hung(vis[i])) de(vis[i]);
   for (const e of vis) if (e.t === 'snap') de(e);  // plants sit behind their pipes
-  drawChunks(g, W); if (tent) for (let k = 0; k < i; k++) if (vis[k].t === 'lamp') de(vis[k]);
+  drawChunks(g, W); if (tent) for (let k = 0; k < i; k++) if (hung(vis[k])) de(vis[k]);
   Tiles.dynamic(g, W, th);
   for (; i < vis.length; i++) if (vis[i].t !== 'snap') de(vis[i]);
   FX.draw(g, 0);

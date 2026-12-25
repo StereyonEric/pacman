@@ -81,12 +81,13 @@ Object.assign(AUD, {
     bpm: 112, bar: 20, sh: 3, root: 6, md: 1, i: { m: 'vibes', c: 'bow', a: 'box', b: 'sub', p: 'aah' }, rev: .52, dly: [5, .4, .36], ar: 66, v: { m: 1.05, c: .55, a: .5, b: 1.15, p: .45, d: .9 }, g: .54,
     D: { a: 'D ..............x..... j x.......o...........', b: 'E x...........x....... q ....x.......o...x... j x.......o.......o... D ..................x.', c: 'E x.....x.....x....... v ........x.......x... j x.o.x.o.x.o.x.o.x.o. r ..............x..x..', d: 'm x...........x....... D ......x........x....' },
     S: {
-      A: { ch: 'F#m7 | C#m7 | Dmaj7 | E | Bm7 | F#m7 | Gmaj7 | C#7sus4 C#7', m: "e a e b c' b a e z2 | e g e a b a g e z2 | c f c a b a f c z2 | g4 e2 b2 z2 | d f d a b a f d z2 | c e c a b a e c z2 | b3 a f2 d2 z2 | c2 f2 g2 ^e2 z2", b: '1-----------5-----n-', a: '0...1...2...3...2...', c: '@x-------------------' },
-      B: { ch: 'Dmaj7 | E | F#m | C#m7 | Bm7 | F#m/A | Gmaj7 | C#7', m: "f4 a2 c'4 | b4 g2 e4 | a4 f2 c'4 | b4 g2 e4 | d4 f2 b4 | a4 c'2 a4 | b4 f2 d4 | c4 ^e2 g4", b: '1-------1---5-----n-', a: '0.1.2.3.4.3.2.1.2.1.', c: '@x-----------x-------' },
-      C: { ch: 'Cmaj7 | Bm7 | Am7 | Gmaj7 | Fmaj7 | Em7 | D | C#7', m: "=g4 e2 b4 | f4 d2 a4 | e4 =c2 =g4 | d4 B2 f4 | =c4 A2 e4 | B4 =G2 d4 | f4 a2 d'4 | ^e4 g2 c'2 z2", b: '1-------------------', a: '0.1.2.3.2.1.2.3.2.1.', c: '@x-------------------' },
-      W: { ch: 'A | E/G# | F#m | C#m | D | A/C# | Bm7 | E', m: "e a e b c' b a e z2 | e g e a b a g e z2 | c f c a b a f c z2 | g4 e2 b2 z2 | d f d a b a f d z2 | c e c a b a e c z2 | b3 a f2 d2 z2 | e2 g b e'2 b2 z2", b: '1-----------5-----n-', a: '0.1.2.3.2.1.2.3.2.1.', c: '@x-------------------' },
+      A: { ch: 'F#m7 | C#m7 | Dmaj7 | E | Bm7 | F#m7 | Gmaj7 | C#7sus4 C#7', m: "e a e b c'4 z2 | e g e a b4 z2 | c f c a b2 a f c2 | g4 e2 b2 z2 | d f d a b4 z2 | c' b a2 e4 z2 | b3 a f2 d2 z2 | c2 f2 g2 ^e2 z2", b: '1-----------5-----n-', a: '0...1...2...3...2...', c: '@x-------------------' },
+      A2: { of: 'A', m: "e a e b c'4 z2 | e g e a b4 z2 | c f c b a2 c' b a2 | g2 b2 e'4 z2 | d' b d' f b4 z2 | c' a c' e a4 z2 | b2 a2 f2 d2 z2 | c'2 b2 g2 ^e2 z2" },
+      B: { ch: 'Dmaj7 | E | F#m | C#m7 | Bm7 | F#m/A | Gmaj7 | C#7', m: "f4 a2 c'4 | b6 g4 | a2 b2 c'6 | b4 g2 e2 z2 | d4 f2 b4 | c'6 a4 | b2 a2 f2 d4 | c4 ^e2 g2 z2", b: '1-------1---5-----n-', a: '0.1.2.3.4.3.2.1.2.1.', c: '@x-----------x-------' },
+      C: { ch: 'Cmaj7 | Bm7 | Am7 | Gmaj7 | Fmaj7 | Em7 | D | C#7', m: "=g4 e2 b4 | a2 f2 d2 f4 | e4 =c2 =g4 | f2 d2 B2 d4 | =c4 A2 e4 | d2 B2 =G2 B4 | d2 f2 a2 d'4 | c'4 b2 g2 z2", b: '1-------------------', a: '0.1.2.3.2.1.2.3.2.1.', c: '@x-------------------' },
+      W: { ch: 'A | E/G# | F#m | C#m | D | A/C# | Bm7 | E', m: "e a e b c'4 z2 | e g e a b4 z2 | c f c a b2 a f c2 | g4 e2 b2 z2 | d f d b a4 z2 | c' b a2 e4 z2 | b3 a f2 d2 z2 | e2 g b e'2 b2 z2", b: '1-----------5-----n-', a: '0.1.2.3.2.1.2.3.2.1.', c: '@x-------------------' },
     },
-    o: ['A d:a -c', 'A d:b u:box', 'B d:c l:glh u:vibes P:organ X', 'C d:d l:bell u:glh', 'W d:b l:box u:bell P:glass f', 'B d:c l:flute u:bell C:bow P:aah X'],
+    o: ['A d:a -c', 'A2 d:b u:box', 'B d:c l:glh u:vibes P:organ X', 'C d:d l:bell u:glh', 'W d:b l:box u:bell P:glass f', 'B d:c l:flute u:bell C:bow P:aah X'],
   },
   // The Null: the Throne's theme with a tooth knocked out of every bar. B is A turned upside down, note by note
   nul: {
@@ -234,7 +235,7 @@ Object.assign(AUD, {
     D: { a: 'k x.........x..... G ....x.......x... h x.x.x.x.x.x.x.x. y ..x..x..x..x..x.', b: 'k x.x.......x..x.. G ....x.......x... s .......o.o.....o h xxx.xxx.xxx.xxx. H ..............x.', c: 'k x...x...x...x... c ....x.......x... z ..x..x....x..x.. H ..x...x...x...x. h xxxxxxxxxxxxxxxx', d: 'E x............... e ........x....... y x..x..x.x..x..x. h ..x...x...x...x.' },
     S: {
       A: { ch: "F#m7 | G#m7 | C#m | A | Amaj7 | B | G#7 | A", m: "c3 a3 g2 | f3 d3 B2 | c3 g3 f2 | e4 z2 .e .f | g3 a2 b c'2 | b3 a2 f d2 | ^b3 d'2 ^b g2 | c'6 z2", b: '1-----1-..1--.n.', a: '0123210401232104', c: '@x..x..x.x..x..x.' },
-      B: { ch: "C#m | C#m | A | B | C#m | E | F#m | G#7", m: ".c z .c .c z .c z .e | .c z .c .c z .B z .G | .A z .A .A z .A z .c | .B z .B .B z .d z .f | .c z .c .e z .c z .g | .B z .B .e z .g z .b | .a z .f .c z .A z .c | .^B z .d .g z .f z .d", b: '1..1..1.1..1..n.', a: '0.0.1.0.2.0.1.0.', c: '@x---------------' },
+      B: { ch: "C#m | C#m | A | B | C#m | E | F#m | G#7", m: ".c z .c .c z .c z .e | g2 .f .e z .c z2 | .A z .A .A z .A z .c | f2 .e .d z .B z2 | .c z .c .e z .c z .g | b2 .a .g z .e z .g | .a z .f .c z .f z .a | .^b z .g .d z .f .g .^b", b: '1..1..1.1..1..n.', a: '0.0.1.0.2.0.1.0.', c: '@x---------------' },
       C: { ch: "E | C#m | A | G#7 | E | B | F#m | G#7", m: "g6 f2 | e6 d2 | c6 e2 | ^B6 d2 | g4 b4 | f4 d4 | c4 f2 a2 | g6 z2", b: '1-------1---1-n-', a: '0123432101234321', c: '@x---x---x---x---' },
     },
     o: ['B d:d l:stab u:chip', 'A d:a X', 'A d:b u:lead f', 'B d:c l:stab u:chip X', 'C d:a l:saw u:tape', 'B d:b l:sq u:stab f', 'A d:c l:saw u:lead X', 'C d:b l:lead u:tape X f'], lo: 1,
@@ -265,8 +266,8 @@ Object.assign(AUD, {
     D: { a: 'E x.....x.....x....... e ............x....... h x.x.x.x.x.x.x.x.x.x.', b: 'k x.....x.....x...x... s ............x...x..o h x.x.x.x.x.x.x.x.x.x. H ....x.....x.........', c: 'k x..x..x..x..x.x.x.x. G ............x....... t ......x.....x...x.xx H ..x...x...x...x...x. h xxxxxxxxxxxxxxxxxxxx', d: 'm x...........x....... e ......x.........x...' },
     S: {
       A: { ch: "Fm | Cm7 | Eb | Ab | Db | Bbm7 | C7 | Fm", m: "c2 ~a4 g2 f2 | e6 c2 e2 | B2 ~g4 f2 e2 | c6 e2 a2 | A2 ~f4 e2 d2 | d2 ~b4 a2 f2 | g4 =e2 b4 | a3 g f2 c2 z2", b: '1..1..1.....1...5.n.', a: '0.1.2.0.1.2.3.1.2.1.', c: '@x-----------x-------' },
-      B: { ch: "Ab | Eb | Db | Cm | Db | Bbm7 | Gb | C7", m: "a4 e2 c4 | g4 e2 B4 | f4 d2 a4 | e4 c2 g4 | f4 a2 d'4 | b4 d'2 b4 | b4 d'2 _g4 | c'4 b2 g4", b: '1.1.8.1.1.8.1.8.5.n.', a: '01230123012301232103', c: '@x-----------x-------' },
-      C: { ch: "Fm | Gb | Fm | Gb | Abm | A | Bbm | C7", m: "c6 f4 | d6 B4 | c6 a4 | _g6 d4 | e6 =B4 | =e6 d4 | d6 f4 | =e6 g4", b: '1-------------------', a: '0.0.1.0.2.0.3.0.2.1.', c: '@x-------------------' },
+      B: { ch: "Ab | Eb | Db | Cm | Db | Bbm7 | Gb | C7", m: "a3 b c'2 e2 a2 | g3 a b2 e2 z2 | f3 g a2 d2 f2 | e6 z .c .e .g | a3 b d'2 f2 a2 | d'3 c' b2 a2 f2 | _g3 a b2 d'2 b2 | =e2 g2 c'2 b2 g2", b: '1.1.8.1.1.8.1.8.5.n.', a: '01230123012301232103', c: '@x-----------x-------' },
+      C: { ch: "Fm | Gb | Fm | Gb | Abm | A | Bbm | C7", m: "c4 f2 a4 | _g4 d2 B2 z2 | c4 f2 c'4 | b2 _g2 d4 z2 | e4 a2 =b4 | =e4 =a2 d'4 | d'2 b2 f4 z2 | =e4 g2 c'2 z2", b: '1-------------------', a: '0.0.1.0.2.0.3.0.2.1.', c: '@x-------------------' },
     },
     o: ['A d:a -c', 'A d:b u:bell X', 'B d:c l:saw u:lead A:pluck f', 'C d:d l:ether u:glh', 'A d:c l:saw u:flute X', 'B d:b l:lead u:bell A:pluck P:aah', 'C d:c l:horn u:saw P:aah X f'],
   },

@@ -169,7 +169,7 @@ ARENAS.capRegent = [`
 ##############################
 ##############################
 ##############################`, { arena: 1, B: ['capRegent'], E: ['regthrone'] }];
-const REG_BOWLS = [[[7, 12], [15, 12], [23, 12]], [[4.5, 9], [15, 12], [25.5, 9]], [[4.5, 9], [11, 12], [19, 12], [25.5, 9]], [[4.5, 9], [8, 12], [22, 12], [25.5, 9]]], REG_BURN = [0, 14, 13];   // tile column (middle), row of the ground under it · seconds a bowl burns
+const REG_BOWLS = [[[7, 12], [15, 12], [23, 12]], [[4.5, 9], [15, 12], [25.5, 9]], [[4.5, 9], [11, 12], [19, 12], [25.5, 9]], [[4.5, 9], [8, 12], [22, 12], [25.5, 9]]], REG_BURN = [0, 17, 16];   // tile column (middle), row of the ground under it · seconds a bowl burns
 const REG_PAT = ['', 'WFW', 'CWFW'];
 EN.regthrone = { kind: 'deco' };                   // art only: the empty throne in the middle of the hall
 // a bowl. st 0 cold · 1 burning (e.tm seconds left, of e.max) · 2 sinking away (.5 s). It waits below (e.up < 0: only a glowing crack in the floor), then rises for .7 s (e.up 0..1) and can be lit
@@ -182,7 +182,7 @@ EN.regbowl = {
   hit(W, e, P) { if (e.up >= 1 && sunFire(P)) regLight(W, e); },
   shot(W, e, s) { if (e.st || e.up < 1 || s.k !== 'plasma') return 0; regLight(W, e); return 1; },
 };
-function regLight(W, e) { if (e.st || W.arena !== 1) return; const n = regLit(W) + 1; e.st = 1; e.max = e.tm = REG_BURN[clamp((bossOf(W) || {}).ph || 1, 1, 2)]; addCombo(W, 'light', e.x + 8, e.y + 6, 100, 5); emit(W, 'light', e.x + 8, e.y + 6, { n, all: 3 }); }
+function regLight(W, e) { if (e.st || W.arena !== 1) return; const n = regLit(W) + 1; e.st = 1; e.max = e.tm = REG_BURN[clamp((bossOf(W) || {}).ph || 1, 1, 2)]; addCombo(W, 'light', e.x + 8, e.y + 6, 100, 5); emit(W, 'light', e.x + 8, e.y + 6, { n, all: Math.max(3, n) }); }
 function regSnuff(W, e) { if (e.st !== 1) return; e.st = 0; e.tm = 0; emit(W, 'snuff', e.x + 8, e.y + 4); }
 const regLit = W => { let n = 0; for (const o of W.ents) if (o.t === 'regbowl' && o.st === 1) n++; return n; };
 function regSet(W, k) { const A = arenaOf(W); for (const o of W.ents) if (o.t === 'regbowl' && o.st < 2) { if (o.st === 1) emit(W, 'snuff', o.x + 8, o.y + 4); o.st = 2; o.tm = 0; } REG_BOWLS[clamp(k, 0, 3)].forEach(([c, r], i) => spawn(W, 'regbowl', A.x0 + c * T - 8, A.y0 + r * T - 18, { k: i, up: -1.7 - i * .2 })); emit(W, 'rumble', (A.x0 + A.x1) / 2, sunFloor(W)); }
@@ -215,7 +215,7 @@ EN.capRegent = {
       e.last = (e.last || 0) + 1; e.gd = 0; e.n++; e.k = k; if (k === 'W') { next(4); emit(W, 'snort', cx, e.y); } else if (k === 'F') { next(6); e.c = 0; emit(W, 'snort', cx, e.y); } else { next(7); const x = Math.max(A.x0 + T, px - 72), w = Math.min(A.x1 - T, px + 72) - x; spawn(W, 'regcurtain', x, A.y0, { w, h: F - A.y0, warn: 1.5 }); emit(W, 'rumble', x + w / 2, A.y0 + 40); }
     } else if (e.st === 1 || e.st === 2) {
       const b = W.ents.find(o => o.id === e.b); if (!b || b.st !== 1) { next(0, .3); return; }
-      if (e.st === 1) { if (glide(b.x + 8 + (cx < b.x + 8 ? -26 : 26), 88) || e.tm > 3.2) { e.dir = sgn(b.x + 8 - e.x - 15) || 1; next(2); emit(W, 'tick', b.x + 8, b.y); } }
+      if (e.st === 1) { if (glide(b.x + 8 + (cx < b.x + 8 ? -26 : 26), 80) || e.tm > 3.4) { e.dir = sgn(b.x + 8 - e.x - 15) || 1; next(2); emit(W, 'tick', b.x + 8, b.y); } }
       else if (e.tm > (ph > 1 ? .7 : .85)) { regSnuff(W, b); next(3); emit(W, 'thud', b.x + 8, b.y + 16); e.bx = b.x + 8; e.by = b.y; }
     } else if (e.st === 8) { const b = W.ents.find(o => o.id === e.b); if (!b || glide(b.x + 8, 92) || e.tm > 2.4) next(0, ph > 1 ? .2 : .35); }
     else if (e.st === 3) { if (e.tm < .15 && boxHit(P, { x: e.bx - 13, y: e.by - 16, w: 26, h: 34 }, 2)) hurt(W, 'snuffer', e.bx); if (e.tm > .5) next(0); }
@@ -223,7 +223,7 @@ EN.capRegent = {
     else if (e.st === 5) { if (ph > 1 && !e.c && e.tm > .95) { e.c = 1; e.dir = faceP(e, P); regSweep(W, e, F, 1); } if (e.tm > (ph > 1 ? 1.7 : .8)) next(0); }
     else if (e.st === 6) { if (e.tm > .5 && !e.c) { e.c = 1; const m = ph > 1 ? 6 : 5; for (let i = 0; i < m; i++) { const x = i ? px + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 58 : px; if (x > A.x0 + 26 && x < A.x1 - 26) spawn(W, 'regcinder', x - 7, A.y0 + 40, { warn: .9 + i * .14, k: i }); } } if (e.tm > 2.4) next(0); }
     else if (e.st === 7) { if (e.tm > 2.4) next(0); }
-    else if (e.st === 10) { if (e.tm > 4.2) { regSet(W, 4 - Math.ceil(e.left)); next(0, -.6); } }                                  // nobody struck: he rises and fresh cold bowls come up
+    else if (e.st === 10) { if (e.tm > 5) { regSet(W, 4 - Math.ceil(e.left)); next(0, -.6); } }                                  // nobody struck: he rises and fresh cold bowls come up
     else if (e.st === 11) { if (e.tm > .35) glide(mid, 190); if (e.tm > 1.2 && Math.abs(cx - mid) < 4 || e.tm > 2.4) { next(0); if (P.hp < W.maxHp && ph > 1 && !e.gift) { e.gift = 1; spawn(W, 'item', mid - 7, F - 14, { k: 'berry', still: 1 }); } } }
     e.x = clamp(e.x, A.x0 + 18, A.x1 - 18 - e.w);
   },

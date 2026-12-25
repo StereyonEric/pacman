@@ -198,7 +198,7 @@ ARENAS.bossUmbra = [`
 ##################################
 ##################################
 ##################################`, { arena: 1, B: ['bossUmbra'] }];
-const UMB_PAT = ['', 'CR', 'RCE', 'CRCR'], UMB_WAIT = [0, 1.5, 1.2, 1], UMB_TELL = .9, UMB_LOCK = .32;
+const UMB_PAT = ['', 'CR', 'RCE', 'CRCR'], UMB_WAIT = [0, 1.2, 1, .8], UMB_TELL = .9, UMB_LOCK = .32;
 const umbLit = (e, x, m = 0) => x > e.l0 - m && x < e.l1 + m;
 const umbWipe = W => { for (const o of W.ents) if (!o.dead && (o.t === 'umbcres' || o.t === 'umbstar')) { o.dead = 1; emit(W, 'puff', o.x + o.w / 2, o.y + o.h / 2); } };
 EN.umbcres = {                                       // a blade of darkness: runs along whatever is "down" where it is, so at the edge of the light it drops from the ceiling to the floor (or rises)
@@ -226,7 +226,7 @@ EN.bossUmbra = {
     const looks = P.face === (cx > px ? 1 : -1); e.shy = toward(e.shy, looks ? 1 : 0, 5 * DT); e.bk = looks ? 0 : e.bk + DT; if (e.st !== 2) e.dir = faceP(e, P); const st = e.st, go = (s, t) => { e.st = s; e.tm = t || 0; };
     // where the light should be (it holds still while she leaps and while she is caught)
     if (st !== 30 && st !== 12 && st !== 2 && st !== 3) {
-      if (ph === 3) { e.bx += e.bd * 40 * DT; e.dk = inLit ? 0 : e.dk + DT; if (e.bx > C + 140) e.bd = -1; else if (e.bx < C - 140) e.bd = 1; else if (e.dk > 1.2) e.bd = px > e.bx ? 1 : -1; e.t0 = e.bx - 62; e.t1 = e.bx + 62; }
+      if (ph === 3) { e.bx += e.bd * (e.dk > 1.2 ? 80 : 40) * DT; e.dk = inLit ? 0 : e.dk + DT; if (e.bx > C + 140) e.bd = -1; else if (e.bx < C - 140) e.bd = 1; else if (e.dk > 1.2) e.bd = px > e.bx ? 1 : -1; e.t0 = e.bx - 62; e.t1 = e.bx + 62; }
       else { const w = (A.x1 - A.x0) * (ph === 1 ? .6 : .46) + (ph === 2 ? Math.sin(W.t * .8) * 34 : 0); if (e.sd > 0) { e.t0 = A.x0; e.t1 = A.x0 + w; } else { e.t0 = A.x1 - w; e.t1 = A.x1; } }
     }
     umbLight(W, e);
@@ -234,7 +234,7 @@ EN.bossUmbra = {
     if (st === 30) { if (e.tm > .7) { e.ls = 190; e.t1 = A.x0 + (A.x1 - A.x0) * .6; if (!e.ro) { e.ro = 1; emit(W, 'toll', C, top + 30); } } umbGo(e, hx, mid, 120, 300); if (e.tm > 2.4) { emit(W, 'unstone', cx, cy); e.ls = 170; go(0, 0); } }
     else if (st === 0) {                             // lurking: she keeps her distance and hides her face while you look
       umbGo(e, hx, inLit ? mid + Math.sin(W.t * 1.7) * 14 : F - 50, 130, 300);
-      if (ph < 3 && (e.dk = inLit || P.st !== 'play' ? 0 : e.dk + DT) > .7) { e.dk = 0; umbSwap(e, 260); emit(W, 'unstone', cx, cy); go(7, Math.min(e.tm, .8)); return; }      // you walk into her dark: she runs off to the other side and takes it with her
+      if (ph < 3 && (e.dk = inLit || P.st !== 'play' ? 0 : e.dk + DT) > .7) { e.dk = 0; e.imp += .5; umbSwap(e, 260); emit(W, 'unstone', cx, cy); go(7, Math.min(e.tm, .8)); return; }      // you walk into her dark: she runs off to the other side and takes it with her (chase her twice and she has had enough: then she leaps)
       if (e.tm > UMB_WAIT[ph] && P.st === 'play' && (inLit || ph === 3)) {
         if (e.bk > .3 || e.imp >= 1) { e.imp = 0; go(1); emit(W, 'snort', cx, cy); }
         else { e.imp++; e.k = UMB_PAT[ph][e.n++ % UMB_PAT[ph].length]; if (e.k === 'E') umbHide(W, e); else { go(e.k === 'C' ? 10 : 11); e.c = 0; emit(W, 'load', cx, cy); } }
@@ -246,13 +246,13 @@ EN.bossUmbra = {
       const u = clamp(e.tm / e.du, 0, 1), q = u * (.55 + .45 * u); e.x = lerp(e.fx, e.tx, q) - 22; e.y = lerp(e.fy, e.ty, q) - 22; e.vx = e.vy = 0;
       if (u >= 1) { emit(W, 'crush', e.tx, e.ty + (e.ty > mid ? 22 : -22)); if (umbLit(e, e.tx, 10)) { go(3); emit(W, 'stone', e.tx, e.ty); } else { go(4); emit(W, 'puff', e.tx, e.ty); } }
     } else if (st === 3) { if (e.tm > 2.7 - ph * .2) { go(4); emit(W, 'unstone', cx, cy); } }       // caught in the light
-    else if (st === 7) { umbGo(e, hx, mid, 420, 1100); if (Math.abs(e.l0 - e.t0) + Math.abs(e.l1 - e.t1) < 2 && e.tm > 1.4) { e.ls = 170; go(0, .8); } }
+    else if (st === 7) { umbGo(e, hx, mid, 420, 1100); if (Math.abs(e.l0 - e.t0) + Math.abs(e.l1 - e.t1) < 2 && e.tm > 1.1) { e.ls = 170; if (e.imp >= 1 && inLit) { e.imp = 0; go(1); emit(W, 'snort', cx, cy); } else go(0, .6); } }
     else if (st === 4) { umbGo(e, hx, mid, 330, 900); if (e.tm > .8) go(0, .2); }
-    else if (st === 5) { umbGo(e, hx, mid, 420, 1100); if (e.tm > 1.7) { e.ls = 170; if (e.newPh) { e.newPh = 0; e.n = 0; go(6); emit(W, 'rumble', C, top); } else go(0, .3); } }
+    else if (st === 5) { umbGo(e, hx, mid, 420, 1100); if (e.tm > 1.4) { e.ls = 170; if (e.newPh) { e.newPh = 0; e.n = 0; go(6); emit(W, 'rumble', C, top); } else go(0, .3); } }
     else if (st === 6) { umbGo(e, hx, mid, 200, 500); if (e.tm > .8 && e.gift !== ph) { e.gift = ph; if (P.hp < W.maxHp && !P.pow) spawn(W, 'item', clamp((e.l0 + e.l1) / 2, A.x0 + 40, A.x1 - 40) - 7, F - 14, { k: 'berry', still: 1 }); } if (e.tm > 1.4) { if (ph === 2) umbHide(W, e); else go(0, .2); } }      // the second phase opens with an eclipse
     else if (st === 10) {                            // blades: she lifts them .75 s, then throws ph of them, .8 s apart
       umbGo(e, hx, mid, 90, 300); if (e.tm > .75 + e.c * .8) { const d = px > cx ? 1 : -1; spawn(W, 'umbcres', cx - 8 + d * 14, cy - 11, { vx: d * (140 + ph * 8), vy: 0, dir: d }); emit(W, 'spit', cx + d * 14, cy); e.c++; } if (e.c >= Math.min(ph, 2) + (ph === 3 ? 1 : 0)) { e.c = 0; go(13); }
-    } else if (st === 13) { umbGo(e, hx, mid, 90, 300); if (e.tm > 1.1) go(0); }
+    } else if (st === 13) { umbGo(e, hx, mid, 90, 300); if (e.tm > .8) go(0); }
     else if (st === 11) { umbGo(e, hx, mid + 8, 90, 300); if (e.tm > .5 && !e.c) { e.c = 1; umbRain(W, P, 5 + ph, .2 + rnd(W) * .6); emit(W, 'rumble', cx, cy); } if (e.tm > 2.2) go(0, .3); }
     else if (st === 12) {                            // the eclipse: .9 s of warning, the light closes to nothing, two rains of shards upwards, then the ring of light and the room is back
       if (e.tm < 4.6) umbGo(e, C, top + 58, 260, 700); else umbGo(e, hx, mid, 200, 600); if (e.tm > .9 && e.tm < 4.6) { e.ls = 330; e.t0 = e.t1 = C; } if (e.tm >= 4.6) { e.t0 = e.s0; e.t1 = e.s1; if (e.c < 3) { e.c = 3; emit(W, 'toll', C, top + 40); } }

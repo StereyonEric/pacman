@@ -73,7 +73,7 @@ ARENAS.bossLumen2 = [`
 ##############################
 ##############################
 ##############################`, { arena: 1, B: ['bossLumen2'], P: ['plat', { n: 2, dx: 0, dy: 0 }] }];
-const LSH_G = 'lsh', LSH_POD = [[7.5, 11], [21.5, 11], [14.5, 8], [5.5, 6], [23.5, 6]], LSH_SET = ['', [0, 1, 2], [2, 3, 4], [0, 2, 4]], LSH_TELL = [0, .85, .76, .68], LSH_PAT = ['', 'BBS', 'LSBBS', 'GBSLB'], LSH_GAP = [0, 1.5, 1.2, 1], LSH_NIB = .05;
+const LSH_G = 'lsh', LSH_POD = [[7.5, 11], [21.5, 11], [14.5, 8], [5.5, 6], [23.5, 6]], LSH_SET = ['', [0, 1, 2], [1, 2, 3], [0, 2, 4]], LSH_TELL = [0, .85, .76, .68], LSH_PAT = ['', 'BBS', 'LSBBS', 'GBSLB'], LSH_GAP = [0, 1.5, 1.2, 1], LSH_NIB = .05, LSH_TIRE = 14;        // seconds after which a round has worn her out: no more drinking, and her wake no longer puts a flame out
 const lshPods = W => W.ents.filter(o => o.t === 'brazier' && o.g === LSH_G && !o.dead);
 const lshMouth = e => [e.x + 27 + e.dir * 22, e.y + 26];
 function lshOut(W, o) { if (!o.st) return; o.st = 0; W.brn = { ...W.brn, [LSH_G]: Math.max(0, (W.brn && W.brn[LSH_G] || 0) - 1) }; emit(W, 'snuff', o.x + 8, o.y + 4); }
@@ -126,14 +126,14 @@ EN.bossLumen2 = {
       e.dir = faceP(e, P); const g = lshDark(pods, px, py);
       lshGo(W, e, g ? g.x + 8 + (g.x + 8 < mid ? 58 : -58) : mid, (g ? g.y - 12 : cy) + Math.sin(W.t * 2) * 7, 100 + ph * 10, 260);
       if (e.tm > 1.15 - ph * .12) {
-        let k = LSH_PAT[ph][e.n++ % LSH_PAT[ph].length]; if (k === 'S' && !lit.length) k = LSH_PAT[ph][e.n++ % LSH_PAT[ph].length]; if (k === 'G' && !lit.length) k = 'B'; e.vx = e.vy = 0;
+        let k = LSH_PAT[ph][e.n++ % LSH_PAT[ph].length]; if (k === 'S' && (!lit.length || e.ot > LSH_TIRE)) k = LSH_PAT[ph][e.n++ % LSH_PAT[ph].length]; if ((k === 'S' || k === 'G') && (!lit.length || e.ot > LSH_TIRE)) k = 'B'; e.vx = e.vy = 0;
         if (k === 'S') { let b = lit[0], q = 1e9; for (const o of lit) { const d = Math.hypot(o.x + 8 - cx, o.y - cy); if (d < q) { q = d; b = o; } } e.pd = b.id; lshSt(e, 5); emit(W, 'snort', cx, cy); }
         else if (k === 'L') { lshSt(e, 8); e.k = 0; emit(W, 'snort', cx, cy); } else if (k === 'G') { lshSt(e, 9); emit(W, 'rumble', cx, cy); } else if (Math.abs(cx - px) < 84) { lshSt(e, 3); e.rep = 1; e.x = px < mid ? A.x1 - 90 : A.x0 + 36; emit(W, 'puff', cx, cy); } else { lshSt(e, 1); e.rep = ph > 1 ? 1 : 0; emit(W, 'unstone', cx, cy); }          // too close to you for a run-up: she slips into the wall first
       }
     } else if (e.st === 1) {                       // coils: black, eyes burning
       if (e.tm < .1) e.dir = faceP(e, P); if (e.tm < LSH_TELL[ph] - .3) e.y = toward(e.y, py - 20, 150 * DT); e.x = clamp(e.x - e.dir * (Math.abs(cx - px) < 90 ? 95 : 22) * DT, A.x0 + 18, A.x1 - 18 - e.w); if (e.tm > LSH_TELL[ph]) { lshSt(e, 2); e.rx = e.dir; e.ry = 0; e.vx = e.vy = 0; emit(W, 'roar', cx, cy); }
     } else if (e.st === 2) {                       // black swim: through everything, and every flame on her way dies
-      const v = Math.min(258 + ph * 12, 60 + e.tm * 1500); e.vx = e.rx * v; e.vy = e.ry * v; e.x += e.vx * DT; e.y += e.vy * DT; for (const o of lit) if (boxHit(e, o, 5)) lshOut(W, o);
+      const v = Math.min(258 + ph * 12, 60 + e.tm * 1500); e.vx = e.rx * v; e.vy = e.ry * v; e.x += e.vx * DT; e.y += e.vy * DT; if (e.ot < LSH_TIRE) for (const o of lit) if (boxHit(e, o, 5)) lshOut(W, o);
       if (e.rx > 0 && e.x > A.x1 - 8 || e.rx < 0 && e.x + e.w < A.x0 + 8 || e.ry < 0 && e.y + e.h < A.y0 + 20) { lshSt(e, 3); e.vx = e.vy = 0; }
     } else if (e.st === 3) {                       // inside the wall
       if (e.tm > .45) { if (e.rep) { e.rep = 0; e.fl = ph === 3 ? 1 : 0; lshSt(e, 4); emit(W, 'crackle', e.fl ? px : cx, e.fl ? F : py); } else { const g = lshDark(pods, px, py); e.x = g ? g.x + 8 + (g.x + 8 < mid ? 58 : -58) - 27 : mid - 27; e.y = clamp(g ? g.y - 32 : e.y, A.y0 + 40, F - 6 - e.h); e.px = e.x; e.py = e.y; emit(W, 'unstone', e.x + 27, e.y + 20); lshSt(e, 0, -.5); } }   // …and seeps out again beside the dark lamp nearest to you
@@ -155,12 +155,12 @@ EN.bossLumen2 = {
       e.dir = faceP(e, P); lshGo(W, e, px < mid ? mid + 90 : mid - 90, A.y0 + 100, 130, 500); if (e.tm > .95) { lshSt(e, 10); e.ate = 0; e.vx = e.vy = 0; emit(W, 'roar', cx, cy); }
     } else if (e.st === 10) {                      // the great breath
       const [mx, my] = lshMouth(e), dx = mx - px, dy = my - py, d = Math.hypot(dx, dy) || 1, f = Math.min(1, e.tm / .5) * (42 + 42 * clamp(1 - d / 300, 0, 1)); if (Math.abs(dx) > 24) e.dir = faceP(e, P);
-      if (P.st === 'play' && P.dashT <= 0) { P.wx = dx / d * f; if (!P.ground) P.vy += dy / d * 170 * DT; }
+      if (P.st === 'play' && P.dashT <= 0) { const q = W.ch.anchor ? .45 : 1; P.wx = dx / d * f * q; if (!P.ground) P.vy += dy / d * 170 * q * DT; }
       if (e.tm > 1.05 * ((e.ate || 0) + 1) && lit.length) { let b = lit[0]; for (const o of lit) if (Math.hypot(o.x - cx, o.y - cy) < Math.hypot(b.x - cx, b.y - cy)) b = o; lshOut(W, b); e.ate = (e.ate || 0) + 1; }
       if (e.tm > 2.4) lshSt(e, 0, -.2);
     } else if (e.st === 11) { if (e.tm > .3) lshSt(e, 12); }
     else if (e.st === 12) {                        // SOLID
-      e.y = toward(e.y, F - 14 - e.h, 26 * DT); if (e.tm > 3.6 - ph * .25) { lshSt(e, 13); e.pd = 0; emit(W, 'roar', cx, cy); }
+      e.y = toward(e.y, F - 14 - e.h, 26 * DT); if (e.tm > 4 - ph * .2) { lshSt(e, 13); e.pd = 0; emit(W, 'roar', cx, cy); }
     } else if (e.st === 13) {                      // all the dark comes back in one breath. After a hit she misses one: the lamp farthest from you burns on (e.pd)
       for (const o of lit) if (o.id !== e.pd && e.tm > .25 + o.i * .09) lshOut(W, o); if (e.tm > .85) { lshShut(W, e.pd); e.ot = 0; e.nx = .25; lshSt(e, 0, -.45); }
     }

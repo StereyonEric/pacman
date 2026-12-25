@@ -152,7 +152,7 @@ LLLLLLLL################`,
   ],
   rooms: {
     // the treadmill: the belt does the walking, you do the jumping
-    tread: { fill: '#', main: [[`
+    tread: { name: 'The Treadmill', fill: '#', main: [[`
 ################################
 #..............................#
 #..............................#
@@ -464,7 +464,7 @@ LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL######`, { A: ['cannon', { d: -1, per: 1.8
   ],
   rooms: {
     // the firing range: cross on the bolts themselves; relic 3 hangs over the middle
-    range: { fill: '#', main: [[`
+    range: { name: 'The Firing Range', fill: '#', main: [[`
 ####################################
 #.................*................#
 #..................................#

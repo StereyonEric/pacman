@@ -87,7 +87,7 @@ const d1Wipe = W => { for (const o of W.ents) if (!o.dead && (o.t === 'rootSlab'
 // does Cinder come flying off (or on) a root loop with enough speed for a kick?
 const d1Kick = P => !P.ground && Math.hypot(P.vx, P.vy) > 95 && (P.hook || HK.some(h => h.id === P.lastG));
 EN.bossBramble2 = {
-  kind: 'boss', name: 'Bramblehorn', title: 'Rootbound', w: 42, h: 34, hp: 8,
+  kind: 'boss', name: 'Bramblehorn Rootbound', title: 'The Thicket Grew Back', w: 42, h: 34, hp: 8,
   make(e) { e.wake = 60 * T; }, init(W) { d1Mend(W); },          // awake long before you see him: a retry never shows last time's holes
   upd(W, e, P) {
     const A = arenaOf(W), gy = A.y1 - 3 * T, l = A.x0 + 18, r = A.x1 - 18 - e.w, ph = e.ph || 1; bossPen(W, P);

@@ -19,10 +19,10 @@ An original 2D action-platformer for landscape mobile Chrome, tuned for the Pixe
 | Move, swim, climb into doors and pipes | D-pad or floating stick | Arrows / WASD | Stick / D-pad |
 | Jump, wall-jump, swim stroke (hold = higher) | Jump | Space / Z / K | A |
 | Tap = dash in 8 directions, hold = sprint, near a hook = swing | Dash | X / J / Shift | X or RB |
-| Use the power you carry | Power | C / L | Y |
+| Use the power you carry | Power | C / L / F | Y |
 | Ground-pound (in the air), slide (on a slope) | Down | Down | Down |
 | Pause | Pause button | Esc / P | Start |
-| Restart the stage, fullscreen, mute | on screen | R, F, M | |
+| Back to the last lantern, fullscreen, mute | on screen | hold R, G, M | |
 
 Every key can be moved in **Settings → Controls**. Button size, opacity, position, Jump and Dash swapped, sprint lock, haptics, picture quality and assist options are in Settings too.
 

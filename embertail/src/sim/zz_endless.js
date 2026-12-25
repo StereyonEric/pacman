@@ -50,8 +50,8 @@ function runStretch(seed, n, owned, mod, only) {
     const pool = CHUNKS.filter(c => (!mod || !c.not.includes(mod)) && (!c.need || c.need.every(t => EN[t])) && (!c.tag || c.tag === land || tags.includes(c.tag)) && (!c.ph || c.ph === swap));
     for (let j = 0, N = RUN_N(i); j < N; j++) {
       const want = lo + (hi - lo) * j / (N - 1); let best = null, bs = 1e9;
-      for (const c of pool) { if (L.includes(c)) continue; const old = used.lastIndexOf(c.k), s = Math.abs(c.d - want) * 1.5 + R() * 1.6 + (old < 0 ? 0 : 2.4 - (used.length - old) * .08) - (c.tag === land ? 1.6 : c.tag ? .7 : 0) - (c.ph ? 1 : 0); if (s < bs) { bs = s; best = c; } }
-      L.push(best); used.push(best.k); if (used.length > 24) used.shift();
+      for (const c of pool) { if (L.includes(c)) continue; const old = used.lastIndexOf(c.k), s = Math.abs(c.d - want) * 1.5 + R() * 1.6 + (old < 0 ? 0 : 3 - (used.length - old) * .0625) - (c.tag === land ? 1.6 : c.tag ? .7 : 0) - (c.ph ? 1 : 0); if (s < bs) { bs = s; best = c; } }
+      L.push(best); used.push(best.k); if (used.length > 48) used.shift();
     }
     if (i < n) continue;
     const ch = only || L, two = runBoons(seed, n, owned);

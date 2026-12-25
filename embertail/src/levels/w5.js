@@ -138,7 +138,7 @@ wwww#####wwwwwwwwwowwww#####wwwwwwwwwwwwww#####wwwwww###################
 ########################################################################
 ########################################################################`, { K: ['skipper', { hgt: 4, per: 2.8 }], k: ['skipper', { hgt: 4, per: 2.8, ph: 1.4 }], L: ['jelly', { ay: 2, ph: 0, sp: 1.2 }], M: ['jelly', { ay: 2, ph: 3.1, sp: 1.2 }], f: ['flit', { ax: 0.6, ay: 0.3, sp: 1.7 }], x: ['fish', { rg: 2.5 }] }]],
   rooms: {
-    pearl: { dark: .4, main: [
+    pearl: { name: 'Pearl Grotto', dark: .4, main: [
       // — pearl grotto
       [`
 ##################################
@@ -415,7 +415,7 @@ stage('5-3', {
 ##############################
 ##############################`, { f: ['flit', { ax: 0.6, ay: 0.3, sp: 1.7 }], g: ['grub', { edge: 1 }] }]],
   rooms: {
-    tideA: { dark: .42, main: [
+    tideA: { name: 'The Nave, High Tide', dark: .42, main: [
       // — hall A at high tide
       [`
 ##########################################
@@ -446,7 +446,7 @@ stage('5-3', {
 ##########################################
 ##########################################
 ##########################################`, { '1': ['door', { name: 'ha1' }], '2': ['door', { name: 'ha2', to: 'la2' }], '3': ['door', { name: 'ha3', to: 'la3' }], J: ['jelly', { ay: 2, ph: 0, sp: 1.2 }], I: ['jelly', { ay: 2, ph: 3.1, sp: 1.2 }], x: ['fish', { rg: 4 }] }]] },
-    tideB: { dark: .42, main: [
+    tideB: { name: 'The Sluice, High Tide', dark: .42, main: [
       // — hall B at high tide: the sluice is shut, the well is full
       [`
 ##########################
@@ -477,7 +477,7 @@ XwwwwwwXwwww1wwww#########
 ##########################
 ##########################
 ##########################`, { '1': ['door', { name: 'hb1' }], '2': ['door', { name: 'hb2', to: 'lb2' }], J: ['jelly', { ay: 1.8, ph: 0, sp: 1.2 }], I: ['jelly', { ay: 1.8, ph: 3.1, sp: 1.2 }], x: ['fish', { rg: 2 }] }]] },
-    tideC: { dark: .42, main: [
+    tideC: { name: 'The Belfry, High Tide', dark: .42, main: [
       // — the bell tower at high tide; a loft over the ceiling hides the comet to World 7
       [`
 ##################################################
@@ -508,7 +508,7 @@ XwwwwwwXwwww1wwww#########
 ##################################################
 ##################################################
 ##################################################`, { '1': ['door', { name: 'hc1' }], '2': ['door', { name: 'hc2', to: 'lc2' }], J: ['jelly', { ay: 2.2, ph: 0, sp: 1.2 }], Z: ['jelly', { ay: 2.2, ph: 3.1, sp: 1.2 }], x: ['fish', { rg: 4 }] }]] },
-    tideD: { dark: .42, main: [
+    tideD: { name: 'The Causeway, High Tide', dark: .42, main: [
       // — tide hops at high tide
       [`
 ########################################################.................#

@@ -149,7 +149,7 @@ stage('1-1', {
   ],
   rooms: {
     // the drill room: one pound punches through every floor beneath you
-    cellar: { fill: '#', dark: .4, main: [[`
+    cellar: { name: 'The Thumping Cellar', fill: '#', dark: .4, main: [[`
 ##########################
 #........................#
 #........................#
@@ -321,7 +321,7 @@ stage('1-2', {
   ],
   rooms: {
     // winter store: somebody stacked the coins into a portrait
-    store: { fill: '#', dark: .4, main: [[`
+    store: { name: 'The Winter Store', fill: '#', dark: .4, main: [[`
 ##############################
 #............................#
 #.........o.......o..........#
@@ -338,7 +338,7 @@ stage('1-2', {
 ##############################
 ##############################`, { D: ['pipe', { name: 'store' }], P: ['pipe', { to: 'storeB' }] }]] },
     // a first glimpse of World 3
-    comet: { theme: 'sky', dark: 0, fill: '.', main: [[`
+    comet: { name: 'A Patch of Sky', theme: 'sky', dark: 0, fill: '.', main: [[`
 ..................................
 ..................................
 ..................................

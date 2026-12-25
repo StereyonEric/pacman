@@ -66,7 +66,7 @@ ARENAS.bossSlag2 = [`
 const SLAG2_SEQ = ['', 'WGLG', 'BGWFLG', 'BWFBLF'], SLAG2_TIDE = [30, 13, -26], SLAG2_BRINK = 128;           // Wave · sLag spit · low tide Gasp · Bite · Flood (always ends in a gasp)
 const slag2Open = e => e.st === 6 && e.tm > .2 || e.st === 10;
 EN.bossSlag2 = {
-  kind: 'boss', name: 'Slagmaw', title: 'Unbound', w: 60, h: 60, hp: 7, m: 2,
+  kind: 'boss', name: 'Slagmaw Unbound', title: 'The Hunger Got Out', w: 60, h: 60, hp: 7, m: 2,
   upd(W, e, P) {
     const A = arenaOf(W), gy = A.y1 - 3 * T, ph = e.ph || 1, mid = (A.x0 + A.x1) / 2, bl = A.x0 + SLAG2_BRINK, br = A.x1 - SLAG2_BRINK, ps = P.x + 5 > mid ? 1 : -1, fight = W.arena === 1 && !e.dying; bossPen(W, P);
     const set = s => { e.st = s; e.tm = 0; };
@@ -96,7 +96,7 @@ EN.bossSlag2 = {
     else if (st === 4) { const n = 2 + ph; slag2Spit(W, e, P, n, gy, ps, A); if (e.tm > n * .24 + 1) { set(0); } }
     else if (st === 5) { e.ty = SLAG2_TIDE[0]; if (e.my > SLAG2_TIDE[0] - 3 && e.tm > .9) { set(6); emit(W, 'screech', cx, e.y + 10); } }
     else if (st === 6) {                              // beached: gasping for heat. The pull starts gently and never beats a run
-      e.ty = SLAG2_TIDE[0]; if (P.st === 'play') { const f = Math.min(1, e.tm * 1.2) * (30 + ph * 8) * (P.ground ? .75 : .5); if (e.can <= 0) P.wx = -ps * f; }
+      e.ty = SLAG2_TIDE[0]; if (P.st === 'play') { const f = Math.min(1, e.tm * 1.2) * (30 + ph * 8) * (P.ground ? .75 : .5) * (W.ch.anchor ? .45 : 1); if (e.can <= 0) P.wx = -ps * f; }
       if (e.tm > 5 - ph * .4) { set(0); emit(W, 'snort', cx, e.y); }
     } else if (st === 7) { e.ty = SLAG2_TIDE[1]; if (e.tm > 1.1) set(0); }
     else if (st === 8) {                              // leans to your side, jaws wide, eyes fixed on one spot of the ledge

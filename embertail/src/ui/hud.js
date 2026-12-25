@@ -156,7 +156,7 @@ const uiImg = (n, cls = '') => `<img class="art ${cls}" src="${uiArt(n)}" alt=""
 // ---------------------------------------------------------------- the HUD
 const HUDZ = { hp: 3, hpT: 0, heal: 0, coins: 0, coinT: 9, rel: 0, relT: [9, 9, 9], n: 0, nT: 9, m: 1, mShow: 0, bank: 0, bankT: 9, intro: 0, iris: 0, bossI: 9, bossHp: 1, bossLag: 1, bossT: 9, tier: 3, tierT: 9, toast: null, toastT: 9, q: [], had: 0, pow: '', powT: 9, fev: 0, ix: 0, iy: 0, keyT: 9, letT: 9, li: 0, brg: null, brT: 9, brd: 0, bra: 0, actO: 0, area: 'main', room: '', roomT: 9, rooms: {}, act: '', actT: 9, ax: 0, ay: 0, edge: 0 };
 const HUDUSE = { plasma: 'KEY to throw fire', frost: 'KEY to freeze foes, then step on them', cloak: 'hold Jump to glide, KEY to soar', volt: 'KEY and lightning leaps from foe to foe', terra: 'KEY to roll through foes and over spikes', tide: 'KEY to blow a bubble. Trap a foe, or bounce on it', echo: 'KEY to leave an echo, once more to snap back' };      // KEY = the button in hand
-const HUDPOW = { plasma: 'Plasma Ember', frost: 'Frost Ember', cloak: 'Gale Cloak', over: 'Overdrive', berry: 'Emberberry', volt: 'Storm Ember', terra: 'Boulder Ember', tide: 'Tide Ember', echo: 'Echo Ember' };
+const HUDPOW = { plasma: 'Plasma Ember', frost: 'Frost Ember', cloak: 'Gale Cloak', over: 'Overdrive', berry: 'Emberberry', volt: 'Volt Ember', terra: 'Boulder Ember', tide: 'Tide Ember', echo: 'Echo Ember' };
 const HUDCD = { terra: 1.25, tide: .4, volt: .34, echo: .5 };           // seconds until a power is ready again (only the slow ones are worth a dial)
 const hudBack = t => { const s = 1.9; t = clamp(t, 0, 1) - 1; return t * t * ((s + 1) * t + s) + 1; };
 const HUD = {

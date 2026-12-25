@@ -125,7 +125,7 @@
 
   // ============================================================================ THE CHRONARCH UNWOUND
   DRAW.bossChron2 = (g, e, W, x, y, t) => {
-    const A = arenaOf(W); if (!A) return; if (g !== NOG && !bossAWarm('D6 em ha ra')) { outline(0); outline(1); } const dy = e.dying ? 1 : 0, ph = e.ph || 1, wait = !e.in && !dy, st = dy ? 12 : wait ? -1 : e.st | 0, tm = Math.max(0, e.tm || 0), dT = e.dT || 0, d = e.dir < 0 ? -1 : 1, P = W.P, cx = x + 17, gh = GH[ph]; let cy = y + 24;
+    const A = arenaOf(W); if (!A) return; if (g !== NOG && !bossAWarm('D6 em ha ra')) outline(LS.o = LS.o ? 0 : 1);      /* one a frame */ const dy = e.dying ? 1 : 0, ph = e.ph || 1, wait = !e.in && !dy, st = dy ? 12 : wait ? -1 : e.st | 0, tm = Math.max(0, e.tm || 0), dT = e.dT || 0, d = e.dir < 0 ? -1 : 1, P = W.P, cx = x + 17, gh = GH[ph]; let cy = y + 24;
     if (st === 2) {                                         // away. Only the mark, and what he writes
       trail(g, W, e.rec || '', (e.rec || '').length / 3 - 1 - tm * 30, 1e9, t, 0, .95); g.globalAlpha = Math.min(1, tm / .2); mark(g, cx, cy, d, t, tm / (e.rt || 3), e.tg >= 0, 1, W); g.globalAlpha = 1; if (e.tg >= 0 && tm - e.tg < .5) { const q = (tm - e.tg) / .5; g.strokeStyle = '#ffe27a'; g.lineWidth = 4 * (1 - q) + .4; g.globalAlpha = 1 - q; bossAEll(g, cx, cy, 24 + q * 50, 24 + q * 50); g.stroke(); g.globalAlpha = 1; } return;
     }

@@ -251,7 +251,7 @@ EN.bossOracle = {
     const go = (x, y, sp, ac) => { e.vx = toward(e.vx, clamp((x - e.x) * 4, -sp, sp), ac * DT); e.vy = toward(e.vy, clamp((y - e.y) * 4, -sp, sp), ac * DT); e.x += e.vx * DT; e.y += e.vy * DT; };
     e.dir = faceP(e, P);
     if (st === 0) {
-      go(home, yT, 70 + ph * 20, 400); if (e.tm < .85 - ph * .1) return; const k = ORA_PAT[ph][e.n++ % ORA_PAT[ph].length], far = P.x + 5 < C ? 1 : -1; e.c = 0; e.k = k;
+      go(home, yT, 70 + ph * 20, 400); if (e.tm < .85 - ph * .1) return; const k0 = ORA_PAT[ph][e.n++ % ORA_PAT[ph].length], k = ph < 3 && e.n > 6 ? ORA_PAT[ph][0] : k0, far = P.x + 5 < C ? 1 : -1; e.c = 0; e.k = k;
       const mark = (lead, warn, i) => { oraGuess(W, P, lead); spawn(W, 'oraMark', P.x, P.y, { boss: 1, lead, warn, k: i, rl: 0 }); };
       if (k === 'P') { next(1); mark(.6, .95, 0); e.du = 2; } else if (k === 'Q') { next(1); e.c = 1; for (let i = 0; i < 3; i++) mark(.5 + i * .25, 1.1, i); e.du = 2.45; }
       else if (k === 'S') { next(2); const q = ph === 1 ? [0, 0] : [0, 1, 0]; q.forEach((hi, i) => spawn(W, 'oraBar', far > 0 ? A.x1 - 28 : A.x0 + 18, hi ? A.y0 + 20 : F - 26, { boss: 1, dir: -far, hi, h: hi ? F - 32 - A.y0 - 20 : 26, warn: .85 + i * .95, k: i })); e.du = .85 + q.length * .95 + 1.9; }

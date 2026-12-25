@@ -128,8 +128,8 @@ function bogOff(e, st) { e.st = st; e.tm = 0; e.gr = 0; e.vx = 0; e.vy = -80; e.
 // knock one off its stalk (run into it, stomp or dash) while he inhales, it flies down his throat, disagrees with him, and he rolls over, belly up: OPEN.
 // States  0 blinking · 1 tongue tell .70/.62 s (e.th: 0 low along the floor, 48 at the ledge) · 2 tongue out · 3 tongue back
 //         4 hiccup tell .6 s · 5 hiccups up what he ate: three globs · 6 leans back, jaws open .85 s · 7 inhaling 3.4 s · 8 swallowed a fizzcap .9 s
-//         9 belly up, OPEN 3.0/2.7/2.4 s · 10 waking up, yawning 1.3 s · 11 crouch before the hop .75 s (e.tx: where he lands) · 12 in the air 1.0 s · 13 landed .5 s
-//         14 hit, ow .5 s · 15 burp (after a breath, or after you) .8 s · 16 fast asleep before the fight
+//         9 belly up, OPEN 3.0/2.7/2.4 s · 10 waking up, yawning 1.3 s · 11 crouch before the hop .75 s (e.tx: where he lands) · 12 in the air 1.0 s · 13 landed .4 s
+//         14 hit, ow .4 s · 15 burp (after a breath, or after you) .6 s · 16 fast asleep before the fight
 // ============================================================================
 ARENAS.capGulp = [`
 #............................#
@@ -163,7 +163,7 @@ EN.capGulp = {
     if (bossIdle(W, e)) { e.len = 0; e.wind = 0; if (e.dying && e.y < F - 46) e.y = Math.min(F - 46, e.y + 260 * DT); return; }
     bossMercy(W, e, P, 216, 52); if (!e.go) { e.go = 1; gulpGo(e, 10); emit(W, 'snort', e.x + 32, e.y); }
     e.tm += DT; const mx = gulpMouth(e), my = F - 22, px = P.x + 5, py = P.y + 8, next = () => { const q = GULP_PAT[ph], c = q[e.k++ % q.length]; gulpGo(e, c === 'T' ? 1 : c === 'B' ? 4 : 6); e.n = 0; e.hop = 0; e.rep = c === 'T' && ph > 1 ? 1 : 0; if (c === 'I') { emit(W, 'jet', mx, my); for (let i = gulpPods(W); i < 3; i++) { const p = gulpPod(W, e, 0); if (p) spawn(W, 'gulppod', p[0] - 8, p[1] - 18); } } else emit(W, 'snort', e.x + 32, e.y); };
-    if (e.st === 0) { if (e.tm > (e.hop ? .45 : 1.15 - ph * .15)) { if ((px - e.x - 32) * e.dir < -14 && !e.hop) { e.hop = 1; const q = GULP_PAT[ph]; while (q[e.k % q.length] !== 'I') e.k++; gulpGo(e, 11); e.tx = e.dir < 0 ? l : r; emit(W, 'snort', e.x + 32, e.y); } else next(); } }      // somebody behind him: he hops away from the draught, and breathes in as soon as he has landed
+    if (e.st === 0) { if (e.tm > (e.hop ? .4 : .9 - ph * .1)) { if ((px - e.x - 32) * e.dir < -14 && !e.hop) { e.hop = 1; const q = GULP_PAT[ph]; while (q[e.k % q.length] !== 'I') e.k++; gulpGo(e, 11); e.tx = e.dir < 0 ? l : r; emit(W, 'snort', e.x + 32, e.y); } else next(); } }      // somebody behind him: he hops away from the draught, and breathes in as soon as he has landed
     else if (e.st === 1) { if (e.tm < .3) e.th = P.y + 15 < F - 40 ? 48 : 0; if (e.tm > (e.rb ? .5 : .78 - ph * .08)) { gulpGo(e, 2); emit(W, 'spit', mx, my); } }
     else if (e.st === 2) {
       const L = ph > 1 ? 330 : 270, t = L / 460; e.len = L * Math.min(1, e.tm / t); const y0 = F - 14 - e.th, x0 = e.dir > 0 ? mx - 6 : mx + 6 - e.len;
@@ -175,10 +175,10 @@ EN.capGulp = {
       if (e.n < 3 && e.tm > e.n * .34) {
         const p = e.n && gulpPods(W) < 3 ? gulpPod(W, e, e.k + e.n) : null, tx = p ? p[0] : clamp(px + (e.n ? (e.n === 1 ? -1 : 1) * 62 : 0), A.x0 + 26, A.x1 - 26), ty = p ? p[1] : F, vy = -300 - e.n * 14, g = 430, sx = mx - e.dir * 8, sy = F - 38, tt = (-vy + Math.sqrt(vy * vy + 2 * g * (ty - 8 - sy))) / g; spawn(W, 'gulpglob', sx - 6, sy - 6, { vx: (tx - sx) / tt, vy, tx, ty, pod: p ? 1 : 0 }); emit(W, 'spit', sx, sy); e.sq = .2; e.n++;
       }
-      if (e.tm > 1.9) gulpGo(e, 0);
+      if (e.tm > 1.55) gulpGo(e, 0);
     } else if (e.st === 6) { if (e.tm > .85) { gulpGo(e, 7); e.n = 0; emit(W, 'roar', mx, my); } }
     else if (e.st === 7) {                         // the great breath: you, burrs and loose fizzcaps all go his way
-      const d = Math.hypot(mx - px, my - py), f = Math.min(1, e.tm / .5) * (50 + 40 * clamp(1 - d / 330, 0, 1) + (ph > 1 ? 8 : 0)); e.wind = 1; if (P.st === 'play' && P.dashT <= 0 && (px - mx) * e.dir > -6) P.wx = -e.dir * f;
+      const d = Math.hypot(mx - px, my - py), f = Math.min(1, e.tm / .5) * (50 + 40 * clamp(1 - d / 330, 0, 1) + (ph > 1 ? 8 : 0)); e.wind = 1; if (P.st === 'play' && P.dashT <= 0 && (px - mx) * e.dir > -6) P.wx = -e.dir * f * (W.ch.anchor ? .45 : 1);
       const lanes = ['00', '010', '100'][ph - 1]; if (e.n < lanes.length && e.tm > .35 + e.n * .95) { const hi = lanes[e.n] === '1'; spawn(W, 'gulpburr', e.dir > 0 ? A.x1 - 30 : A.x0 + 18, F - (hi ? 65 : 13), { d: -e.dir }); e.n++; }
       if (e.tm > 3.4) { gulpGo(e, 15); e.wind = 0; }
     } else if (e.st === 8) { if (e.tm > .25 && e.tm - DT <= .25 || e.tm > .6 && e.tm - DT <= .6) { e.sq = .2; emit(W, 'snort', e.x + 32, e.y); } if (e.tm > .9) { gulpGo(e, 9); emit(W, 'crush', e.x + 32, F); emit(W, 'stone', e.x + 32, e.y); } }
@@ -186,9 +186,9 @@ EN.capGulp = {
     else if (e.st === 10) { if (e.tm > .5 && e.tm - DT <= .5) emit(W, 'roar', mx, my); if (e.tm > 1.3) { gulpGo(e, 0); e.tm = .4; } }
     else if (e.st === 11) { if (e.tm > .75) { gulpGo(e, 12); e.sx0 = e.x; emit(W, 'hop', e.x + 32, F); } }
     else if (e.st === 12) { const k = Math.min(1, e.tm), y = e.y; e.x = lerp(e.sx0, e.tx, k); e.y = F - 46 - Math.sin(k * Math.PI) * 112; e.vy = (e.y - y) / DT; if (k >= 1) { e.vy = 0; e.y = F - 46; e.dir = e.x < mid ? 1 : -1; gulpGo(e, 13); e.sq = .3; emit(W, 'crush', e.x + 32, F); if (ph > 1) spawn(W, 'wave', e.dir > 0 ? e.x + 66 : e.x - 14, F - 15, { vx: e.dir * 135, dir: e.dir }); } }
-    else if (e.st === 13) { if (e.tm > .5) gulpGo(e, 0); }
-    else if (e.st === 14) { if (e.tm > .5) { gulpGo(e, 11); e.tx = e.dir < 0 ? l : r; emit(W, 'snort', e.x + 32, e.y); } }
-    else if (e.st === 15) { if (e.tm > .8) gulpGo(e, 0); }
+    else if (e.st === 13) { if (e.tm > .4) gulpGo(e, 0); }
+    else if (e.st === 14) { if (e.tm > .4) { gulpGo(e, 11); e.tx = e.dir < 0 ? l : r; emit(W, 'snort', e.x + 32, e.y); } }
+    else if (e.st === 15) { if (e.tm > .6) gulpGo(e, 0); }
   },
   contact(W, e, how, P) {
     const open = e.st === 9, px = P.x + 5, cx = e.x + 32; if (e.dying) return 1;
