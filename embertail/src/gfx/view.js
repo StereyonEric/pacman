@@ -27,7 +27,8 @@ function resizeView() {
   V.cw = cw; V.ch = ch; V.dpr = dpr;
   V.vh = VIEW_H; V.vw = VIEW_H * cw / ch; if (V.vw < 432) { V.vw = 432; V.vh = Math.min(432 * ch / cw, 300); V.vw = V.vh * cw / ch; } if (V.vw < 260) { V.vw = 260; V.vh = 260 * ch / cw; }      // a squarer window (laptop, tablet) sees as far ahead as a phone, and more sky above
   if (V.vw > 560) { V.vw = 560; V.vh = 560 * ch / cw; }
-  const s = w / V.vw; if (Math.abs(s - V.s) > 1e-6) { V.s = s; clearCaches(); }
+  // a tile is a whole number of device pixels: tile blocks are copied 1:1 (sharp, no seams, no mipmaps), what is seen of the world changes by less than 1%
+  const s = Math.max(1, Math.round(w / V.vw * T)) / T; V.vw = w / s; V.vh = h / s; if (Math.abs(s - V.s) > 1e-6) { V.s = s; clearCaches(); }
   V.g.imageSmoothingQuality = 'medium';
 }
 // ---------------------------------------------------------------- sprite cache
@@ -49,16 +50,22 @@ const NOF = () => NOG, NOG = new Proxy({ globalAlpha: 1 }, { get: (o, k) => k in
 const glowSpr = col => spr('glow' + col, 64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, rgba(col, 1)); r.addColorStop(.25, rgba(col, .55)); r.addColorStop(.6, rgba(col, .15)); r.addColorStop(1, rgba(col, 0)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, .35);
 function glow(g, x, y, r, col, a = 1) { const o = g.globalAlpha, c = g.globalCompositeOperation; g.globalAlpha = o * a; g.globalCompositeOperation = 'lighter'; g.drawImage(glowSpr(col).cv, x - r, y - r, r * 2, r * 2); g.globalAlpha = o; g.globalCompositeOperation = c; }
 // register a light for this frame (punches a hole in darkness + adds coloured glow)
-function light(x, y, r, col, a = 1) { if (x + r < V.x || x - r > V.x + V.vw / V.zoom || y + r < V.y || y - r > V.y + V.vh / V.zoom) return; V.lights.push(x, y, r, col, a); }
+function light(x, y, r, col, a = 1) { const z = V.rz || V.zoom; if (x + r < V.x || x - r > V.x + V.vw / z || y + r < V.y || y - r > V.y + V.vh / z) return; V.lights.push(x, y, r, col, a); }
 
 // ---------------------------------------------------------------- terrain chunks
 const CN = 10, CH = new Map(), CHP = [];          // chunk size in tiles, painted chunks, spare canvases (4 MB each at DPR 3: reuse, never churn)
 function clearChunks() { for (const c of CH.values()) CHP.push(c.cv); CH.clear(); }
-function chunk(W, cx, cy) {
-  const k = cx + ',' + cy; let c = CH.get(k); if (c) { c.u = V.t; return c; }
-  if (CH.size >= Math.max(32, V.cn)) { let old = null, ok; for (const [kk, q] of CH) if (!old || q.u < old.u) { old = q; ok = kk; } CH.delete(ok); CHP.push(old.cv); }
-  const cv = CHP.pop() || mkCanvas(CN * T * V.s, CN * T * V.s), g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.scale(V.s, V.s); g.translate(-cx * CN * T, -cy * CN * T);
-  Tiles.chunk(g, W, cx * CN, cy * CN, CN); c = { cv, u: V.t }; CH.set(k, c); return c;
+// l: quarters of it still to be painted. ahead: only the next quarter, so that painting the land to come never costs a picture; what is in view is finished at once
+function chunk(W, cx, cy, ahead) {
+  const k = cx + ',' + cy; let c = CH.get(k); if (c && !c.l) { c.u = V.t; return c; }
+  if (!c) {
+    if (CH.size >= Math.max(24, V.cn)) { let old = null, ok; for (const [kk, q] of CH) if (!old || q.u < old.u) { old = q; ok = kk; } CH.delete(ok); CHP.push(old.cv); }
+    c = { cv: CHP.pop() || mkCanvas(CN * T * V.s, CN * T * V.s), u: V.t, l: 4 }; CH.set(k, c); const g = c.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.cv.width, c.cv.height);
+  }
+  const g = c.cv.getContext('2d'), x = cx * CN, y = cy * CN, h = CN / 2; c.u = V.t; g.setTransform(V.s, 0, 0, V.s, -x * T * V.s, -y * T * V.s);
+  if (c.l === 4 && !ahead) { c.l = 0; Tiles.chunk(g, W, x, y, CN); return c; }
+  do { c.l--; const a = x + (c.l >> 1) * h, b = y + (c.l & 1) * h; g.save(); g.beginPath(); g.rect(a * T, b * T, h * T, h * T); g.clip(); g.clearRect(a * T, b * T, h * T, h * T); Tiles.chunk(g, W, x, y, CN, a, b, a + h - 1, b + h - 1); g.restore(); } while (!ahead && c.l);
+  return c;
 }
 // repaint the area around a changed tile
 function tileChanged(W, c, r) {
@@ -71,11 +78,12 @@ function drawChunks(g, W) {
   const n = CN * T, x0 = Math.floor(V.x / n), x1 = Math.floor((V.x + V.vw / V.zoom) / n), y0 = Math.floor(V.y / n), y1 = Math.floor((V.y + V.vh / V.zoom) / n);
   // place chunks on whole device pixels (shared edges computed once) so no hairline seams appear
   const k = V.s * V.zoom, X = c => Math.round((c * n - V.x) * k), Y = r => Math.round((r * n - V.y) * k); g.setTransform(1, 0, 0, 1, 0, 0);
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g.drawImage(chunk(W, x, y).cv, 0, 0, n * V.s, n * V.s, X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y));
-  worldXf(g);
-  // paint what comes next ahead of time, one chunk a frame: the column we run towards, then the row we climb or fall towards, then their corner
+  const q = g.imageSmoothingQuality; g.imageSmoothingQuality = 'low';       // no mipmaps of 4 MB pictures that are shown at their own size
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const cv = chunk(W, x, y).cv; if (V.zoom === 1) g.drawImage(cv, X(x), Y(y)); else g.drawImage(cv, X(x), Y(y), X(x + 1) - X(x), Y(y + 1) - Y(y)); }
+  g.imageSmoothingQuality = q; worldXf(g);
+  // paint what comes next ahead of time, a quarter chunk a frame (half a chunk at 60 Hz): the column we run towards, then the row we climb or fall towards, then their corner
   V.cn = (x1 - x0 + 2) * (y1 - y0 + 2) + 4; const A = areaAt(W, W.P.x), nx = W.P.face > 0 ? x1 + 1 : x0 - 1, up = V.y < V.py; if (V.y !== V.py) { V.dn = up ? 0 : 1; V.py = V.y; } const ny = V.dn ? y1 + 1 : y0 - 1, R = (x, y) => {
-    if (x * n >= A.x1 || (x + 1) * n <= A.x0 || y * n >= A.y1 + camPad() || (y + 1) * n <= A.y0) return 0; const c = CH.get(x + ',' + y); if (c) { c.u = V.t; return 0; } chunk(W, x, y); return 1; };
+    if (x * n >= A.x1 || (x + 1) * n <= A.x0 || y * n >= A.y1 + camPad() || (y + 1) * n <= A.y0) return 0; const c = CH.get(x + ',' + y); if (c && !c.l) { c.u = V.t; return 0; } chunk(W, x, y, 1); if (V.dt > .012) chunk(W, x, y, 1); return 1; };
   for (let y = y0; y <= y1; y++) if (R(nx, y)) return; for (let x = x0; x <= x1; x++) if (R(x, ny)) return; R(nx, ny);
 }
 
@@ -84,8 +92,9 @@ function camBounds(W) { const A = W.L.arena; if (A && W.arena === 1) return [A.x
 const camPad = () => V.touch ? 32 : 0;               // extra ground shown below the level so thumbs rest on earth, not on the action
 function camera(W, dt, a, snap) {
   const P = W.P, px = lerp(P.px, P.x, a) + 5, py = lerp(P.py, P.y, a) + 8, [x0, x1, y0, y1] = camBounds(W);
-  const tz = clamp(Math.max(W.arena === 1 ? V.vw / (x1 - x0) : 1, W.arena === 1 ? .86 : 1), .8, 1.12); V.zoom = snap ? tz : V.zoom + (tz - V.zoom) * Math.min(1, dt * 2.5);
-  const w = V.vw / V.zoom, h = V.vh / V.zoom, pad = camPad();
+  const pad = camPad(), ar = W.arena === 1; let tz = ar ? clamp(V.vw / (x1 - x0), .86, 1.12) : 1, zr = 2.5; V.az = tz;
+  if (ar) { const far = Math.max(.79, V.vh / Math.max(1, y1 + pad - py + 26)); if (far < tz) { tz = far; zr = 7; } }           // high above a boss the view steps back, so the floor and whoever walks there stay in the picture
+  V.zoom = snap || Math.abs(tz - V.zoom) < .0004 ? tz : V.zoom + (tz - V.zoom) * Math.min(1, dt * (tz < V.zoom ? zr : 1.8)); const w = V.vw / V.zoom, h = V.vh / V.zoom;
   const la = clamp(P.vx * .26 + P.face * 22, -64, 64); V.lx = snap ? la : V.lx + (la - V.lx) * Math.min(1, dt * 2.6);
   let tx = px + V.lx - w * .47;
   // vertical: re-anchor on landing, otherwise only follow near the edges
@@ -129,15 +138,19 @@ function drawLights(g, dark, th) {
 function worldXf(g) { const k = V.s * V.zoom; g.setTransform(k, 0, 0, k, -V.x * k, -V.y * k); }
 const ORDER = { deco: 0, plat: 1, haz: 2, trig: 3, relic: 3, foe: 4, boss: 5, shot: 6 };
 const DRAW = {};                                   // DRAW[type] = (g,e,W,x,y,t) — art files register here
+// things that reach further than their own box: how far, in world units
+const REACH = { gear: e => e.r + 40, pendulum: e => e.len + 50, saw: e => Math.max(Math.abs(e.dx || 0), Math.abs(e.dy || 0)) * T + (e.r || 11) + 50, laser: e => (e.len + 2) * T + 40, goal: () => 260 };
+// bosses painted into a canvas of their own, sized by V.zoom: they get the calm zoom of their arena, or a view that steps back would make them a new canvas in every frame
+const OWNPIC = { bossChron2: 1, bossLumen2: 1, capReflect: 1 };
 function drawWorld(W, a, dt) {
   const g = V.g, th = themeOf(W); V.lights.length = 0;
   Sky.back(g, W, th, dt);                          // screen-space parallax
   worldXf(g);
-  Tiles.backWall && Tiles.backWall(g, W, th);
+  if (V.zoom !== 1) Tiles.backWall(g, W, th);
   const vis = [], x0 = V.x - 80, x1 = V.x + V.vw / V.zoom + 80, y0 = V.y - 90, y1 = V.y + V.vh / V.zoom + 90;
-  for (const e of W.ents) if (e.x + e.w > x0 && e.x < x1 && e.y + e.h > y0 && e.y < y1 || EN[e.t].kind === 'boss' || e.t === 'gear' || e.t === 'pendulum' || e.t === 'laser' || e.t === 'goal' || e.t === 'saw') vis.push(e);
+  for (const e of W.ents) { const R = REACH[e.t], m = R ? Math.max(0, R(e) - 80) : 0; if (e.x + e.w + m > x0 && e.x - m < x1 && e.y + e.h + m > y0 && e.y - m < y1 || EN[e.t].kind === 'boss') vis.push(e); }
   vis.sort((p, q) => ORDER[EN[p.t].kind] - ORDER[EN[q.t].kind] || (p.t === 'sign') - (q.t === 'sign'));          // words over doors
-  const de = e => { const d = DRAW[e.t]; if (!d) return; const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' || e.t === 'item' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
+  const de = e => { let d = DRAW[e.t]; if (!d) return; if (OWNPIC[e.t]) { const f = d; d = (...a) => { V.rz = V.zoom; V.zoom = V.az || 1; try { f(...a); } finally { V.zoom = V.rz; V.rz = 0; } }; } const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' || e.t === 'item' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
   const tent = W.L.def.theme === 'fair';             // painted canvas walls are part of the tiles there: lanterns hang in front of them
   let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) if (!tent || vis[i].t !== 'lamp') de(vis[i]);
   for (const e of vis) if (e.t === 'snap') de(e);  // plants sit behind their pipes

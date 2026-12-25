@@ -253,7 +253,7 @@ stage('5-5', {
 });
 
 stage('5-6', {
-  name: "Angler's Dark", theme: 'trench', power: 'plasma', fill: '#', dark: .9, secretTo: '7-5',
+  name: "Angler's Dark", theme: 'trench', power: 'plasma', fill: '#', dark: .78, secretTo: '7-5',
   main: [
     // — rest
     [`
@@ -292,7 +292,7 @@ stage('5-6', {
 ##########################################################################################################################################################################################################################################################
 ##########################################################################################################################################################################################################################################################`, { '1': ['bars', { g: 0 }], '2': ['bars', { g: 1 }], '3': ['bars', { g: 2 }], '4': ['bars', { g: 4 }], A: ['sign', { s: 'Dash through a still light to wake it' }], B: ['sign', { s: 'Still light: a pod. Swaying light: a mouth!' }], a: ['brazier', { g: 0 }], b: ['brazier', { g: 1 }], d: ['brazier', { g: 2, dur: 14 }], p: ['brazier', { g: 4 }], L: ['angler', { rg: 6, d: -1 }], N: ['angler', { rg: 7, d: 1, warn: 0.6, rest: 0.9 }], O: ['angler', { rg: 5.5, d: -1, warn: 0.6 }], R: ['angler', { rg: 7, d: -1, warn: 0.6, rest: 0.9 }], V: ['angler', { rg: 5.6, len: 6, d: -1, warn: 0.55, rest: 0.9 }], e: ['angler', { ax: 'x', d: -1, rg: 8 }], f: ['angler', { ax: 'x', d: 1, rg: 8 }], g: ['angler', { ax: 'y', rg: 9, warn: 0.55, rest: 0.9 }], x: ['fish', { rg: 4 }], q: ['jelly', { ay: 2, sp: 1.1 }], J: ['jelly', { ay: 2.4, sp: 1.1 }], D: ['door', { name: 'm0', to: 'h0' }], E: ['door', { name: 'm1' }], K: ['check'], Q: ['door', { name: 'm2', to: 's0' }] }]],
   rooms: {
-    hall: { name: 'Lure Hall', dark: .9, fill: '#', main: [
+    hall: { name: 'Lure Hall', dark: .78, fill: '#', main: [
     // — an alcove above, an alcove below, a light in every one. Which way does it hang?
     [`
 ##############################################################################
@@ -484,7 +484,7 @@ stage('5-8', {
 ############################################################################################################`, { '1': ['bars', { g: 1 }], '2': ['bars', { g: 2 }], A: ['sign', { s: 'These lamps go out again. Light all in one breath' }], B: ['sign', { s: 'She hates burning lamps. Light them all at once!' }], a: ['brazier', { g: 1, dur: 12 }], c: ['brazier', { g: 2, dur: 12 }], J: ['jelly', { ay: 2, sp: 1.2 }], I: ['jelly', { ay: 1.6, ph: 3.1, sp: 1.2 }], x: ['fish', { rg: 1.6 }], b: ['angler', { rg: 7, d: 1, warn: 0.6 }], K: ['jelly', { ay: 1.3, ph: 0, sp: 1.7 }], k: ['jelly', { ay: 1.2, ph: 2.4, sp: 1.7 }], D: ['door', { name: 'm0', to: 'u0' }], E: ['door', { name: 'm1' }], F: ['door', { name: 'm2', to: 'r0' }] }],
     ARENAS.bossLumen2],
   rooms: {
-    unlit: { name: 'The Unlit Stair', dark: .95, fill: '#', main: [
+    unlit: { name: 'The Unlit Stair', dark: .84, fill: '#', main: [
     // — nobody ever burned a lamp here. The coins know the way
     [`
 ########################################

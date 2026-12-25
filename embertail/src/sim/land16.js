@@ -144,14 +144,14 @@ const sunFire = P => P.dashT > 0 || P.over > 0 || P.pound === 2 || P.roll > 0;  
 const sunVolt = (P, x, y) => P.pow === 'volt' && P.cd === .34 && Math.hypot(x - P.x - 5, y - P.y - 7) < 100 && (x - P.x - 5) * P.face > -14;   // lightning struck this very step
 
 // ============================================================================
-// THE ASH REGENT (captain, 16-4) 5 hp, two phases (2 + 3 hits).
+// THE ASH REGENT (captain, 16-4) 4 hp, two phases (2 + 2 hits).
 // Somebody has to keep the hall in order until the fire comes home, and it has been him for a thousand years: he never hurries, never raises his voice, and puts out
 // every light, because a light left burning is a waste. His weapon is a candle snuffer on a long pole.
 // Three (then four) cold bowls stand in the hall. Light them (dash through, pound, plasma, volt); THREE burning at once warm the hall and he sinks to his knees = open.
 //   S snuff     glides to a burning bowl, holds the snuffer over it .85/.7 s (a stomp on his crown makes him miss), then puts it out
 //   W sweep     lifts the pole .8/.7 s, strikes the floor: an ash roller runs towards you and chokes every bowl on the floor (phase 2: both ways, and a second one .95 s later)
 //   F cinders   raises a hand .5 s; marked columns, .9 s later ash clumps fall there
-//   C curtain   (phase 2) draws a curtain over the third of the hall you stand in: 1.3 s to walk out, then it comes down and snuffs every bowl behind it
+//   C curtain   (phase 2) draws a curtain over the part of the hall you stand in, four and a half tiles to either side of you: 1.5 s to walk out, then it comes down and snuffs every bowl behind it
 // ============================================================================
 ARENAS.capRegent = [`
 ##..........................##
@@ -169,7 +169,7 @@ ARENAS.capRegent = [`
 ##############################
 ##############################
 ##############################`, { arena: 1, B: ['capRegent'], E: ['regthrone'] }];
-const REG_BOWLS = [[[7, 12], [15, 12], [23, 12]], [[4.5, 9], [15, 12], [25.5, 9]], [[4.5, 9], [11, 12], [19, 12], [25.5, 9]], [[4.5, 9], [8, 12], [22, 12], [25.5, 9]], [[4.5, 9], [11, 12], [19, 12], [25.5, 9]]], REG_BURN = [0, 14, 11];   // tile column (middle), row of the ground under it · seconds a bowl burns
+const REG_BOWLS = [[[7, 12], [15, 12], [23, 12]], [[4.5, 9], [15, 12], [25.5, 9]], [[4.5, 9], [11, 12], [19, 12], [25.5, 9]], [[4.5, 9], [8, 12], [22, 12], [25.5, 9]]], REG_BURN = [0, 14, 13];   // tile column (middle), row of the ground under it · seconds a bowl burns
 const REG_PAT = ['', 'WFW', 'CWFW'];
 EN.regthrone = { kind: 'deco' };                   // art only: the empty throne in the middle of the hall
 // a bowl. st 0 cold · 1 burning (e.tm seconds left, of e.max) · 2 sinking away (.5 s). It waits below (e.up < 0: only a glowing crack in the floor), then rises for .7 s (e.up 0..1) and can be lit
@@ -185,34 +185,34 @@ EN.regbowl = {
 function regLight(W, e) { if (e.st || W.arena !== 1) return; const n = regLit(W) + 1; e.st = 1; e.max = e.tm = REG_BURN[clamp((bossOf(W) || {}).ph || 1, 1, 2)]; addCombo(W, 'light', e.x + 8, e.y + 6, 100, 5); emit(W, 'light', e.x + 8, e.y + 6, { n, all: 3 }); }
 function regSnuff(W, e) { if (e.st !== 1) return; e.st = 0; e.tm = 0; emit(W, 'snuff', e.x + 8, e.y + 4); }
 const regLit = W => { let n = 0; for (const o of W.ents) if (o.t === 'regbowl' && o.st === 1) n++; return n; };
-function regSet(W, k) { const A = arenaOf(W); for (const o of W.ents) if (o.t === 'regbowl' && o.st < 2) { if (o.st === 1) emit(W, 'snuff', o.x + 8, o.y + 4); o.st = 2; o.tm = 0; } REG_BOWLS[clamp(k, 0, 4)].forEach(([c, r], i) => spawn(W, 'regbowl', A.x0 + c * T - 8, A.y0 + r * T - 18, { k: i, up: -1.7 - i * .2 })); emit(W, 'rumble', (A.x0 + A.x1) / 2, sunFloor(W)); }
+function regSet(W, k) { const A = arenaOf(W); for (const o of W.ents) if (o.t === 'regbowl' && o.st < 2) { if (o.st === 1) emit(W, 'snuff', o.x + 8, o.y + 4); o.st = 2; o.tm = 0; } REG_BOWLS[clamp(k, 0, 3)].forEach(([c, r], i) => spawn(W, 'regbowl', A.x0 + c * T - 8, A.y0 + r * T - 18, { k: i, up: -1.7 - i * .2 })); emit(W, 'rumble', (A.x0 + A.x1) / 2, sunFloor(W)); }
 EN.regash = { kind: 'haz', w: 16, h: 15, m: 3, boss: 1, wipe: 1, upd(W, e) { e.tm += DT; for (const o of W.ents) if (o.t === 'regbowl' && o.st === 1 && boxHit(e, o, 4)) regSnuff(W, o); if (moveX(W, e, e.vx * DT) || e.tm > 5) { e.dead = 1; emit(W, 'puff', e.x + 8, e.y + 8); } }, hit(W, e, P) { hurt(W, 'wave', e.x + 8); } };       // ash roller: chokes every bowl on the floor it runs over
 EN.regcinder = {                                   // e.warn seconds marked (column and floor), then it falls
   kind: 'haz', w: 14, h: 14, m: 2, boss: 1, wipe: 1,
   upd(W, e) { const t0 = e.tm; e.tm += DT; if (e.tm < e.warn) return; if (t0 < e.warn) emit(W, 'crackle', e.x + 7, e.y); e.vy = Math.min(e.vy + 700 * DT, 310); e.y += e.vy * DT; if (e.y + 14 > sunFloor(W)) { e.dead = 1; emit(W, 'shatter', e.x + 7, e.y + 8, { w: 14, h: 12, rock: 1 }); } },
   hit(W, e) { if (e.tm > e.warn) hurt(W, 'rock', e.x + 7); },
 };
-EN.regcurtain = {                                  // e.w wide, whole height. st 0 drawn (threads, 1.3 s) · 1 falling (.45 s, hurts) · 2 settling (.4 s)
+EN.regcurtain = {                                  // e.w wide, whole height. st 0 drawn (threads, 1.5 s) · 1 falling (.45 s, hurts) · 2 settling (.4 s)
   kind: 'haz', w: 150, h: 192, m: 5, boss: 1, wipe: 1,
   upd(W, e) { e.tm += DT; if (e.st === 0 && e.tm > e.warn) { e.st = 1; e.tm = 0; emit(W, 'crush', e.x + e.w / 2, sunFloor(W)); for (const o of W.ents) if (o.t === 'regbowl' && o.st === 1 && o.x + 8 > e.x && o.x + 8 < e.x + e.w) regSnuff(W, o); } else if (e.st === 1 && e.tm > .45) { e.st = 2; e.tm = 0; } else if (e.st === 2 && e.tm > .4) e.dead = 1; },
   hit(W, e, P) { if (e.st === 1) hurt(W, 'curtain', e.x + e.w / 2); },
 };
 EN.capRegent = {
-  kind: 'boss', name: 'The Ash Regent', title: 'Keeper of the Cold Throne', w: 30, h: 46, hp: 5,
+  kind: 'boss', name: 'The Ash Regent', title: 'Keeper of the Cold Throne', w: 30, h: 46, hp: 4,
   make(e) { e.wake = 60 * T; },
   upd(W, e, P) {
     const A = arenaOf(W), F = sunFloor(W), mid = (A.x0 + A.x1) / 2; if (bossIdle(W, e)) { e.y = F - e.h; if (e.dying) { e.st = 23; } return; }
     e.tm += DT; const cx = e.x + 15, px = P.x + 5, ph = e.ph, next = (s, t) => { e.st = s; e.tm = t || 0; }, glide = (x, v) => { const d = clamp(x - cx, -v * DT, v * DT); e.x += d; if (Math.abs(x - cx) > 2) e.dir = sgn(x - cx); return Math.abs(x - cx) < 3; };
     e.y = F - e.h; if (!e.in) { e.in = 1; e.n = 0; next(20); regSet(W, 0); emit(W, 'stone', cx, e.y); }
-    const lit = regLit(W); sunWarm(e, lit); if (e.st < 9 && lit >= 3) { sunWipe(W); next(10); e.warm = 1; emit(W, 'fanfare', cx, e.y); emit(W, 'thud', cx, F, { big: 1 }); return; }
+    const lit = regLit(W); sunWarm(e, lit); e.wt = e.st > 9 ? 0 : (e.wt || 0) + DT; if (e.st < 9 && lit >= 3) { sunWipe(W); next(10); e.warm = 1; emit(W, 'fanfare', cx, e.y); emit(W, 'thud', cx, F, { big: 1 }); return; }
     if (e.st === 20) { e.dir = faceP(e, P); if (e.tm > 2.2) next(0, .2); }
-    else if (e.st === 0) {                           // a dignified pause, then the next duty. Every other time he puts out the oldest light; otherwise he goes to guard a cold bowl and works from there
+    else if (e.st === 0) {                           // a dignified pause, then the next duty. Every other time he puts out the oldest light (until he has stood for 24 s: then his legs are tired); otherwise he goes to guard a cold bowl and works from there
       e.dir = faceP(e, P); if (e.tm < (ph > 1 ? .45 : .65)) return;
       let lit = null, cold = null, bd = 1e9; for (const o of W.ents) if (o.t === 'regbowl' && o.st < 2) { if (o.st === 1) { if (!lit || o.tm < lit.tm) lit = o; } else { const d = Math.abs(o.x + 8 - cx); if (d < bd) { bd = d; cold = o; } } }
-      if (e.last && lit) { e.last = 0; e.b = lit.id; next(1); return; }
+      if (e.last && lit && e.wt < 24) { e.last = 0; e.b = lit.id; next(1); return; }
       if (cold && bd > 34 && !e.gd) { e.gd = 1; e.b = cold.id; next(8); return; }
       const k = REG_PAT[ph][e.n % REG_PAT[ph].length]; if (sunBusy(W, 'regash') && k !== 'W') return;       // one thing after another
-      e.last = (e.last || 0) + 1; e.gd = 0; e.n++; e.k = k; if (k === 'W') { next(4); emit(W, 'snort', cx, e.y); } else if (k === 'F') { next(6); e.c = 0; emit(W, 'snort', cx, e.y); } else { next(7); const w = 9 * T, x = clamp(px - w / 2, A.x0 + T, A.x1 - T - w); spawn(W, 'regcurtain', x, A.y0, { w, h: F - A.y0, warn: 1.3 }); emit(W, 'rumble', x + w / 2, A.y0 + 40); }
+      e.last = (e.last || 0) + 1; e.gd = 0; e.n++; e.k = k; if (k === 'W') { next(4); emit(W, 'snort', cx, e.y); } else if (k === 'F') { next(6); e.c = 0; emit(W, 'snort', cx, e.y); } else { next(7); const x = Math.max(A.x0 + T, px - 72), w = Math.min(A.x1 - T, px + 72) - x; spawn(W, 'regcurtain', x, A.y0, { w, h: F - A.y0, warn: 1.5 }); emit(W, 'rumble', x + w / 2, A.y0 + 40); }
     } else if (e.st === 1 || e.st === 2) {
       const b = W.ents.find(o => o.id === e.b); if (!b || b.st !== 1) { next(0, .3); return; }
       if (e.st === 1) { if (glide(b.x + 8 + (cx < b.x + 8 ? -26 : 26), 88) || e.tm > 3.2) { e.dir = sgn(b.x + 8 - e.x - 15) || 1; next(2); emit(W, 'tick', b.x + 8, b.y); } }
@@ -222,14 +222,14 @@ EN.capRegent = {
     else if (e.st === 4) { if (e.tm < .3) e.dir = faceP(e, P); if (e.tm > (ph > 1 ? .7 : .8)) { next(5); e.c = 0; regSweep(W, e, F, ph); } }
     else if (e.st === 5) { if (ph > 1 && !e.c && e.tm > .95) { e.c = 1; e.dir = faceP(e, P); regSweep(W, e, F, 1); } if (e.tm > (ph > 1 ? 1.7 : .8)) next(0); }
     else if (e.st === 6) { if (e.tm > .5 && !e.c) { e.c = 1; const m = ph > 1 ? 6 : 5; for (let i = 0; i < m; i++) { const x = i ? px + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 58 : px; if (x > A.x0 + 26 && x < A.x1 - 26) spawn(W, 'regcinder', x - 7, A.y0 + 40, { warn: .9 + i * .14, k: i }); } } if (e.tm > 2.4) next(0); }
-    else if (e.st === 7) { if (e.tm > 2.3) next(0); }
-    else if (e.st === 10) { if (e.tm > 3.6) { regSet(W, 5 - Math.ceil(e.left)); next(0, -.6); } }                                  // nobody struck: he rises and fresh cold bowls come up
+    else if (e.st === 7) { if (e.tm > 2.4) next(0); }
+    else if (e.st === 10) { if (e.tm > 4.2) { regSet(W, 4 - Math.ceil(e.left)); next(0, -.6); } }                                  // nobody struck: he rises and fresh cold bowls come up
     else if (e.st === 11) { if (e.tm > .35) glide(mid, 190); if (e.tm > 1.2 && Math.abs(cx - mid) < 4 || e.tm > 2.4) { next(0); if (P.hp < W.maxHp && ph > 1 && !e.gift) { e.gift = 1; spawn(W, 'item', mid - 7, F - 14, { k: 'berry', still: 1 }); } } }
     e.x = clamp(e.x, A.x0 + 18, A.x1 - 18 - e.w);
   },
   contact(W, e, how, P) {
     if (e.dying) return 1; const open = e.st === 10, x = P.x + 5; if (e.st === 20 || e.st === 11) return how === 'shot' || how === 'frost' || how === 'shell' ? 0 : 1;
-    const hit = n => { const d = sunDmg(W, e, n, x, P.y + 8, [3]); if (d && n >= 1 && !e.dying) { e.st = 11; e.tm = 0; e.last = e.gd = 0; if (e.newPh) e.n = e.newPh = 0; regSet(W, 5 - Math.ceil(e.left)); } return d; };
+    const hit = n => { const d = sunDmg(W, e, n, x, P.y + 8, [2]); if (d && n >= 1 && !e.dying) { e.st = 11; e.tm = 0; e.last = e.gd = 0; if (e.newPh) e.n = e.newPh = 0; regSet(W, 4 - Math.ceil(e.left)); } return d; };
     if (how === 'shot' || how === 'frost' || how === 'shell') { if (open) hit(how === 'shell' ? 1 : .5); else emit(W, 'clank', e.x + 15, e.y + 12); return 1; }
     if (how === 'stomp' || how === 'pound' || how === 'over' || how === 'dash' && open) {
       if (open || how === 'over') hit(1); else if (e.hitT <= 0) { emit(W, 'clank', x, e.y); if (e.st === 1 || e.st === 2) { e.st = 0; e.tm = -.5; } }        // his crown slips: this light stays on
@@ -345,10 +345,11 @@ EN.bossCinderless = {
   },
   contact(W, e, how, P) {
     if (e.dying) return 1; const st = e.st, open = st === 50, x = P.x + 5, shot = how === 'shot' || how === 'frost' || how === 'shell';
-    if (e.ph === 4) { if (st === 61 && (shot || how === 'dash' || how === 'pound')) { e.st = 62; e.tm = 0; e.vy = -170; e.dir = (P.x + 5 < e.x + e.w / 2 ? 1 : -1); const A = arenaOf(W); if (e.dir > 0 ? e.x > A.x1 - 90 : e.x < A.x0 + 80) e.dir *= -1; emit(W, 'hop', e.x + 6, e.y + 14); } return 1; }
+    if (e.ph === 4) { if (st === 61 && (e.hops || 0) < 3 && (shot || how === 'dash' || how === 'pound')) { e.hops = (e.hops || 0) + 1; e.st = 62; e.tm = 0; e.vy = -170; e.dir = (P.x + 5 < e.x + e.w / 2 ? 1 : -1); const A = arenaOf(W); if (e.dir > 0 ? e.x > A.x1 - 90 : e.x < A.x0 + 80) e.dir *= -1; emit(W, 'hop', e.x + 6, e.y + 14); } return 1; }
     if (st >= 40 && !open) return shot ? 0 : 1;
     const hit = n => { const p0 = e.ph, d = sunDmg(W, e, n, x, P.y + 8, [5, 3, 1]); if (d && !e.dying) { if (e.ph !== p0 || e.left % 1 === 0) for (const o of W.ents) if (o.t === 'cinlamp') o.dead = 1; if (e.ph !== p0) { sunWipe(W); e.st = e.ph === 4 ? 60 : 41; e.tm = 0; e.g1 = 0; } else if (n >= 1 || e.left % 1 === 0) { sunWipe(W); e.st = 51; e.tm = 0; cinStage(W, e.ph, 1); e.side = -(e.side || 1); } } return d; };
     if (shot) { if (open) hit(how === 'shell' ? 1 : .5); else emit(W, 'clank', e.x + 18, e.y + 8); return 1; }
+    if (how === 'stomp' && P.hook && st === 4) { if (boxHit(P, e, 4)) hurt(W, 'boss', e.x + e.w / 2); return 1; }          // feet dangling from a hook are no stomp
     if (how === 'stomp' || how === 'pound' || how === 'over' || how === 'dash' && open) {
       if (open || how === 'over') hit(1); else if (e.hitT <= 0) emit(W, 'clank', x, e.y);
       if (how === 'dash') { P.dashT = 0; P.vx = (x < e.x + e.w / 2 ? -1 : 1) * 180; P.vy = -160 * P.grav; P.lock = .15; P.dashN = 1; } else sunBounce(W, P, e); return 1;
@@ -359,7 +360,7 @@ EN.bossCinderless = {
 const cinHot = e => e.st === 2 || e.st === 4 || e.st === 11 || e.st === 16;     // a shadow is only cold air: it hurts while it burns, that is while it runs, leaps or rides
 // ---- act I: it runs
 function cinRun(W, e, P, A, F, C, cx, px, next, lim) {
-  const st = e.st, two = e.left <= 6;
+  const st = e.st, two = e.left <= 6; e.hg = P.hook ? (e.hg || 0) + DT : Math.max(0, (e.hg || 0) - 2 * DT);      // who hangs on a hook for more than 2.5 s is jumped at, up there
   if (st === 0) {
     const far = Math.abs(px - C) < 46 ? C + (cx < C ? -1 : 1) * 96 : 2 * C - px, dx = clamp(clamp(far, A.x0 + 40, A.x1 - 40) - cx, -140 * DT, 140 * DT); moveX(W, e, dx); e.dir = Math.abs(dx) > .3 ? sgn(dx) : faceP(e, P);
     if (P.vy < -240 && !P.ground && e.gr && !(e.mj > 0) && !e.mk) e.mj = .22; e.mk = P.ground ? 0 : 1; if (e.mj > 0) { e.mj -= DT; if (e.mj <= 0) { e.vy = -270; e.gr = 0; emit(W, 'hop', cx, e.y + 26); } } fallE(W, e, dx);
@@ -367,7 +368,7 @@ function cinRun(W, e, P, A, F, C, cx, px, next, lim) {
   }
   else if (st === 1) { fallE(W, e); if (e.tm > .7) { next(2); emit(W, 'dash', cx, e.y + 14, { dx: e.dir, dy: 0 }); } }
   else if (st === 2) { const b = moveX(W, e, e.dir * 300 * DT); fallE(W, e); if (b || e.x < A.x0 + 17 || e.x + e.w > A.x1 - 17 || e.tm > 1.7) { emit(W, 'thud', cx + e.dir * 18, e.y + 14); if (e.rep) { e.rep = 0; e.dir *= -1; next(1, .2); } else next(5); } }
-  else if (st === 3) { fallE(W, e); e.dir = faceP(e, P); if (e.tm > .65) { e.tx = clamp(px, A.x0 + 40, A.x1 - 40); e.vx = (e.tx - cx) / .8; e.vy = -300; e.gr = 0; next(4); emit(W, 'dash', cx, e.y + 10, { dx: e.dir, dy: -1, air: 1 }); } }
+  else if (st === 3) { fallE(W, e); e.dir = faceP(e, P); if (e.tm > .65) { const up = e.hg > 2.5, h = up ? clamp(F - P.y - 6, 60, 140) : 60; e.tx = clamp(px + (up ? (px - cx) * .4 : 0), A.x0 + 40, A.x1 - 40); e.vy = -Math.sqrt(1500 * h); e.vx = (e.tx - cx) * 375 / -e.vy; e.gr = 0; next(4); emit(W, 'dash', cx, e.y + 10, { dx: e.dir, dy: -1, air: 1 }); } }
   else if (st === 4) { moveX(W, e, e.vx * DT); e.vy += 750 * DT; if (moveY(W, e, e.vy * DT) > 0) { e.vy = 0; e.gr = 1; next(5); if (e.rep) e.rep = e.rep === 1 ? 2 : 0; emit(W, 'crush', cx, F); for (const d of [-1, 1]) spawn(W, 'cinflame', cx - 6 + d * 18, F - 14, { vx: d * 128, dir: d }); } }
   else if (st === 5) { fallE(W, e); if (e.tm > .5) { if (e.rep === 2) { e.rep = 0; next(3, .1); } else next(0, two ? .15 : 0); } }
   else if (st === 6) { fallE(W, e); if (e.tm > 1.1) { next(5, -.3); e.rep = 0; emit(W, 'crush', cx, F); } }
@@ -400,7 +401,7 @@ function cinFall(W, e, P, A, F, Z, C, cx, cy, px, py, next, lim, drop) {
 }
 // ---- the last light
 function cinLast(W, e, P, A, F, C, cx, px) {
-  const next = (s, t) => { e.st = s; e.tm = t || 0; }, near = P.st === 'play' && Math.abs(px - cx) < 21 && Math.abs(P.y + 15 - F) < 26;
+  const next = (s, t) => { e.st = s; e.tm = t || 0; }, near = P.st === 'play' && Math.abs(px - cx) < 21 && Math.abs(P.y + 15 - F) < 44;
   if (e.st === 60) {                                 // the darkness falls off it, and what is left is no bigger than you
     if (!e.g1) { e.g1 = 1; for (const o of W.ents) if (o.cin) o.dead = 1; W.flow = null; emit(W, 'gravEnd', cx, e.y); } if (e.tm < 1) { e.x += clamp(C - cx, -200 * DT, 200 * DT); e.y += clamp(F - 70 - e.y, -200 * DT, 200 * DT); }
     if (e.tm > 1 && e.w !== 12) { e.x = cx - 6; e.y += 12; e.w = 12; e.h = 14; e.vy = -90; e.vx = 0; emit(W, 'shatter', cx, e.y + 6, { w: 36, h: 26, stone: 1 }); } if (e.tm > 1) fallE(W, e); if (e.tm > 2.4) { next(61); e.wm = 0; e.dir = faceP(e, P) * -1; } return;

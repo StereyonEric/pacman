@@ -149,7 +149,7 @@ stage('1-1', {
   ],
   rooms: {
     // the drill room: one pound punches through every floor beneath you
-    cellar: { dark: .4, main: [[`
+    cellar: { fill: '#', dark: .4, main: [[`
 ##########################
 #........................#
 #........................#
@@ -321,7 +321,7 @@ stage('1-2', {
   ],
   rooms: {
     // winter store: somebody stacked the coins into a portrait
-    store: { dark: .4, main: [[`
+    store: { fill: '#', dark: .4, main: [[`
 ##############################
 #............................#
 #.........o.......o..........#

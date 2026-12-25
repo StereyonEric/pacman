@@ -244,6 +244,8 @@ Object.assign(THEMES.volt, {
     if (k === 5) for (const x of [10, 22, 60]) { g.fillStyle = '#0b0f2c'; g.fillRect(x - 1, 0, 8, 80); g.fillStyle = '#232d6c'; g.fillRect(x, 0, 5, 80); g.fillStyle = h; g.fillRect(x + 1, 0, 1.2, 80); g.fillStyle = '#121840'; g.fillRect(x - 1.6, 28, 8.6, 5); }
   });
   function wallMod(i, j) { const w = Math.floor(i / 4), u = i - w * 4, n = hash2(w, j * 7 + 1); if (n < .5 && u < 3) return u === 0 ? 6 : u === 2 ? 8 : 7; const q = hash2(i * 3 + 1, j * 5 + 2); return q < .44 ? 0 : 1 + ((q - .44) / .56 * 5 | 0); }
+  // floors that lie open to the side (under a slab that itself has only sky above it) get the same walls from the vault of land_bog: the night fades out over a few steps
+  bogHalls.volt = { two: 34, w: MOD, h: MOD, low: '#06081c', s: wallS, n: wallMod, done: W => { const I = vinf(W), t = new Uint8Array(I.w); for (const [a, b] of I.runs) t.fill(1, a, b); return (c, r) => t[c] && r >= I.cap[c]; } };
   function rooms(g, W, I, x0, y0, x1, y1) {
     for (const [c0, c1] of I.runs) { const a = c0 * T, b = c1 * T; if (b <= x0 || a >= x1) continue; g.save(); g.beginPath(); for (let c = Math.max(c0, Math.floor(x0 / T)); c < c1 && c * T < x1; c++) { const y = Math.max(y0, I.cap[c] * T - 6); if (y < y1) g.rect(c * T - (c > c0 ? .3 : 0), y, T + .3, y1 - y); } g.clip();
       for (let j = Math.floor(y0 / MOD); j * MOD < y1; j++) for (let i = Math.floor(Math.max(a, x0) / MOD); i * MOD < Math.min(b, x1); i++) g.drawImage(wallS(wallMod(i, j)).cv, i * MOD, j * MOD, MOD, MOD);

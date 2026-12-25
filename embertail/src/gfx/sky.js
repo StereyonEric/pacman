@@ -383,8 +383,16 @@ function* skyBuild(S) {
   const s = V.s, k = s * .5, top = -(SKY_EXT + SKY.oy), cv = mkCanvas(V.cv.width * .5, (216 - top) * k), g = cv.getContext('2d'); g.scale(k, k); g.translate(0, -top); S.D.base(g, V.vw, skyRng(11), top);
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = g.createPattern(skyNoise(), 'repeat'); g.fillRect(0, 0, cv.width, cv.height); S.base = cv; yield;   // dithering keeps OLED gradients smooth
   let n = 1; for (const L of S.L) if (L.paint) {
-    const c = mkCanvas(L.p * s * L.r, (L.y1 - L.y0) * s * L.r), q = c.getContext('2d'); q.scale(c.width / L.p, c.height / (L.y1 - L.y0)); q.translate(0, -L.y0); yield* L.paint(q, L, skyRng(101 * ++n)); L.cv = c; L.t0 = V.t - (S.first ? 9 : 0); yield;
+    const c = mkCanvas(L.p * s * L.r, (L.y1 - L.y0) * s * L.r), q = c.getContext('2d'); q.scale(c.width / L.p, c.height / (L.y1 - L.y0)); q.translate(0, -L.y0); yield* L.paint(q, L, skyRng(101 * ++n)); L.op = skySolid(L, c); L.cv = c; L.t0 = V.t - (S.first ? 9 : 0); yield;
   }
+  // everything that lives in this sky, played to a painter that paints nothing: its pictures are ready before the land is entered
+  const try_ = f => { const n = V.lights.length; try { f(); } catch (e) {} V.lights.length = n; }; skyVig(S.key, SKYV[S.key], .09, .46); try_(() => skyNear(NOG, S)); yield;
+  for (const d of [0, 2.3, 5.1, 9.7]) { for (const L of S.L) if (L.live) { try_(() => L.live(NOG, L, SKY.t + d, S)); yield; } try_(() => SKYF[S.key](NOG, SKY.t + d)); yield; }
+}
+// from which height down is a strip solid from edge to edge? What lies behind that need not be painted
+function skySolid(L, c) {
+  if (L.y1 < 214) return 1e9; const w = Math.ceil(c.width / 8), h = Math.ceil(c.height / 4), q = mkCanvas(w, h).getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, w, h); const d = q.getImageData(0, 0, w, h).data;
+  let i = d.length - 1; while (i > 0 && d[i] === 255) i -= 4; return L.y0 + (Math.floor(i / 4 / w) + 4) / h * (L.y1 - L.y0);
 }
 let skyNz = null; function skyNoise() { if (skyNz) return skyNz; skyNz = mkCanvas(128, 128); const g = skyNz.getContext('2d'), d = g.createImageData(128, 128), R = skyRng(3); for (let i = 0; i < d.data.length; i += 4) { const v = R(); d.data[i] = d.data[i + 1] = d.data[i + 2] = v > .5 ? 255 : 0; d.data[i + 3] = R() * 3.4; } g.putImageData(d, 0, 0); return skyNz; }
 function skySet(key) {
@@ -393,12 +401,15 @@ function skySet(key) {
 }
 function skyWork(S, ms) { const t = performance.now(); do { if (S.job.next().done) { S.done = 1; S.job = null; break; } } while (performance.now() - t < ms); S.first = 0; }
 const skyKey = th => { for (const k in THEMES) if (THEMES[k] === th) return k; return 'vale'; };
+// a picture stretched to w × h at x, y, of which only what lies above cut is painted
+const skySlab = (g, c, x, y, w, h, cut) => { if (y + h <= cut) g.drawImage(c, x, y, w, h); else if (cut > y) g.drawImage(c, 0, 0, c.width, (cut - y) / h * c.height, x, y, w, cut - y); };
 function skyScene(g, S) {
   const U = SKY, s = V.s, t = U.t, w = V.cv.width, sh = SKY_EXT * Math.min(1, U.up / Math.max(U.um, 700)); U.sy = sh + U.oy; U.w = V.vw;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(S.base, 0, Math.round((sh - SKY_EXT) * s), w, Math.round((216 + SKY_EXT + U.oy) * s));
+  let cut = V.cv.height; for (let i = S.L.length - 1; i >= 0; i--) {                  // nearest first: where does it hide everything behind it?
+    const L = S.L[i]; L.X = U.x * L.k + t * L.d; L.Y = (L.top ? 0 : U.oy) + U.up * Math.min(L.v, L.m / U.um); L.cut = cut; if (L.cv && L.op < L.y1 && V.t - L.t0 >= .4 && Math.round((L.y1 + L.Y) * s) >= V.cv.height) cut = Math.min(cut, Math.max(0, Math.ceil((L.op + L.Y) * s) + 1)); }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; skySlab(g, S.base, 0, Math.round((sh - SKY_EXT) * s), w, Math.round((216 + SKY_EXT + U.oy) * s), cut);
   for (const L of S.L) {
-    L.X = U.x * L.k + t * L.d; L.Y = (L.top ? 0 : U.oy) + U.up * Math.min(L.v, L.m / U.um);
-    if (L.cv) { const y = Math.round((L.y0 + L.Y) * s), dw = Math.round(L.p * s), dh = Math.round((L.y1 - L.y0) * s), a = clamp((V.t - L.t0) * 2.5, 0, 1); if (y < V.cv.height && a > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = a; for (let x = -skyMod(Math.round(L.X * s), dw); x < w; x += dw) g.drawImage(L.cv, x, y, dw, dh); g.globalAlpha = 1; } }
+    if (L.cv) { const y = Math.round((L.y0 + L.Y) * s), dw = Math.round(L.p * s), dh = Math.round((L.y1 - L.y0) * s), a = clamp((V.t - L.t0) * 2.5, 0, 1); if (y < L.cut && a > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = a; for (let x = -skyMod(Math.round(L.X * s), dw); x < w; x += dw) skySlab(g, L.cv, x, y, dw, dh, L.cut); g.globalAlpha = 1; } }
     if (L.live && (L.cv || !L.paint)) { g.setTransform(s, 0, 0, s, 0, 0); L.live(g, L, t, S); }
   }
   // sparse lattice of mid-air scenery for tall climbs
@@ -470,7 +481,7 @@ function skyEnergy(g, W, dt) {
 // ---------------------------------------------------------------- public API
 const Sky = {
   // small quality steps just rescale the strips we have; only a new shape or a much sharper screen repaints them
-  clear() { for (const [k, S] of SKY.sets) if (Math.abs(S.vw - V.vw) > .5 || Math.abs(S.vh - V.vh) > .5 || V.s > S.s * 1.3 || V.s < S.s * .4) SKY.sets.delete(k); },
+  clear() { for (const [k, S] of SKY.sets) if (Math.abs(S.vw - V.vw) > 6 || Math.abs(S.vh - V.vh) > 4 || V.s > S.s * 1.3 || V.s < S.s * .4) SKY.sets.delete(k); },
   back(g, W, th, dt) {
     skyView(W, W ? 0 : SKY.x, W ? V.t : SKY.t); const S = skySet(skyKey(th));
     if (!S.done) skyWork(S, S.first ? 60 : 3); else if (W) { let n = 0, seen = S.key; for (const a of W.L.areas) { const k = a.def.theme || W.L.def.theme; if (!SKYD[k] || seen.includes(k)) continue; seen += k; if (++n > 2) break; const q = skySet(k); if (!q.done) { skyWork(q, 1.5); q.first = 1; break; } } }   // warm up (at most two) other rooms of this stage

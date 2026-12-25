@@ -27,7 +27,7 @@ Everything below comes from `src/sim/land16.js`. `e.tm` = seconds in this state 
 | ashknight | 0 patrol (`e.post` = stands), sword on the shoulder · 1 lift `e.tell` s: sword goes up **over his head**, faint arc shows the reach: from his middle `e.rch` px in `e.dir`, from 12 px above his head to the floor · 2 slash .2 s: the arc filled with bright ash (hurts for .16 s) · 3 sword stuck, slumped, `e.open` s · 4 tugging it out .35 s |
 | flarebat | 0 hanging head down, wings folded round a glow · 1 `e.tell` s: the whole curve is drawn in light: `sunCurve(e,u)` for u 0…`e.u1` (`e.u1`<1 = it will hit a wall there: put a small star at the end) · 2 dive, `e.u` = where it is, burning · 3 burnt out, grey, fluttering home · 4 dazed on the floor 1.5 s, stars |
 
-# For the artist: the Ash Regent (30×46, hp 5, `e.ph` 1|2, `e.dir`)
+# For the artist: the Ash Regent (30×46, hp 4, `e.ph` 1|2, `e.dir`)
 A very old, very tall steward in a cloak of ash, crown a little too large, a **candle snuffer on a long pole**. Never hurried. Cloak hem glows a little more for every burning bowl (`regLit(W)` 0-3). Phase 2: cloak half burnt away, the pole bends.
 | st | s | read |
 |---|---|---|
@@ -40,7 +40,7 @@ A very old, very tall steward in a cloak of ash, crown a little too large, a **c
 | 5 | .8/1.7 | struck the floor (phase 2: a second time after .95 s) |
 | 6 | 2.4 | one hand raised; after .5 s the cinder marks appear |
 | 7 | 2.3 | both arms wide: draws the curtain |
-| 10 | 3.6 | **OPEN**: on his knees, warm light on his face, crown slipping |
+| 10 | 4.2 | **OPEN**: on his knees, warm light on his face, crown slipping |
 | 11 | ≤2.4 | struck: blown back to the throne as a swirl of ash, untouchable |
 | 23 | 2.2 | `e.dying`: takes the crown off, sits down, falls asleep as warm ash |
 

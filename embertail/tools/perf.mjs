@@ -1,6 +1,6 @@
 // Start-up cost and memory in Chromium. CPU seconds of the page's own process are counted, not wall time, so that a busy machine does not spoil the numbers.
 //   node tools/perf.mjs start [--html f] [--throttle 1]           CPU ms until the title stands, heap, canvas pixels
-//   node tools/perf.mjs tour 1-1 9-1 10-3 … [--html f] [--secs 4]   visits the stages one after the other like a player would and prints canvas megapixels and heap after each: they must level off
+//   node tools/perf.mjs tour 1-1 9-1 10-3 … [--html f] [--secs 4]   visits the stages one after the other like a player would and prints canvas megapixels and heap after each: they must level off (always at full sharpness, or a busy machine would lower it by itself)
 import { createRequire } from 'module'; import fs from 'fs'; import path from 'path'; import { ROOT } from './load.mjs';
 const require = createRequire(import.meta.url), { chromium } = require('playwright'), av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av.splice(i, 2)[1]; };
 const HTML = path.resolve(val('html', path.join(ROOT, 'embertail.html'))), secs = +val('secs', 4), W = +val('w', 997), H = +val('h', 448), dpr = +val('dpr', 3), mode = av[0], ids = av.slice(1), HZ = 100;
@@ -12,6 +12,6 @@ await p.goto('about:blank'); { const br = await b.newBrowserCDPSession(), { proc
 const stat = async () => { await cdp.send('HeapProfiler.collectGarbage'); const h = await cdp.send('Runtime.getHeapUsage'), [mp, n] = await p.evaluate(() => __mpx()); return `heap ${(h.usedSize / 1e6).toFixed(0)} MB · canvases ${mp} Mpx (${(mp * 4).toFixed(0)} MB) in ${n}`; };
 await p.goto('file://' + HTML); await p.waitForFunction(() => window.EMBER && EMBER.Game && EMBER.Game.mode === 'title'); { const { processInfo } = await (await b.newBrowserCDPSession()).send('SystemInfo.getProcessInfo'); const R = processInfo.filter(q => q.type === 'renderer').sort((a, c) => c.cpuTime - a.cpuTime); if (R[0].id !== rend) rend = R[0].id; }
 const c1 = cpu(); await p.waitForTimeout(1500); console.log(`file ${(fs.statSync(HTML).size / 1e6).toFixed(2)} MB · title after ${c1.toFixed(0)} ms CPU · ${await stat()}`);
-const go = async id => { await p.evaluate(id => { EMBER.Save.d.unlocked[id] = 1; EMBER.Game.play ? EMBER.Game.play(id) : EMBER.Game.start(id); }, id); await p.waitForTimeout(400); };
+const go = async id => { await p.evaluate(id => { if (EMBER.Save.d.opts.quality !== 'ultra') { EMBER.Save.d.opts.quality = 'ultra'; EMBER.V.big = 3; EMBER.V.q = 1; EMBER._.resizeView(); } EMBER.Save.d.unlocked[id] = 1; EMBER.Game.play ? EMBER.Game.play(id) : EMBER.Game.start(id); }, id); await p.waitForTimeout(400); };
 if (mode === 'tour') for (const id of ids) { const a = cpu(); await go(id); await p.waitForTimeout(secs * 1000); console.log(id.padEnd(5), `${(cpu() - a).toFixed(0)} ms CPU`, await stat()); }
 await b.close();

@@ -174,7 +174,7 @@ $$......;;;;;;;;;;;;o;;;;;;##################
   ],
   rooms: {
     // — the keeper of the crater sleeps out, his pup does not. In the stairwell nobody weighs anything; behind the wallpaper the pantry
-    cabin: { name: 'Crater Cabin', dark: .2, fill: '#', main: [[`
+    cabin: { name: 'Crater Cabin', dark: .1, fill: '#', main: [[`
 ##############################################
 ##############################################
 ##############################################
@@ -410,7 +410,7 @@ o.........######...........o......##############...............
   ],
   rooms: {
     // — four chimneys, one after the other, up and down in turn. Mind what hangs from the wrong side
-    attic: { name: 'Attic of Gravity', dark: .25, fill: '#', main: [[`
+    attic: { name: 'Attic of Gravity', dark: .12, fill: '#', main: [[`
 #####################################################
 #####################################################
 #####################################################
@@ -779,7 +779,7 @@ stage('14-4', {
 ############################################
 ############################################`, { D: ['door', { name: 'ila', to: 'h1' }], E: ['door', { to: 'h1' }], 1: ['laser', { d: 'L', per: 3, on: 1.1 }], 2: ['laser', { d: 'L', per: 3, on: 2, ph: 1.5 }], t: ['brazier', { g: 0 }] }]] },
     // — Oona the moon dozes: weak gravity, pillows, a mobile. Relic 2 behind the headboard
-    oona: { name: "Oona's Bedroom", dark: .5, fill: '#', grav: 'low', main: [[`
+    oona: { name: "Oona's Bedroom", dark: .28, fill: '#', grav: 'low', main: [[`
 ##########################################
 ##########################################
 ##########################################
@@ -805,7 +805,7 @@ stage('14-4', {
 ##########################################
 ##########################################`, { D: ['door', { name: 'oona', to: 'h2' }], E: ['door', { to: 'h2' }], u: ['cometpup', { dx: 6, wait: 3, tell: .8, sp: 120 }], J: ['moonjelly', { ay: 1 }], O: ['orbiter', { r: 2, sp: 1.2, n: 2 }], 4: ['plat', { n: 4 }], t: ['brazier', { g: 1 }] }]] },
     // — Nim the star has been packing for a thousand years. Everything is already on its way out, upwards
-    nim: { name: "Nim's Suitcase", dark: .2, fill: '#', main: [[`
+    nim: { name: "Nim's Suitcase", dark: .1, fill: '#', main: [[`
 ############################################
 ############################################
 ############################################
@@ -822,7 +822,7 @@ stage('14-4', {
 ##.........::o:o:::::o::::::*:::##........##
 ##.........:::::::o::::::o::::::##........##
 ##.........:::::::::::::::::::::##........##
-##..D..T.A.:::::::::::::::::::::##..t..E..##
+##..D.A..T.:::::::::::::::::::::##..t..E..##
 ############################################
 ############################################
 ############################################`, { D: ['door', { name: 'nim', to: 'h3' }], E: ['door', { to: 'h3' }], v: ['voidling', { up: 1 }], t: ['brazier', { g: 2 }], A: ['sign', { s: 'Nim packs for departure. Everything goes up' }] }]] },

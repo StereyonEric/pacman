@@ -319,7 +319,8 @@ function fxWord(str, s, h, l, pri = 0) { for (const q of fxT) if (q.k === 'w') {
 
 // what warm() prepares: [text, heats], [event, extras, only when the stage has this: a key of the level or its blueprint, or a test]
 const fxHas = t => W => W.ents.some(e => e.t === t), fxPw = k => W => W.L.def.power === k || W.P.pow === k || Object.values(W.L.boxes).includes(k), fxFlow = W => { for (const f of W.L.flow) if (f === FL_ANTI) return 1; return 0; };
-const FX_SAY = [['x0123456789!', [0, 1, 2, 3]], ['+0123456789', [6]], ['NICE!', [1]], ['BLAZING!', [3]], ['WILDFIRE!', [4]]];
+const FX_SAY = [['x0123456789!', [0, 1, 2, 3]], ['+0123456789', [6]], ['NICE!', [1]], ['BLAZING!', [3]], ['WILDFIRE!12345', [4]], ['SUPERNOVA!0123456789', [5]]];
+const FX_TAG = [['SWING', 'hook'], ['GRIND', 'rail'], ['KEY', 'key'], ['OPEN', 'key'], ['ZAP', 0, 'volt'], ['GOTCHA', 0, 'tide'], ['ECHO', 0, 'echo']];       // words that only some stages say
 const FX_WARM = [['jump', { hi: 1 }], ['land', { v: 360 }], ['coin', { n: 1 }], ['box', { item: 'coin' }], ['stomp', {}], ['kill', { how: 'stomp' }], ['wallJump', {}], ['dash', {}], ['poundLand', {}], ['kill', { how: 'dash' }], ['brick', {}], ['coin', { n: 10 }], ['hurt', {}], ['kill', {}], ['spring', { hi: 1 }], ['orb', {}], ['check', {}], ['power', { k: 'berry' }], ['kick', {}], ['clank', {}],
   ['fever', { on: 1 }], ['relic', {}], ['bubble', {}], ['respawn', {}], ['splash', { v: 300 }], ['stroke', {}], ['riseStart', {}, 'rise'], ['wallStart', {}, 'wall'], ['bloom', {}, 'bloom'], ['roar', {}, 'arena'], ['bossHit', {}, 'arena'], ['bossPhase', {}, 'arena'], ['bossDying', {}, 'arena'], ['bossDead', {}, 'arena'], ['goal', { h: .5 }],
   ['hook', {}, fxHas('hook')], ['jump', { swing: 1 }, fxHas('hook')], ['grind', {}, fxHas('rail')], ['dash', { rail: 1 }, fxHas('rail')], ['portal', { fx: 0, fy: 0 }, fxHas('portal')], ...[0, 1, 2, 3].map(c => ['pop', { c, hi: 1 }, fxHas('balloon')]), ['load', { barrel: 1 }, fxHas('barrel')], ['launch', { barrel: 1, vx: 1, vy: -1 }, fxHas('barrel')], ['boost', {}, fxHas('boost')], ['key', {}, fxHas('key')], ['unlock', { cells: [0] }, fxHas('key')], ['light', { n: 1, all: 2 }, fxHas('brazier')], ['barsOpen', { cells: [0] }, fxHas('brazier')], ['letter', { i: 0 }, fxHas('letter')], ['phase', { seal: 1, p: 0 }, fxHas('seal')], ['phase', { seal: 1, p: 1 }, fxHas('seal')], ['grav', { g: -1 }, fxFlow], ['grav', { g: 1 }, fxFlow],
@@ -332,6 +333,7 @@ const FX = {
   // rehearse every loud moment off stage, so that no sprite has to be painted while it happens
   *warm(W) {
     for (const [s, hs] of FX_SAY) for (const h of hs) for (const c of s) { fxGlyph(c, h); yield; }
+    for (const [s, t, k] of FX_TAG) if (t ? fxHas(t)(W) : fxPw(k)(W)) for (const h of [6, 0, 1, 2, 3]) for (const c of s) { fxGlyph(c, h); yield; }
     for (const [t, o, c] of W.L.def.power ? [['power', { k: W.L.def.power }], ...FX_WARM] : FX_WARM) {
       if (c && !(typeof c === 'function' ? c(W) : c === 'wind2W' ? W.wind2 : W.L[c] || W.L.def[c])) continue; const n = fxN, O = fxO.splice(0), X = fxT.splice(0), M = fxM.splice(0), { hs, trauma, flash, flashC, x0, y0 } = V, P = W.P, f = W.fever, ov = P.over, { e, eC } = SKY;
       try { FX_EV[t]({ t, x: V.x + V.vw / V.zoom / 2, y: V.y + V.vh / V.zoom / 2, dir: 1, d: 1, dx: 1, dy: 0, w: 14, h: 14, how: '', ...o }, W, P, themeOf(W)); for (const m of fxM.splice(0)) m.fn();

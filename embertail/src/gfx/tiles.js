@@ -103,7 +103,8 @@ const Tiles = (() => {
       for (let k = i; k < r * w + e; k++) { if (dep[k] > d) d = dep[k]; if (r + 1 < h && tl[k + w] === t && dep[k + w] > b) b = dep[k + w]; if (r && !(TF[tl[k - w]] & (F_LIQ | F_SOL))) sf = 1; }
       d = Math.max(d, sf ? Math.min(b - 3, 2) : b - 3); b = Math.max(b, Math.min(250, d + 1)); for (let k = i; k < r * w + e; k++) { if (dep[k] !== d) { dep[k] = d; ch = 1; } bot[k] = b; if (r + 1 < h && tl[k + w] === t && dep[k + w] !== b) { dep[k + w] = b; ch = 1; } } } };
     for (let n = 0; ch && n < 9; n++) { ch = 0; for (let r = 0; r < h; r++) row(r); for (let r = h - 1; r >= 0; r--) row(r); }
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const i = r * w + c, t = tl[i]; if (!(TF[t] & F_LIQ)) continue; const up = r ? tl[i - w] : t, sf = up !== t && !(TF[up] & F_SOL) && up !== FAKE; let e = c; while (e + 1 < w) { const j = r * w + e + 1, u = r ? tl[j - w] : tl[j]; if (tl[j] !== t || (u !== t && !(TF[u] & F_SOL) && u !== FAKE) !== sf || dep[j] !== dep[i]) break; e++; } const op = z => z >= 0 && z < w && tl[r * w + z] !== t && !(TF[tl[r * w + z]] & (F_SOL | F_SLOPE)) && tl[r * w + z] !== FAKE && tl[r * w + z] !== GATE; I.liq.push({ t, r, c, e, sf, d: dep[i], b: bot[i], ol: op(c - 1), or: op(e + 1) }); c = e; }
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const i = r * w + c, t = tl[i]; if (!(TF[t] & F_LIQ)) continue; const up = r ? tl[i - w] : t, sf = up !== t && !(TF[up] & F_SOL) && up !== FAKE; let e = c; while (e + 1 < w) { const j = r * w + e + 1, u = r ? tl[j - w] : tl[j]; if (tl[j] !== t || (u !== t && !(TF[u] & F_SOL) && u !== FAKE) !== sf || dep[j] !== dep[i]) break; e++; } const op = z => z >= 0 && z < w && tl[r * w + z] !== t && !(TF[tl[r * w + z]] & (F_SOL | F_SLOPE)) && tl[r * w + z] !== FAKE && tl[r * w + z] !== GATE; let dn = null; if (r < h - 1 && t !== QSAND) for (let k = c; k <= e; k++) { const u = tl[i + w + k - c]; if (TF[u] & (F_LIQ | F_SOL | F_SLOPE) || u === FAKE || u === GATE) continue; const p = dn && dn[dn.length - 1]; if (p && p[1] === k) p[1]++; else (dn ||= []).push([k, k + 1]); }      // where it hangs over open air
+      I.liq.push({ t, r, c, e, sf, d: dep[i], b: bot[i], ol: op(c - 1), or: op(e + 1), hang: dn }); c = e; }
   }
   // darkness picture for one palette, one pixel per half tile, smoothly upscaled by the painter
   function darkOf(I, key) {
@@ -944,6 +945,10 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
       if (lv) { for (let c = Math.floor(ax / 48) - 1; c * 48 < bx; c++) { const h = hash2(c * 3 + l.r * 7, l.r * 5 + 1), u = c * 48 + (l.d & 1) * 24 + h * 30 + Math.sin(t * .3 + h * 20) * 8; if (u < a + 14 || u > b - 14 || h > .6 && !l.sf) continue; g.globalAlpha = l.sf ? .75 : .4; const C = crustS('magma', q, Math.floor(h * 40) % 3); g.drawImage(C.cv, u - 18, y + (l.sf ? 4.5 : 3) + Math.sin(t + h * 9) * .8, 36, 12); g.globalAlpha = 1; } }
       else if (V.fx > 1 && l.d < 2) { const C = caustS(), kk = C.cv.width / C.w; g.globalCompositeOperation = 'lighter'; g.globalAlpha = (.3 - l.d * .1) * (.8 + .2 * Math.sin(t * 1.3)); for (let x = sx; x < ex - .1;) { const o = ((x + t * 7) % 96 + 96) % 96, w = Math.max(.02, Math.min(ex - x, 96 - o)); g.drawImage(C.cv, o * kk, (l.d & 1) * 16 * kk, w * kk, 16 * kk, x, y + (l.sf ? 3 : 0), w, l.sf ? 13 : 16); x += w; } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
       if (l.ol && a > x0 - 6 || l.or && b < x1 + 6) { const E = edgeS(id, q), hh = yb - (l.sf ? y + 4 : l.r * T), k2 = E.cv.height / E.h, o = ((l.r * T - t * 22) % 48 + 48) % 48; if (l.ol) g.drawImage(E.cv, 0, o * k2, E.cv.width, hh * k2, a - 2, yb - hh, 8, hh); if (l.or) { g.save(); g.translate(b + 2, 0); g.scale(-1, 1); g.drawImage(E.cv, 0, o * k2, E.cv.width, hh * k2, 0, yb - hh, 8, hh); g.restore(); } }
+      if (l.hang) for (const [u, v] of l.hang) {        // held up by nothing but a spell: a rippling underside, and now and then a drop
+        const a1 = Math.max(u * T, sx), b1 = Math.min(v * T, ex); if (a1 >= b1) continue; g.save(); g.translate(0, 2 * yb); g.scale(1, -1); waveRow(g, id, q, a1, b1, yb - 1, -t + l.r, lv); g.restore();
+        for (let c = u; c < v; c++) { const h = hash2(c, l.r * 3 + 5), k = (t * (.3 + h * .3) + h * 9) % 1, z = Math.min(1, k * 4); g.globalAlpha = (1 - k) * .9; dot(g, q[4], c * T + 3 + h * 10, yb + 2.4 + Math.max(0, k - .25) ** 2 * 34, .9 * z, 1.4 * z); } g.globalAlpha = 1;
+      }
       if (l.sf) { waveRow(g, id, q, sx, ex, y + 1, t + l.r, lv); if (lv) lavaLife(g, W, ax, bx, y, t, a, b); else { const n = Math.ceil((bx - ax) / 60); for (let i = 0; i < n; i++) { const h = hash2(Math.floor(ax / 60) + i, l.r), u = (t * .35 + h * 5) % 1, gx = (Math.floor(ax / 60) + i) * 60 + h * 50; if (gx > ax + 3 && gx < bx - 3 && u < .3) { g.globalAlpha = Math.sin(u / .3 * Math.PI); spk(g, '#fff', gx, y + 1.4, 3.6); g.globalAlpha = 1; } } } }
     }
   }
@@ -1025,7 +1030,7 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     // paint block [c0..c0+n)² (or only tiles a..c × b..d of it); each area uses its own theme
     chunk(g, W, c0, r0, n, a = c0, b = r0, c = c0 + n - 1, d = r0 + n - 1) {
       const I = info(W), A0 = W.L.areas, x0 = Math.max(a, c0) * T, x1 = (Math.min(c, c0 + n - 1) + 1) * T, ks = []; W.L.areas.forEach((q, i) => { const l = q.l, r = q.r; if (r > x0 && l < x1) ks.push([l, r, I.keys[i]]); });
-      for (const [l, r, key] of ks) { g.save(); if (ks.length > 1) { g.beginPath(); g.rect(l, (r0 - 2) * T, r - l, (n + 4) * T); g.clip(); } paint(g, W, Math.max(a, c0) - 2, Math.max(b, r0) - 2, Math.min(c, c0 + n - 1) + 2, Math.min(d, r0 + n - 1) + 2, key); g.restore(); }
+      for (const [l, r, key] of ks) { g.save(); if (ks.length > 1) { g.beginPath(); const L = Math.max(l, x0 - 64), R = Math.min(r, x1 + 64); g.rect(L, (r0 - 2) * T, R - L, (n + 4) * T); g.clip(); } paint(g, W, Math.max(a, c0) - 2, Math.max(b, r0) - 2, Math.min(c, c0 + n - 1) + 2, Math.min(d, r0 + n - 1) + 2, key); g.restore(); }
     },
     // the seam between two chunk bitmaps falls inside a device pixel: underlay a sliver of the neighbour so the sky never shines through
     backWall(g, W) {
@@ -1040,6 +1045,20 @@ rune: (g, c, w) => { pth(g, [-4.4, -2.6, -2.7, 2, 2.7, 2, 4.4, -2.6, 1.7, -.4, 0
     dynamic(g, W, th) { dynamic(g, W, th); },
     front(g, W, th) { front(g, W, th); },
     warm(W, c0, r0, n) { dry = 1; try { this.chunk(NOG, W, c0, r0, n); } finally { dry = 0; } },
+    // the pictures that chunk() does not touch: plants asleep and awake, coins, boxes, gates, belts, blinking blocks, water
+    *tour(W) {
+      const I = info(W), did = new Set(), one = k => did.has(k) ? 0 : did.add(k), at = c => I.keys[I.col[clamp(c, 0, I.w - 1)]];
+      for (const d of I.decor) if (d.live) for (const o of d.wk ? [0, 1] : [0]) if (one(d.key + d.k + d.v + o)) { artS(d.k, d.key, d.v, o); yield; }
+      let c1 = 0, c2 = 0; for (const n of W.coins) if (n > 1) c2 = 1; else if (n) c1 = 1; for (let f = 0; f < 12; f++) { if (c1) coinS(f, 0); if (c2) coinS(f, 1); yield; }
+      for (let i = 0; i < W.tiles.length; i++) { const q = W.tiles[i], c = i % I.w; if (q < 2) continue;
+        if (q === BOX || q === HIDDEN) { const k = boxKind(W, i), K = LKIND[k] ? k : 'coin'; if (one(K)) { if (one('used')) lantern('used', 0); glowSpr(LKIND[K][1]); for (let n = k === 'multi' ? 8 : 0; n >= 0; n--) { lantern(K, n); yield; } } }
+        else if (q === PHA || q === PHB) { if (one('ph')) for (let k = 0; k < 4; k++) { phaseS(k >> 1, k & 1); yield; } }
+        else if (q === LEAF) { const l = tAt(W, c - 1, i / I.w | 0) === LEAF ? 0 : 1, r = tAt(W, c + 1, i / I.w | 0) === LEAF ? 0 : 1; if (one('l' + l + r)) { leafS('bud', l, r); leafS('open', l, r); yield; } }
+        else if (q === CONVL || q === CONVR) { if (one('b' + q)) beltS(q === CONVR ? 1 : -1); }
+        else if (q === GATE) { if (one('g' + at(c))) { gateS(THEMES[at(c)], at(c)); yield; } } }
+      for (const G of I.gate) { const k = at(G.c0); if (G.t !== BARS) { if (one('lock')) { lockE(); yield; } } else if (one(k + G.g)) { barS(k, G.g); barB(k, G.g); barE(k, G.g); yield; } }
+      for (const l of I.liq) { const k = at(l.c); if (!one(k + l.t + l.ol + l.or)) continue; const { x, y } = V; try { V.x = l.c * T - 8; V.y = l.r * T - 40; for (const b of [1, 0]) liquids(NOG, W, I, THEMES[k], V.t, b); } finally { V.x = x; V.y = y; } yield; }
+    },
     veil, lost() { I = null; },                       // canvases were wiped: rebuild the level's pictures
     each: each2,
     // for the land files: Tiles.kit.ST.dune = {...}, Tiles.kit.A.palm = [...], and the painting helpers

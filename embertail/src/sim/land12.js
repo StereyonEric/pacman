@@ -325,7 +325,7 @@ EN.fairBeam = {
 // gifts from the audience. k 0 tomato · 2 beach ball.  st 0 on its way (mark on the floor, e.warn s) · 1 landed: a tomato hurts for .12 s and is a stain afterwards, a ball stays 7 s and throws you up
 EN.fairToss = {
   kind: 'haz', w: 16, h: 16, m: 0, boss: 1,
-  upd(W, e) { e.tm += DT; if (e.sq > 0) e.sq -= DT; if (e.st === 0) { if (e.tm > e.warn) { e.st = 1; e.tm = 0; emit(W, e.k ? 'hop' : 'splash', e.x + e.w / 2, e.y + e.h, { v: 90, tomato: 1 }); } } else if (e.tm > (e.k ? 7 : .7)) { e.dead = 1; if (e.k) emit(W, 'pop', e.x + 11, e.y + 10, { c: 1 }); } },
+  upd(W, e) { if (!e.tm) emit(W, 'squeak', e.x + 8, e.y); e.tm += DT; if (e.sq > 0) e.sq -= DT; if (e.st === 0) { if (e.tm > e.warn) { e.st = 1; e.tm = 0; emit(W, e.k ? 'hop' : 'splash', e.x + e.w / 2, e.y + e.h, { v: 90, tomato: 1 }); } } else if (e.tm > (e.k ? 7 : .7)) { e.dead = 1; if (e.k) emit(W, 'pop', e.x + 11, e.y + 10, { c: 1 }); } },
   hit(W, e, P) {
     if (e.st !== 1) return; if (!e.k) { if (e.tm < .12) hurt(W, 'tomato', e.x + 8); return; }
     if (e.sq > .2 || P.vy < 20 || P.ground || P.py + 15 > e.y + 12) return; const hi = P.pin & IN.J || P.pound === 2; e.sq = .35; P.vy = -(hi ? 425 : 365); P.dashT = 0; P.pound = 0; P.dashN = dashMax(W); P.jets = 1; P.jumping = 0; P.cut = 0; P.ride = 0; P.lastWall = 0; W.comboT = Math.max(W.comboT, .9); emit(W, 'spring', e.x + 11, e.y, { hi, n: W.combo });

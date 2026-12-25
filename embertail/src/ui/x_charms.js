@@ -113,8 +113,8 @@ uiS.charms = {
   store() { Save.d.worn = this.sl.filter(Boolean); Save.write(); },
   fly(id) { const b = this.b[id]; b.fx = b.x; b.fy = b.y; b.f = 0; },
   wake(id, k) { const n = this.geo.n, i = CHARMS.findIndex(c => c.id === id); CHARMS.forEach((c, j) => { const d = Math.abs(i - j); if (d && Math.floor(i / n) === Math.floor(j / n)) this.b[c.id].w += Math.sign(j - i) * k * Math.exp(-(d - 1) * .55); }); },      // the string twangs, the neighbours swing
-  wear(id, quiet) { const S = this; S.aim(); const i = S.at, old = S.sl[i]; if (old) { S.fly(old); S.b[old].late = 1; } S.fly(id); S.sl[i] = id; S.wake(id, 7); S.land = i; if (!quiet) { uiSfx('ui_ok'); Input.buzz(14); } S.party = 1.2; S.at = old ? (i + 1) % S.n : i; S.aim(); S.store(); S.feat(); },
-  off(i) { const S = this, id = S.sl[i]; S.fly(id); S.sl[i] = null; S.b[id].late = 1; S.at = i; uiSfx('ui_back'); Input.buzz(8); S.store(); },
+  wear(id, quiet) { const S = this; S.aim(); const i = S.at, old = S.sl[i]; if (old) { S.fly(old); S.b[old].late = 1; } S.fly(id); S.sl[i] = id; S.wake(id, 7); S.land = i; if (!quiet) { uiSfx('charmOn'); Input.buzz(14); } S.party = 1.2; S.at = old ? (i + 1) % S.n : i; S.aim(); S.store(); S.feat(); },
+  off(i) { const S = this, id = S.sl[i]; S.fly(id); S.sl[i] = null; S.b[id].late = 1; S.at = i; uiSfx('charmOff'); Input.buzz(8); S.store(); },
   feat() { try { if (typeof Feats !== 'undefined' && Feats.check) Feats.check(1); } catch (e) {} },
   sparks(x, y, n, c) { for (let i = 0; i < n && this.burst.length < 80; i++) { const a = i / n * TAU + Math.random() * .5, v = 50 + Math.random() * 90; this.burst.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, c: i % 3 ? c : '#fff6c4' }); } },
   // --- the picture

@@ -14,8 +14,8 @@ foeWear.trench = (g, ed) => {
 {
   const { bulb, ED, ez } = TRENCH_ART, EY = { id: '' };
   const ease = (W, e, k, to, sp) => { EY.id = k + e.id; return objEase(W, EY, to, sp); };
-  // two coats of paint over the same shape: asleep he is a hole in the water, awake a sea devil. Centre 21,18
-  const SK = [{ b: ['#1a2150', '#10143a', '#080a22'], rim: '#6a7cd6', spot: 'rgba(120,140,240,.16)', lip: '#2a3270', t: '#7480b8' }, { b: ['#9a62c4', '#5c2f86', '#2a1450'], rim: '#e2b4ff', spot: 'rgba(30,10,60,.38)', lip: '#b87ad8', t: '#fff8e2' }];
+  // two coats of paint over the same shape: asleep he is a shadow in the water with a pale back (seen on a phone in the sun), awake a sea devil. Centre 21,18
+  const SK = [{ b: ['#33449c', '#1f2a6c', '#0f1440'], rim: '#a4b6ff', spot: 'rgba(150,170,255,.22)', lip: '#4a5ab0', t: '#a4b0e4' }, { b: ['#9a62c4', '#5c2f86', '#2a1450'], rim: '#e2b4ff', spot: 'rgba(30,10,60,.38)', lip: '#b87ad8', t: '#fff8e2' }];
   const head = v => spr('agHead' + v, 42, 34, g => {
     const s = SK[v]; g.translate(21, 18); const out = () => { g.beginPath(); g.moveTo(10.4, -.4); g.quadraticCurveTo(11.4, -4.6, 7.4, -6.8); g.quadraticCurveTo(3, -10.6, -3, -9.4); g.quadraticCurveTo(-9.6, -7.6, -12, -1.4); g.quadraticCurveTo(-11, 4.4, -5, 6.2); g.lineTo(-2.4, 3); g.quadraticCurveTo(4, 1.6, 10.4, -.4); g.closePath(); };
     for (const [x, y, a, l] of [[-8.4, -6, -.95, 5], [-5, -8.4, -.6, 6.6], [-1, -9.4, -.3, 5.4]]) { g.save(); g.translate(x, y); g.rotate(a); objP(g, -2, 1.4, -.6, -l, 1.8, 1.4); objInk(g, s.b[1], ED, 1.7); g.restore(); }      // ragged back
@@ -56,6 +56,6 @@ foeWear.trench = (g, ed) => {
     const hot = st === 1 ? Math.min(1, k * 4) : st === 2 ? .8 : 0, dim = dead || st > 2 ? .45 : 1; bulb(g, Lx, Ly, 1, t, hot, dim, st === 0 ? Math.cos(t * 2.5 + (e.ph || 0)) * .3 : 0); if (st === 1 && tm < .3) { const q = tm / .3; g.globalAlpha = 1 - q; objC(g, Lx, Ly, 4 + q * 16); objS(g, '#fff0c0', 2.4 * (1 - q) + .4); g.globalAlpha = 1; }
     if (st === 3 && !dead) for (let i = 0; i < 3; i++) { const q = t * 5 + i * TAU / 3; objSparkle(g, 3 + Math.cos(q) * 10, -14 + Math.sin(q) * 2.6, 2.9, '#ffe27a'); }
     g.restore(); if (fz) foeIce(g, e, x, y); if (dead) return;
-    light(wx, wy, st === 1 ? 52 : st > 2 ? 26 : 40, hot ? '#ffa05a' : '#dcffa0', (.55 + .35 * hot) * (fz ? .5 : 1)); if (st || fz) light(cx, cy, 46, st === 3 || st === 4 || fz ? '#8a5cc8' : '#ff8a5a', st === 1 || st === 2 ? .7 : .55); else light(cx, cy, 24, '#28306a', .3);
+    light(wx, wy, st === 1 ? 52 : st > 2 ? 26 : 40, hot ? '#ffa05a' : '#dcffa0', (.55 + .35 * hot) * (fz ? .5 : 1)); if (st || fz) light(cx, cy, 46, st === 3 || st === 4 || fz ? '#8a5cc8' : '#ff8a5a', st === 1 || st === 2 ? .7 : .55); else light(cx, cy, 34, '#4a58b4', .5);
   };
 }

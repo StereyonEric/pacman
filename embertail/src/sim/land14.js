@@ -236,7 +236,7 @@ EN.bossUmbra = {
       umbGo(e, hx, inLit ? mid + Math.sin(W.t * 1.7) * 14 : F - 50, 130, 300);
       if (ph < 3 && (e.dk = inLit || P.st !== 'play' ? 0 : e.dk + DT) > .7) { e.dk = 0; umbSwap(e, 260); emit(W, 'unstone', cx, cy); go(7, Math.min(e.tm, .8)); return; }      // you walk into her dark: she runs off to the other side and takes it with her
       if (e.tm > UMB_WAIT[ph] && P.st === 'play' && (inLit || ph === 3)) {
-        if (e.bk > .3 || e.imp >= 2) { e.imp = 0; go(1); emit(W, 'snort', cx, cy); }
+        if (e.bk > .3 || e.imp >= 1) { e.imp = 0; go(1); emit(W, 'snort', cx, cy); }
         else { e.imp++; e.k = UMB_PAT[ph][e.n++ % UMB_PAT[ph].length]; if (e.k === 'E') umbHide(W, e); else { go(e.k === 'C' ? 10 : 11); e.c = 0; emit(W, 'load', cx, cy); } }
       }
     } else if (st === 1) {                           // coming to the edge, eye wide open. Your place is marked UMB_LOCK s before she leaps

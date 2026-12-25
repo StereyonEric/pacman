@@ -2,10 +2,17 @@
 // main.js : game state machine, fixed-step loop with interpolation, rewards
 // ============================================================================
 // a rehearsal for each stage, spread over its first second or two: sprites get painted now, not when they are first needed
+const WARM2 = { check: [{ st: 1 }], brazier: [{ st: 1 }], relic: [{ ghost: 1 }], foe: [1, 2, 3, 4, 5].map(st => ({ st, tm: .3 })) };       // the other faces of a thing, drawn once each
 function* warmUp(W) {
-  const ty = new Set(); for (const e of W.ents) { const d = DRAW[e.t]; if (!d || ty.has(e.t) || EN[e.t].kind === 'boss') continue; ty.add(e.t); try { d(NOG, { ...e, id: -1 - ty.size, aw: 1 }, W, e.x, e.y, W.t); } catch (x) {} yield; }
-  yield* FX.warm(W); for (let c = 0; c < W.w; c += CN) for (let r = 0; r < W.h; r += CN) if (!CH.has(c / CN + ',' + r / CN)) { Tiles.warm(W, c, r, CN); yield; }
-  yield* HUD.warm();
+  const seen = new Set(), P = W.P, ow = W.state, as = (e, k, f) => { if (seen.has(k)) return 0; seen.add(k); const { x, y } = P; P.x = clamp(e.x, 0, W.w * T); P.y = e.y; try { f(); } catch (q) {} finally { P.x = x; P.y = y; W.state = ow; } return 1; };   // rooms may have lands of their own: stand where the thing is
+  for (const c of ['#ffffff', '#fff0b0', '#ffb52e', '#ffcf6a', '#ffb45a', '#ffc05a', '#ffb02e', '#ffb84a', '#ff9a5a', '#ffd23f', '#ffe9a0', '#fff0a0', '#ffc040']) glowSpr(c); yield; for (const e of W.ents) {
+    const d = DRAW[e.t], K = EN[e.t].kind, a = areaAt(W, e.x), th = a.def.theme || W.L.def.theme; if (!d || K === 'boss') continue; const o = (z, n) => d(NOG, { ...e, id: -1 - seen.size, aw: 1, ...z }, W, e.x, e.y, W.t + (n || 0));
+    if (as(e, e.t + th, () => o())) yield; const more = WARM2[e.t] || (K === 'foe' || K === 'haz' ? WARM2.foe : 0); if (more && as(e, e.t, () => { for (const z of more) o(z, 1); })) yield;
+  }
+  const pw = new Set(['berry', W.L.def.power, ...Object.values(W.L.boxes)]); for (const [t, l] of [['spark', [{}]], ['item', [...pw].filter(k => k && k !== 'auto' && k !== 'coin' && k !== 'multi').map(k => ({ k }))], ['shot', ['plasma', 'frost'].filter(k => pw.has(k)).map(k => ({ k, vx: 200 }))], ['core', W.L.arena ? [{}] : []]])      // what will be thrown in later
+    for (const z of l) { try { DRAW[t](NOG, { t, id: -999, x: P.x, y: P.y, w: EN[t].w, h: EN[t].h, vx: 0, vy: 0, tm: 1, dir: 1, ...z }, W, P.x, P.y, W.t); } catch (q) {} yield; }
+  yield* Tiles.tour(W); yield* FX.warm(W); for (let c = 0; c < W.w; c += CN) for (let r = 0; r < W.h; r += CN) if (!CH.has(c / CN + ',' + r / CN)) { Tiles.warm(W, c, r, CN); yield; }
+  yield* HUD.warm(); while (CH.size + CHP.length < 20) { const c = mkCanvas(CN * T * V.s, CN * T * V.s); c.getContext('2d').clearRect(0, 0, 9, 9); CHP.push(c); yield; }      // room for the land to come
 }
 // Game.run is a side mode (ui/x_modes.js) or null for the journey. A mode builds its own worlds under the id 'run'; whatever happens there touches the purse only:
 // no stage record, relic, letter, medal, ghost, road, statistic or feat. run = {sp, world(), began(W), step(W), event(e,W), won(W), keep(W), quit(W), hud(g,W,dt)}
@@ -64,7 +71,8 @@ const Game = {
     if (this.mode === 'play' && this.W) {
       if (!this.paused) this.tick(dt, even);
       if (this.W && this.mode === 'play') {
-        const W = this.W, a = this.paused ? 1 : clamp(this.acc / DT, 0, 1), cut = this.snapCam; if (cut || !this.paused) camera(W, dt, a, cut); this.snapCam = 0; drawWorld(W, a, this.paused ? 0 : dt); this.drawGhost(W); if (this.id === 'run') this.run.hud(V.g, W, dt); else HUD.draw(V.g, W, dt);
+        const W = this.W, a = this.paused ? 1 : clamp(this.acc / DT, 0, 1), cut = this.snapCam; if (cut || !this.paused) camera(W, dt, a, cut === 1); this.snapCam = 0;       // 2: only the number of pixels changed, the view stays where it is
+        drawWorld(W, a, this.paused ? 0 : dt); this.drawGhost(W); if (this.id === 'run') this.run.hud(V.g, W, dt); else HUD.draw(V.g, W, dt);
         if (cut) this.last = 0;                        // a new view may take a while to paint: do not make up for that time
         else if (this.warm && !this.paused) { const t0 = performance.now(), ms = W.t < .15 ? 6 : 1.5; try { do if (this.warm.next().done) { this.warm = null; break; } while (performance.now() - t0 < ms); } catch (x) { this.warm = null; } }
       }
@@ -99,18 +107,19 @@ const Game = {
   drawGhost(W) { const G = this.ghost, i = Math.floor(W.time * 10); if (!G || !W.moved || W.state !== 'play' || i * 2 + 3 >= G.length) return; const f = W.time * 10 - i, x = lerp(G[i * 2], G[i * 2 + 2], f), y = lerp(G[i * 2 + 1], G[i * 2 + 3], f); worldXf(V.g); if (Hero.ghost) Hero.ghost(V.g, x, y); },
 };
 function applyOpts() { const o = Save.d.opts; AU.setMute(!!o.mute); AU.setVol(o.music, o.sfx); V.noShake = !o.shake; { const b = o.quality === 'ultra' ? 3 : 0; if (b !== V.big) { V.big = b; resizeView(); } } const q = { ultra: 1, high: .75, battery: .5 }[o.quality]; setQ(q || clamp(o.q || 1, .4, 1)); Input.layout(); }
-function setQ(q) { if (Math.abs(q - V.q) > .01) { V.q = q; resizeView(); Game.snapCam = 1; } V.fx = Save.d.opts.quality === 'battery' || V.q < .55 ? 1 : 2; TU.n = TU.want = TU.ok = 0; }
-// adaptive resolution: trade pixels for smoothness only while that helps, change them only when the screen is dark (stage start, respawn, door), and give them back
-const TU = { n: 0, slow: 0, sum: 0, best: 1, d: 1, run: 0, want: 0, was: 0, r0: 0, ok: 0, need: 5, up: 0, hold: 0 };
+function setQ(q) { if (Math.abs(q - V.q) > .01) { V.q = q; resizeView(); Game.snapCam ||= 2; } V.fx = Save.d.opts.quality === 'battery' || V.q < .55 ? 1 : 2; TU.n = TU.want = TU.ok = 0; }
+// adaptive resolution: trade pixels for smoothness only while that helps, change them only when the screen is dark (stage start, respawn, door), and give them back.
+// A verdict takes 2.2 s of play at any speed (at least 30 pictures); a really slow screen goes down two notches at once.
+const TU = { n: 0, w: 0, slow: 0, sum: 0, best: 1, d: 1, run: 0, want: 0, was: 0, a0: 0, ok: 0, need: 5, up: 0, hold: 0 };
 function tune(dt, on) {
   const U = TU; if (dt > 0 && dt < .1) { U.best = Math.min(U.best, Math.max(dt, U.d, 1 / 125)); const d = U.d; U.d = dt; U.run = Math.abs(dt - d) < .0012 ? U.run + 1 : 0; }
-  if (!on || Save.d.opts.quality !== 'auto' || dt > .1 || document.hidden) { U.n = 0; return; }
+  if (!on || Save.d.opts.quality !== 'auto' || dt > .35 || document.hidden) { U.n = U.w = 0; return; }
   if (U.hold && U.run > 90 && dt < .02) U.best = dt;       // an even 60 that fewer pixels did not cure is the display's own choice (battery saver, heat)
-  if (++U.n < 30) { U.slow = U.sum = 0; return; } U.sum += dt; if (dt > U.best * 1.6 || dt > .0225) U.slow++;
-  if (U.n < 290) return; const r = U.slow / 260, avg = U.sum / 260; U.n = 29; U.slow = U.sum = 0;
+  if (!U.n) { U.w += dt; if (U.w < .5) return; U.w = U.slow = U.sum = 0; } U.n++; U.sum += dt; if (dt > U.best * 1.6 || dt > .0225) U.slow++;
+  if (U.sum < 2.2 || U.n < 30) return; const r = U.slow / U.n, avg = U.sum / U.n; U.n = 1; U.slow = U.sum = 0;
   if (r > .25) {
-    U.ok = 0; if (U.was && V.q < U.was - .3 && r > U.r0 * .75) { U.want = U.was; U.was = 0; U.hold = 1; }      // two steps down and no better: not the pixels' fault
-    else if (!U.hold && V.q > .5) { if (!U.was) { U.was = V.q; U.r0 = r; } if (U.up) { U.up = 0; U.need = Math.min(U.need * 4, 320); } U.want = Math.max(.49, V.q - .17); }
+    U.ok = 0; if (U.was && V.q < U.was - .3 && avg > U.a0 * .85) { U.want = U.was; U.was = 0; U.hold = 1; }      // two notches down and no faster: not the pixels' fault
+    else if (!U.hold && V.q > .5) { if (!U.was) { U.was = V.q; U.a0 = avg; } if (U.up) { U.up = 0; U.need = Math.min(U.need * 4, 320); } U.want = Math.max(.49, V.q - (avg > .04 ? .34 : .17)); }
     if (U.want && avg > .025) retune();                    // under 40 fps: do not wait for a quiet moment
   } else { U.was = U.want = 0; if (++U.ok > 20) U.hold = 0; }
 }

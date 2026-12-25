@@ -105,7 +105,7 @@ stage('10-5', {
 ###.........................v................####............#####
 ###.........o...f............................####............#####
 ###..........................................####............#####
-###......o............................g.k..o.####............#####
+###......o..............................k..o.####............#####
 ######~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#####~~~####~~~~~~~~~~~~#####
 ###wwwwwwwwwwwwwwwww##wwwwwwwww####www##wwwow####wwwwwwwwwwww#####
 ###wwwwwwwwwwwwwwwww##wwwwwwwww####www##wwwww####wwwwwwwwwwww#####
@@ -123,27 +123,28 @@ stage('10-5', {
 ###..K..T........ww...##.T.....a........b.......www.$###.....T....
 ##################################################################
 ##################################################################
-##################################################################`, { Q: ['door', { name: 'loft', to: 'choir' }], S: ['sign', { s: 'Three roads. Each one is broken somewhere' }], J: ['jelly', { ay: 1.3 }], x: ['fish', { rg: 3 }], f: ['dragonfly', { pts: [[0, 0], [7, -1]] }], v: ['dragonfly', { pts: [[0, 0], [7, 0]], ph: .8 }], g: ['sporecap'], K: ['door', { name: 'scullery', to: 'kin' }], a: ['gulper', { d: 1, rng: 4 }], b: ['gulper', { d: -1, rng: 4 }], l: ['leecher'], k: ['door', { name: 'hatch', to: 'kout' }] }],
-    // — the marsh breathes out, and takes you with it: through the hollow, the lake and the mud, into the evening
+##################################################################`, { Q: ['door', { name: 'loft', to: 'choir' }], S: ['sign', { s: 'Three roads. Each one is broken somewhere' }], J: ['jelly', { ay: 1.3 }], x: ['fish', { rg: 3 }], f: ['dragonfly', { pts: [[0, 0], [7, -1]] }], v: ['dragonfly', { pts: [[0, 0], [7, 0]], ph: .8 }], K: ['door', { name: 'scullery', to: 'kin' }], a: ['gulper', { d: 1, rng: 4 }], b: ['gulper', { d: -1, rng: 4 }], l: ['leecher'], k: ['door', { name: 'hatch' }] }],
+    // — the marsh breathes out, and takes you with it: out of the hollow, past the lake and the mud, into the evening.
+    //   Whoever remembers the first sign stands still on the mud beside the chimney
     [`
 #####...uuuu..o.....................
 #####...uuuo.....o..o...............
 #####...uuuu........................
 #####...uouu........................
 #####...uuuu.....s.s.s....G....T....
-#####...uouu.#######################
-#####...uuuu.#######################
-#####...uuou.#######################
-#####...uuuu.#######################
-#####~~~uuou~#######################
-#####wwwuuuuw#######################
-#####wwwuouuw#######################
-#####wwwuuuuw#######################
-#####wwwuouuw#######################
-#####wwwuuuuw#######################
-#####wwwuuouw#######################
-#####wwwuuuuw#######################
-#####wwwuuouw#######################
+#####...uouu########################
+#####...uuuu########################
+#####...uuou########################
+#####...uuuu########################
+#####~~#uuou########################
+#####ww#uuuu########################
+#####ww#uouu########################
+#####ww#uuuu########################
+#####ww#uouu########################
+#####ww#uuuu########################
+#####$w#uuou########################
+########uuuu########################
+########uuou########################
 ........uuuu......&&&&##############
 ........uouu......&&&&##############
 ........uuuu......&&&&##############
@@ -186,7 +187,7 @@ stage('10-5', {
     ] },
     // for the curious: the scullery door at the wrong end of the hollow
     kitchen: { name: 'Eel Kitchen', dark: .25, fill: '#', main: [
-      // — three pots on the stove. Eels in the first, the second is being stirred, and the gravy in the third is only a skin (relic 3)
+      // — three pots on the stove. Eels in the first, the second is being stirred, and the gravy in the third is only a skin: the one way in and out of the cellar (relic 3)
       [`
 ####################################################
 ####################################################
@@ -206,11 +207,11 @@ stage('10-5', {
 ##........XwwwwwxwwX....Xwuwuw,wwX....XwwwwwwX....##
 ##........XwwwwwwwwX....Xwuwuw,wwX....XwwwwwwX....##
 ##........XwwwwwwwwX....Xwuwuw,wwX....XwwwwwwX....##
-##..D.T...XXXXXXXXXX....XXXXXXXXXX....XXXwwXXX.F..##
-#################################........ww....#####
-#################################........ww....#####
-#################################........ww....#####
-#################################.*......ww....#####
+##..D.T...XXXXXXXXXX....XXXXXXXXXXXXXXXXXwwXXX.F..##
+#################################........ww...######
+#################################........ww...######
+#################################........ww...######
+#################################.*......ww...######
 ####################################################`, { D: ['door', { name: 'kin', to: 'scullery' }], F: ['door', { name: 'kout', to: 'hatch' }], x: ['fish', { sp: 100 }] }],
     ] },
   },
@@ -364,7 +365,7 @@ stage('10-6', {
 ###...........k...##..............o...........
 ###........=..k...##...........o..............
 ###.........o.k.*.##........o.................
-.............#######.....o.....s..s...G....T..
+.............XXXXX##.....o.....s..s...G....T..
 ......................o.......################
 ...........##.................################
 ...........##..............###################
@@ -588,7 +589,7 @@ stage('10-7', {
 });
 // She is so glad you could come. She will not hear of you leaving.
 stage('10-8', {
-  name: 'Mother Mire', idea: 'An invitation nobody has ever come back from', theme: 'bog', power: 'tide', h: 20, boss: 'bossMire', rise: { from: 23, to: 5, speed: 22, trigger: 153, kind: 'sand' },
+  name: 'Mother Mire', idea: 'An invitation nobody has ever come back from', theme: 'bog', power: 'tide', h: 20, boss: 'bossMire', rise: { from: 23, to: 9, speed: 22, trigger: 153, kind: 'sand' },
   main: [
     // — the invitation: vines over the first pool, a lily pad for whoever lets go too early. Relic 1 lies on the ledge the second vine can throw you to
     [`
@@ -661,7 +662,8 @@ stage('10-8', {
   rooms: {
     // main road
     guest: { name: 'The Guest Room', dark: .3, fill: '#', main: [
-      // — the bed is made, the door is locked, and the mud comes up through the floor boards: over the furniture and up the chimney. Somebody already lies in your bed. The wardrobe has a back door
+      // — the bed is made, the door is locked, and the mud comes up through the floor boards: over the furniture and up the chimney. Somebody already lies in your bed.
+      //   The wardrobe has a back door, and that one opens only once. The mud stops under the highest shelves, so that relic 2 stays dry however late you look back
       [`
 ##################################
 ##################################
@@ -670,7 +672,7 @@ stage('10-8', {
 ##.....................=====....##
 ##..............o...e...........##
 ##............=====.............##
-##...........o...............o$.##
+##...........o...............o*.##
 ##.........o............o...====##
 ##......======....o...o.........##
 ##..................XXXXXX....o.##
@@ -679,7 +681,7 @@ stage('10-8', {
 ##......o......X.........X....o.##
 ##.........u...X.....o...X...XXX##
 ##.......XXXXXXX......o..X...XXX##
-##..D.T..XXXXXXX.......W.X.*.XXX##
+##..D.T..XXXXXXX.......W.X.$.XXX##
 ##################################
 ##################################
 ##################################`, { D: ['door', { name: 'g0', to: 'porch' }], F: ['door', { name: 'g1', to: 'flue' }], W: ['door', { name: 'g2', to: 'c0' }], u: ['gulper', { d: 1, rng: 3 }] }],
@@ -707,7 +709,7 @@ stage('10-8', {
 #########...........-................#########
 #########~~~~~~~~~~~~~~~~~~~~~~~~~~~~#########
 #########~~~~~~~~~~~~~~~~~~~~~~~~~~~~#########
-#########~~~~~~~~~~~~~~~~~~~~~~~~~~~~#########`, { D: ['door', { name: 'c0', to: 'g2' }], E: ['door', { name: 'c1', to: 'coat' }], '-': ['plat', { n: 3, mode: 'drop' }], f: ['flit', { ax: 1.5, ay: .4 }], l: ['leecher'] }],
+#########~~~~~~~~~~~~~~~~~~~~~~~~~~~~#########`, { D: ['door', { name: 'c0' }], E: ['door', { name: 'c1', to: 'coat' }], '-': ['plat', { n: 3, mode: 'drop' }], f: ['flit', { ax: 1.5, ay: .4 }], l: ['leecher'] }],
     ] },
   },
 });

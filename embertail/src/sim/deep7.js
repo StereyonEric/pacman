@@ -145,12 +145,12 @@ EN.bossHoar2 = {
   upd(W, e, P) {
     const A = arenaOf(W), F = glacF(W), ph = e.ph;
     if (bossIdle(W, e)) { if (e.dying) e.y = toward(e.y, F - e.h, 150 * DT); else e.y = F - e.h; return; }
-    e.tm += DT; const px = P.x + 5, cx = e.x + 28, st = e.st, next = (s, t) => { e.st = s; e.tm = t || 0; }, lo = A.x0 + 18, hi = A.x1 - 18 - e.w;
+    e.tm += DT; const px = P.x + 5, cx = e.x + 28, st = e.st, next = (s, t) => { e.st = s; e.tm = t || 0; }, lo = A.x0 + 18, hi = A.x1 - 18 - e.w, roomy = x => x < lo + 22 ? Math.min(lo + 22, Math.max(x, e.x + 70 * DT)) : x > hi - 22 ? Math.max(hi - 22, Math.min(x, e.x - 70 * DT)) : x;      // roomy: her back is longer than she is wide, so she steps away from a wall before she turns to you
     if (!e.in) { e.in = 1; next(20); e.n = 0; emit(W, 'rumble', cx, F); return; }
     if (st === 20) { e.dir = faceP(e, P); if (e.tm > .9 && !e.ro) { e.ro = 1; emit(W, 'roar', cx, e.y); } if (e.tm > 2) next(0, .3); }                         // she shakes off a century of snow
     else if (st === 21) { e.y = toward(e.y, F - e.h, 170 * DT); if (e.tm > .5 && !e.sn) { e.sn = 1; glacFloor(W, A.x0, A.x1, 0); emit(W, 'roar', cx, e.y); emit(W, 'rumble', cx, F); } if (e.tm > 1.2 && ph === 3 && P.hp < W.maxHp && !e.gift) { e.gift = 1; spawn(W, 'item', (A.x0 + A.x1) / 2 - 7, F - 14, { k: 'berry', still: 1 }); } if (e.tm > 1.8) { e.sn = 0; next(0, .2); } }
     else if (st === 0) {                           // prowls: keeps five to eight tiles between you
-      e.dir = faceP(e, P); const d = Math.abs(px - cx), sp = 62 + ph * 8, go = d < 90 ? -1 : d > 135 ? 1 : 0; e.vx = toward(e.vx, e.dir * go * sp, 500 * DT); e.x = clamp(e.x + e.vx * DT, lo, hi);
+      e.dir = faceP(e, P); const d = Math.abs(px - cx), sp = 62 + ph * 8, go = d < 90 ? -1 : d > 135 ? 1 : 0; e.vx = toward(e.vx, e.dir * go * sp, 500 * DT); e.x = roomy(e.x + e.vx * DT);
       if (e.tm > [0, 1.05, .85, .7][ph]) {
         let k = GLAC_PAT[ph][e.n++ % GLAC_PAT[ph].length]; if (k === 'D' && glacIce(W, cx)) k = 'P'; e.k = k; e.vx = 0; e.c = 0;
         if (k === 'B') { next(1); emit(W, 'snort', cx, e.y); } else if (k === 'P') { next(3); e.rep = ph === 3 ? 1 : 0; emit(W, 'snort', cx, e.y); } else if (k === 'D') { next(10); emit(W, 'rumble', cx, F); } else { next(8); emit(W, 'snort', cx, e.y); }
@@ -174,7 +174,7 @@ EN.bossHoar2 = {
     else if (st === 12) { e.y = F + 6; if (e.tm > .6) { emit(W, 'crush', cx, F); if (glacIce(W, cx)) { next(14); e.y = F - 24; emit(W, 'shatter', cx, F - 6, { w: 40, h: 16 }); emit(W, 'thud', cx, F, { big: 1 }); } else { next(13); e.vy = -400; } } }
     else if (st === 13) { e.vy += 900 * DT; e.y += e.vy * DT; if (e.vy > 0 && e.y >= F - e.h) { e.y = F - e.h; e.vy = 0; next(5); emit(W, 'crush', cx, F); if (ph === 3) glacFangs(W, cx, F, 2); } }
     else if (st === 14) { e.y = F - 24; if (e.tm > 2.8) { next(15); glacFloor(W, A.x0, A.x1, 0); emit(W, 'shatter', cx, F - 6, { w: 40, h: 16 }); } }
-    else if (st === 15) { e.y = toward(e.y, F - e.h, 90 * DT); if (e.tm < .1) e.dir = faceP(e, P); if (e.tm > .9) next(0, .1); }                                      // gets up, shakes herself: harmless
+    else if (st === 15) { e.x = roomy(e.x); e.y = toward(e.y, F - e.h, 90 * DT); if (e.tm < .1) e.dir = faceP(e, P); if (e.tm > .9) next(0, .1); }                                      // gets up, shakes herself: harmless
   },
   contact(W, e, how, P) {
     if (e.dying) return 1; const st = e.st, open = st === 7 || st === 14, shot = how === 'shot' || how === 'frost' || how === 'shell', x = P.x + 5; if (st === 11 || st === 12 || st >= 20) return shot ? 0 : 1;

@@ -273,7 +273,7 @@ EN.bossMire = {
   upd(W, e, P) {
     const A = arenaOf(W), S = mireS(W), ph = e.ph || 1; bossPen(W, P);
     if (e.u === undefined) { e.u = 0; e.pl = 1; e.n = 0; e.mud = 0; e.tx = A.x0 + MIRE_PX[1]; e.x = e.tx - 19; }
-    const stand = () => { e.h = Math.max(6, MIRE_H * e.u); e.y = S - MIRE_H * e.u; };
+    const stand = () => { e.h = Math.max(6, MIRE_H * e.u); e.y = S - MIRE_H * e.u; }, up = e.mud ? .7 : 1;      // in the flood she stands waist deep: her crown stays below the health bar
     if (P.st === 'bubble' && e.mud) { let b = null, bd = 1e9; for (const o of W.ents) if (o.t === 'mirepad' && !o.dead && Math.abs(o.x + 28 - P.fx) < bd) { bd = Math.abs(o.x + 28 - P.fx); b = o; } if (b) { P.sx = b.x + 23; P.sy = b.y - 15; } }      // the rescue bubble sets you down on the nearest pad
     if (bossIdle(W, e)) { if (e.dying) { mireWipe(W, 1); e.u = Math.max(0, e.u - DT * .42); } else { e.u = 0; e.st = 10; e.tm = 0; } stand(); return; }
     e.tm += DT; const px = P.x + 5, cx = e.x + 19, go = st => { e.st = st; e.tm = 0; };
@@ -294,11 +294,11 @@ EN.bossMire = {
     else if (e.st === 6) { if (e.tm > .5) go(1); }
     else if (e.st === 8) { if (e.tm > .9) { if (ph === 3 && !e.mud) { go(11); emit(W, 'roar', cx, e.y); emit(W, 'rumble', cx, S); for (const i of [0, 1, 2, 3]) spawn(W, 'mirepad', A.x0 + MIRE_VX[i] - 28, S, { i }); } else go(1); } }
     else if (e.st === 1) {
-      e.u = Math.max(0, 1 - e.tm / .45); if (e.tm > .45) {
+      e.u = up * Math.max(0, 1 - e.tm / .45); if (e.tm > .45) {
         go(2); e.sx = e.x; const near = [0, 1, 2].sort((a, b) => Math.abs(A.x0 + MIRE_PX[a] - px) - Math.abs(A.x0 + MIRE_PX[b] - px)); let to = near[0]; if (to === e.pl || Math.abs(A.x0 + MIRE_PX[to] - px) < 40) to = near[1]; if (to === e.pl) to = near[2]; e.pl = to; e.tx = A.x0 + MIRE_PX[to]; emit(W, 'splash', cx, S, { sand: 1, v: 120 }); }
     } else if (e.st === 2) { const k = clamp(e.tm / .55, 0, 1); e.x = lerp(e.sx, e.tx - 19, k * k * (3 - 2 * k)); e.u = 0; if (e.tm % .2 < DT) emit(W, 'rumble', e.x + 19, S); if (e.tm > .8) { go(3); emit(W, 'splash', e.tx, S, { sand: 1, v: 200 }); } }
-    else if (e.st === 3) { e.u = Math.min(1, e.tm / .55); if (e.tm > .55) go(0); }
-    else if (e.st === 11) { if (e.tm > .9) e.mud = 3; if (e.tm > .5 && e.tm - DT <= .5) mireVines(W, [0, 1, 2, 3], mireF(W) - 150, 1); if (e.tm > 3.4) go(1); }
+    else if (e.st === 3) { e.u = up * Math.min(1, e.tm / .55); if (e.tm > .55) go(0); }
+    else if (e.st === 11) { if (e.tm > .9) { e.mud = 3; e.u = toward(e.u, .7, DT * .3); } if (e.tm > .5 && e.tm - DT <= .5) mireVines(W, [0, 1, 2, 3], mireF(W) - 150, 1); if (e.tm > 3.4) go(1); }
     stand();
   },
   shot(W, e, s) { if (e.u < .5) return 0; if (e.st === 5 && s.y < e.y + 36) bossDmg(W, e, .5, s.x, s.y); else emit(W, 'clank', s.x + 4, s.y + 4); return 1; },
@@ -309,7 +309,7 @@ EN.bossMire = {
     if (top || how === 'over' || open && P.y + 8 < e.y + 26 && (how === 'dash' || P.hook)) {      // from above, by a dash into the open hood, or swinging right into it
       if (open || how === 'over') ouch(); else if (e.hitT <= 0) emit(W, 'clank', x, e.y); P.hook = 0; if (top) bounceBoss(W, P, e, open ? 320 : 300); else { P.dashT = 0; P.vx = s * 150; P.vy = -230; P.lock = .15; P.dashN = 1; } P.ground = 0; return 1;
     }
-    if (open || e.hitT > .3 || e.st === 8 || e.st === 6) return 1;
+    if (open || e.hitT > .3 || e.st === 8 || e.st === 6 || e.st >= 10 || e.st === 4 && e.tm > .9) return 1;      // while she rises for the first time, calls the flood or is about to open she does not bite
     if (boxHit(P, e, 9)) hurt(W, 'boss', cx); return 1;
   },
 };

@@ -63,7 +63,7 @@ AUD.dune = {
 ## Test it without ears: `node tools/song.mjs`
 * `dune --check` proof-reads in a second: bars that do not add up, unknown names, patterns that do not fit, long notes that rub against the chord, loop length. **Must say "notation ok".**
 * `dune` renders the whole song through the real engine and prints loudness per section, peak, share of the time in the final soft clip, busiest moment, how clear the melody is, energy per band. `--secs 30 --from 2` for a piece. A 2-minute song takes about 30 s on a busy machine; never render more than one at a time.
-* `dune --state fever` (or `combo over under`) with the adaptive layers the game adds by itself. `--mix` compares songs (the first minute of each). `--inst name`, `--drums nB`, `--sfx pop` for single sounds. `--wav /tmp/x.wav` to listen.
+* `dune --state fever` (or `combo over under`) with the adaptive layers the game adds by itself. `--mix` compares songs (the first minute of each), `--loop` renders them whole and reports the loudest and quietest section and the step at the seam where the loop goes back. `--inst name`, `--drums nB`, `--sfx pop` for single sounds. `--wav /tmp/x.wav` to listen.
 
 **Targets.** Whole song -20 … -18 LUFS (fights -18.5 … -17, title and caves down to -21), no section more than 3 dB from the average unless it is a deliberate breath; peak below -3 dBFS; soft clip below .3 %; voices below 75;
 melody alone -4 … -7 dB against the whole (-10 = buried, -2 = karaoke); at most 60 % of the energy below 120 Hz. Loop 60-140 s, 5-10 order entries, at least 3 different sections.
@@ -78,4 +78,6 @@ Combo shaker, fever arpeggio, overdrive bells, under-water filter and the pause 
 * `roar` picks the guardian's voice by land: machine (volt), laugh (fair), paper (ink), glass (mirror, geode), abyss (astral, trench), fire (sun, magma), croak (bog), sand (dune), static (nul), beast elsewhere. During such a fight `snort` and `screech`, the usual tells, change to the same voice. `bossBare` = the weak spot lies open (bright, inviting).
 * **Menus**: `AU.sfx(name)` with `ui{n} uiBack count star{n} medal{n} buy deny unlock start` and new `charmOn charmOff feat tab{n} page{d:1|-1}`.
 * The grind rail is a loop driven by `P.rail` and `P.rv`; the swing's whoosh, a barrel's fuse and the last ticks of an echo follow the hero too (`AU.loops`). Nothing to emit.
-* New sound: a line in `E.fx` (`name: [shortest gap s, reverb 0|1, (t, o, to) => …]`); `node tools/song.mjs --sfx name` measures it: every-second sounds -27 … -20 LUFS, once-a-minute ones up to -14, peaks below -5 dBFS.
+* New sound: a line in `E.fx` (`name: [shortest gap s, reverb 0|1, (t, o, to) => …]`); `node tools/song.mjs --sfx name` measures it at the sliders' default places: every-second sounds -27 … -20 LUFS, warnings before an attack -24 … -17, once-a-minute ones up to about -12, peaks below -4 dBFS. Its trim stands in `MIX`.
+* `tick` is a faint click for things that turn over all the time; in a guardian's arena the same event sounds as `toc`, loud enough to count along. The clicks of a stage's own `phase` clock stay silent until a swap stone is in view; everybody else's are always heard.
+* A slider at zero makes no sounds at all (the song walks on in silence); muted or both at zero, the whole audio context sleeps.

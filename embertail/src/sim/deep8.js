@@ -119,7 +119,7 @@ EN.bossKing2 = {
     // --- the clash, and the moment it buys you
     else if (st === 9) { e.vy += g * 620 * DT; e.vx = toward(e.vx, 0, 60 * DT); e[mx] = clamp(e[mx] + e.vx * DT, A.x0 + 33, A.x1 - 33); e[my] += e.vy * DT; const y = nulY(W, g, 17); if (e.vy * g > 0 && (e[my] - y) * g >= 0) { e[my] = y; e.vx = e.vy = 0; next(10); emit(W, 'thud', e[mx], nulY(W, g, 0), { big: 1 }); } }
     else if (st === 10) { if (e.tm > 2.9 - ph * .2) next(15); }
-    else if (st === 15) { nulGlide(e, e.m, e[mx] + (px < e[mx] ? 60 : -60) * (e.tm < .3 ? 1 : 0), nulY(W, g, 80), 200); if (e.tm > .7) next(0); }
+    else if (st === 15) { nulGlide(e, e.m, clamp(e[mx] + (px < e[mx] ? 60 : -60) * (e.tm < .3 ? 1 : 0), A.x0 + 36, A.x1 - 36), nulY(W, g, 80), 200); if (e.tm > .7) next(0); }
     // --- V: the verdict
     else if (st === 16) { if (e.tm > .8) { next(17); e.c = 0; } }
     else if (st === 17) {

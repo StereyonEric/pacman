@@ -475,7 +475,7 @@ function touchTiles(W, P, inp) {
   if (lq === LAVA && P.over <= 0) return pitFall(W, 'lava');
   if (lq === LAVA && P.over > 0) { P.vy = -330; P.dashN = dashMax(W); P.jumping = 0; P.cut = 0; P.ground = 0; emit(W, 'splash', P.x + 5, P.y + 15, { lava: 1, v: 200 }); }
   if (P.y > W.h * T + 12) return pitFall(W, 'pit');
-  if (P.grav < 0 && P.y < -34) return pitFall(W, 'sky');
+  if (P.y < -34 ? P.grav < 0 : P.y < areaAt(W, P.x).y0 - 24 && !P.ground && P.st === 'play' && tAt(W, Math.floor((P.x + 5) / T), Math.max(0, Math.floor(areaAt(W, P.x).y0 / T))) === AIR && flowAt(W, P.x + 5, areaAt(W, P.x).y0 + 8) === FL_ANTI) return pitFall(W, 'sky');      // out through the open top of an upside-down room
   if (P.sand && tAt(W, Math.floor((P.x + 5) / T), Math.floor((P.y + 2) / T)) === QSAND) { P.sub = (P.sub || 0) + DT; if (P.sub > (W.ch.anchor ? 2.2 : 1.3)) { P.sub = 0; return pitFall(W, 'sand'); } } else P.sub = 0;
   if (W.keys > 0) tryLock(W, P);
   if (W.rise && W.rise.on && P.y + 12 > W.rise.y && riseAt(W, P.x)) { if (P.over > 0) { P.vy = -360; P.dashN = dashMax(W); } else return pitFall(W, 'lava'); }
@@ -492,7 +492,8 @@ function stepSpecial(W, P, inp, pr) {
     if (P.sT < .42) { P.y += (P.pd || 0) * 40 * DT; }
     else if (!P.warped) {
       P.warped = 1; if (P.stage) { W.state = 'win'; W.out = { warp: P.stage }; emit(W, 'warp', P.x, P.y); return; }
-      P.x = P.tx; P.y = P.ty + (P.td === 'D' ? 16 : 0); P.sx = P.x; P.sy = P.ty; P.px = P.x; P.py = P.y; warpWall(W, P); emit(W, 'warped', P.x, P.y);
+      P.x = P.tx; P.y = P.ty + (P.td === 'D' ? 16 : 0); P.sx = P.x; P.sy = P.ty; P.px = P.x; P.py = P.y; warpWall(W, P); if (W.rise && W.rise.on && riseAt(W, P.x)) W.rise.y = Math.max(W.rise.y, P.ty + 15 + 5 * T);      // no door leads straight into the rising heat
+      emit(W, 'warped', P.x, P.y);
     } else if (P.sT < .84) { if (P.td === 'D') P.y = Math.max(P.ty, P.y - 40 * DT); }
     else { P.st = 'play'; P.warped = 0; P.y = P.ty; P.vx = P.vy = 0; P.inv = Math.max(P.inv, .5); P.ground = 1; }
     return;
@@ -529,5 +530,5 @@ function stepWorld(W, inp) {
   stepCombo(W);
   const A = W.L.arena;
   if (A && W.arena === 1 && P.st === 'play') { const x = clamp(P.x, A.x0 + 1, A.x1 - 11); if (x !== P.x) { P.x = x; P.vx = 0; } }   // no climbing out over a gate
-  if (A && W.arena === 0 && P.st === 'play' && P.ground && P.x > A.x0 + 3.5 * T && P.x < A.x1) { W.arena = 1; P.et = 0; if (P.sx < A.x0 + T) { P.sx = A.x0 + 2 * T; P.sy = A.y1 - 3 * T - 15; } emit(W, 'bossStart', P.x, P.y); }
+  if (A && W.arena === 0 && P.st === 'play' && P.ground && P.y > A.y0 && P.x > A.x0 + 3.5 * T && P.x < A.x1) { W.arena = 1; P.et = 0; if (P.sx < A.x0 + T) { P.sx = A.x0 + 2 * T; P.sy = A.y1 - 3 * T - 15; } emit(W, 'bossStart', P.x, P.y); }
 }

@@ -175,7 +175,7 @@ const AUD = {
     S: {
       A: { ch: 'Em | Em9 | C | Am6 | Em | Bm | C | B7', m: 'B4 z2 e f | g3 f e2 B2 | c4 z2 g e | f6 z2 | B4 z2 e f | a3 g f2 d2 | e3 d c2 G2 | ^d6 z2', b: '1---------------', a: '0...2.1.3...2...', c: '@x---------------' },
       B: { ch: 'G | D/F# | F | Em | Am | Em/G | F#7 | B7', m: "d2 g2 b4 | a3 g f4 | a2 =f2 c'4 | b3 a g4 | e2 a2 c'3 b | b2 g2 e4 | e2 ^c2 ^a3 b | b4 a2 f2", b: '1-----1-----5-n-', a: '0.1.2.3.2.1.2.1.', c: '@x-------x-------' },
-      C: { ch: 'Em | G | A | C | Em | G | A | Bsus4 B7', m: "e2 B e z g f e | d4 z B d g | ^c2 A ^c z e ^c A | c4 z B A G | e2 B e z g f e | b4 a g d2 | a2 e a z ^c' b a | b6 z2", b: '1..1..8...1..5n-', a: '0.2.1.3.2.1.3.2.', c: '@....x---....x---' },
+      C: { ch: 'Em | G | A | C | Em | G | A | Bsus4 B7', m: "e2 B e z g a g | d4 z B d g | ^c2 A ^c z e ^c A | c4 z B A G | e2 B e z g a g | d'4 b g d2 | a2 e a z ^c' b a | b6 z2", b: '1..1..8...1..5n-', a: '0.2.1.3.2.1.3.2.', c: '@....x---....x---' },
     },
     o: ['A -b', 'A d:a u:glass', 'B d:b', 'C d:c l:harp u:bell', 'C d:c u:box X f', 'A d:b', 'B d:c u:glass X', 'A d:a l:box o:12'],
   },
@@ -227,8 +227,8 @@ const AUD = {
     bpm: 148, pump: .22, gt: .88, sh: 3, root: 9, md: 0, i: { m: 'box', c: 'flute', a: 'pluck', b: 'bass', p: 'glass' }, rev: .32, dly: [3, .36, .28], ar: 64, v: { m: 1, c: 0.69, a: 1.02, b: 1.61, p: 0.48, d: 1.21 }, g: 0.44,
     D: { a: 'j x.o.x.o.x.o.x.o. k x.......x.......', b: 'j X.o.x.o.X.o.x.o. k x.....x.x....... v ....x.......x..o', c: 'j X.x.X.x.X.x.X.x. k x...x...x...x... s ....x.......x... h ..x...x...x...x.', d: 'j x...x...x...x... R ..o...o...o...o.' },
     S: {
-      A: { ch: 'A | E/G# | F#m | C#m | D | A/C# | Bm7 | E', m: "e a e b e c' b a | e g e a e b a g | c f c a c b a f | g4 e2 z2 | d f d a d b a f | c e c a c b a e | b3 a f2 d2 | e2 .g .b e'2 z2", b: '1-.1..8-1-.5..n-', a: '..#...#...#...#.', c: '@x-------x-------' },
-      A2: { of: 'A', m: "e a e b e c' b a | e g e a e b a g | c f c a c b a f | g2 c'2 e'2 c'2 | d' a d' b a f d f | c' a e a c' b a e | b c' d' b a2 f2 | g2 .b .e' b2 z2" },
+      A: { ch: 'A | E/G# | F#m | C#m | D | A/C# | Bm7 | E', m: "e a e b c' b a e | e g e a b a g e | c f c a b a f c | g4 e2 z2 | d f d a b a f d | c e c a b a e c | b3 a f2 d2 | e2 .g .b e'2 z2", b: '1-.1..8-1-.5..n-', a: '..#...#...#...#.', c: '@x-------x-------' },
+      A2: { of: 'A', m: "e a e b c' b a e | e g e a b a g e | c f c a b a f c | g2 c'2 e'2 c'2 | d' a d' b a f d f | c' a e a c' b a e | b c' d' b a2 f2 | g2 .b .e' b2 z2" },
       B: { ch: 'F#m | D | A | E | F#m | D | Bm | E', m: "c'4 b2 a2 | f4 z a b a | e4 c2 e2 | b4 g2 e2 | c'4 b2 a2 | d'4 c' b a2 | b2 d'2 c'2 b2 | b2 g2 e2 z2", b: '1.1.8.1.5.1.8.n.', a: '0.2.1.2.3.2.1.2.', c: '@x---------------' },
       C: { ch: 'C | G | D | A | F | C | G | E', m: "=g4 e2 =c2 | d4 z B d =g | f4 d2 f2 | a4 e4 | a2 =f2 a2 =c'2 | =c'2 b =g e4 | b2 =g2 b2 d'2 | e'4 b2 z2", b: '1-------8---5-n-', a: '0.1.2.3.4.3.2.1.', c: '@x-------x-------' },
     },
@@ -483,18 +483,18 @@ function auEngine(c, out) {
   };
   const layers = () => { const D = E.D; if (!D) return; const m = E.mo; at(D.ch.x.gain, E.cmb || m.fever ? D.ch.xg : 0, E.cmb ? .25 : .5); at(D.ch.f.gain, m.fever ? D.ch.fg : 0, .12); at(D.ch.v.gain, m.over ? D.ch.vg : 0, .1); };
   const tone = tau => { const m = E.mo, f = m.paused ? 520 : m.under ? E.uw : m.fever ? 18000 : 12500; at(E.tone.frequency, f, tau); at(E.mRev.frequency, Math.min(7000, f), tau); at(E.air.gain, m.fever && !m.paused ? 4 : 1, .2); at(E.duck.gain, m.paused ? .4 : 1, tau); at(E.mRevG.gain, E.mv * (m.paused ? .5 : 1), tau); at(E.sTone.frequency, m.under ? 2600 : 13000, .1); };
-  E.mv = 1; E.vol = (m, s) => { E.mv = m; at(E.mVol.gain, m, .03); at(E.mRevG.gain, m * (E.mo.paused ? .5 : 1), .03); at(E.sVol.gain, s, .03); at(E.ui.gain, s, .03); at(E.sRev.gain, .42 * s, .03); };
+  E.mv = E.sv = 1; E.vol = (m, s) => { E.mv = m; E.sv = s; at(E.mVol.gain, m, .03); at(E.mRevG.gain, m * (E.mo.paused ? .5 : 1), .03); at(E.sVol.gain, s, .03); at(E.ui.gain, s, .03); at(E.sRev.gain, .42 * s, .03); };
   E.setMute = b => { E.mute = b; at(E.out.gain, b ? 0 : 1, .012); };
   E.mood = o => { const m = E.mo; let ch = 0; for (const k in o) if (k in m) { const v = k === 'combo' ? o[k] | 0 : o[k] ? 1 : 0; if (v !== m[k]) { m[k] = v; if (k === 'low') E.hn = 0; if (k !== 'combo') ch = 1; } } const cb = m.combo >= 4; if (cb) E.cmbT = c.currentTime + 1.6; const on = cb || E.cmb && c.currentTime < E.cmbT ? 1 : 0; if (on !== E.cmb) { E.cmb = on; ch = 1; } if (ch) { tone(m.paused ? .09 : .16); layers(); } };
   // brief dip so a fanfare can sing
-  E.dip = (v, d) => { const t = c.currentTime, g = E.mVol.gain; g.cancelScheduledValues(t); g.setTargetAtTime(E.mv * v, t, .03); g.setTargetAtTime(E.mv, t + d, .3); };
+  E.dt = 0; E.dv = 1; E.dip = (v, d) => { const t = c.currentTime, g = E.mVol.gain, q = Math.max(E.dt, t + d); if (t < E.dt) v = Math.min(v, E.dv); E.dt = q; E.dv = v; g.cancelScheduledValues(t); g.setTargetAtTime(E.mv * v, t, .03); g.setTargetAtTime(E.mv, q, .3); };   // a small fanfare inside a big one does not lift the music early
 
   // ---- sequencer: schedules everything that starts before `until`
   E.on = (D, k) => D.solo ? D.solo.includes(k) : 1;
   const step = (D, t, sd) => {
     const S = D.S, e = auPartOf(S, D.k), n = D.st, ev = e.ev[n], C = e.ch[n], m = E.mo, V = D.ch;
     if (S.sw) { const u = n % 4 / 4; t += ((u < .5 ? u * 2 * S.sw : S.sw + (u - .5) * 2 * (1 - S.sw)) - u) * 4 * sd; }
-    if (!E.mute) {
+    if (!E.mute && E.mv > 0) {                                                           // a slider at zero: the song walks on in silence and costs nothing
       for (let i = 0; i < ev.length; i += 5) {
         const k = ev[i], p = ev[i + 1], d = ev[i + 2] * sd, v = ev[i + 3], tt = k === 'd' || k === 'b' ? t : t + .003 * Math.abs(auRnd()); if (!E.on(D, k) || E.nv > 120 && k !== 'd' && k !== 'm') continue;
         if (k === 'd') { const q = AUK[p]; hit(q[0], tt, q[1] * v * (1 + .08 * auRnd()), q[3] * (1 + .012 * auRnd()), D.tone(p)); if (p === 'k' && S.pump) { const P = D.pmp.gain; P.setTargetAtTime(1 - S.pump * Math.min(1, v), tt, .01); P.setTargetAtTime(1, tt + .06, .075); } }   // kick pumps the pads
@@ -518,7 +518,7 @@ function auEngine(c, out) {
     if (D) { go(D, until);
       const w = D.sp > 1.06 ? 1 : 0; if (w !== (D.w || 0)) { D.w = w; for (const d of [dl, dr]) at(d.delayTime, Math.min(1.4, 60 / D.S.bpm / 4 / D.sp * D.S.dly[0]), .08); } }
     if (E.cmb && m.combo < 4 && now > E.cmbT) { E.cmb = 0; layers(); }
-    if (m.low && !m.paused && !E.mute && until > E.hb) { const t = Math.max(now + .02, E.hb); const k = E.hn++ < 6 ? 1 : .5; hit('thud', t, .32 * k, .9, E.dry); hit('thud', t + .2, .21 * k, .8, E.dry); E.hb = t + .92; }   // steps back once it has made its point
+    if (m.low && !m.paused && !E.mute && E.sv > 0 && until > E.hb) { const t = Math.max(now + .02, E.hb); const k = E.hn++ < 6 ? 1 : .5; hit('thud', t, .32 * k, .9, E.dry); hit('thud', t + .2, .21 * k, .8, E.dry); E.hb = t + .92; }   // steps back once it has made its point
     while (E.trash.length && E.trash[0][0] < now) E.trash.shift().slice(1).forEach(n => n.disconnect());
   };
 
@@ -574,6 +574,7 @@ function auEngine(c, out) {
     bloomEnd: [.2, 1, (t, o, to) => pn(to, t, 'harp', 6, 0, .055, .4, 57)],
     phase: [.05, 0, (t, o, to) => { hit('wood', t, .4, o.p ? 1.25 : .9, to); voice(AUI.pluck, t, deg(o.p ? 2 : 0, 64), .1, .42, to); }],
     tick: [.05, 0, (t, o, to) => hit('wood', t, .24, 1.65, to)],
+    toc: [.05, 0, (t, o, to) => { hit('wood', t, .7, 1.3, to); voice(AUI.pluck, t, deg(4, 64), .1, .7, to); }],                                                            // a countdown in a fight: must be heard over the band
     crumble: [.06, 0, (t, o, to) => { hit('crunch', t, .28, .62, to); hit('rumble', t, .22, 1.6, to, { d: .35 }); }],
     regrow: [.1, 0, (t, o, to) => tn(to, t, 'tri', 200, 420, .1, .1)],
     // ---- big happy moments
@@ -682,6 +683,7 @@ function auEngine(c, out) {
     bossBare: [.2, 1, (t, o, to) => { hit('crunch', t, .22, 1.3, to); hit('glint', t, .2, .8, to); [0, .08].forEach((d, i) => { voice(AUI.vibes, t + d, deg(5 + i * 3, 62), .3, .9, to); voice(AUI.ting, t + d, deg(10 + i * 3, 62), .1, .5, to); }); }],   // its weak spot lies open: now!
     scribble: [.12, 0, (t, o, to) => { for (let i = 0; i < 6; i++) whoosh(to, t + i * .05, 2300 + (i & 1) * 1500, 3400 - (i & 1) * 1200, .04, .3, .008, 2.4); hit('type', t, .24, .8, to); }],
     gulp: [.2, 0, (t, o, to) => { whoosh(to, t, 300, 900, .2, .4, .1, 1); tn(to, t + .1, 'sine', 330, 90, .16, .34, .01, .14); hit('plop', t + .2, .6, .55, to); hit('ge', t + .22, .5, 1.1, to, { d: .2 }); }],
+    mireSing: [.5, 1, (t, o, to) => { [[7, 0, .46], [8, .42, .4], [5, .8, .8]].forEach(([n, d, l], i, a) => { voice(AUI.ether, t + d, deg(n, 57), l, 1.5, to, i ? deg(a[i - 1][0], 57) : 0); voice(AUI.glh, t + d, deg(n - 2, 57), l, .7, to); }); whoosh(to, t, 260, 900, 1.2, .3, .5, 1.4); }],   // Mother Mire sings her vines up: three notes, then she opens
     strike: [.1, 1, (t, o, to) => { whoosh(to, t, 3000, 900, .12, .34, .02, 1.4); hit('type', t + .08, .5, .6, to); hit('thud', t + .08, .5, 1.05, to); hit('page', t + .1, .4, .8, to); }],
     fanfare: [.4, 1, (t, o, to) => { [[0, 0], [0, .12], [7, .24]].forEach(([n, d], i) => { voice(AUI.brass, t + d, deg(0, 50) + n, i > 1 ? .4 : .07, 1, to); voice(AUI.brass, t + d, deg(0, 50) + n + 7, i > 1 ? .4 : .07, .7, to); }); hit('snare', t, .2, 1, to); hit('snare', t + .12, .2, 1, to); hit('timp', t + .24, .36, 1, to); }],
     // ---- a small shelf of extras for land files: emit(W, 'gong', x, y) is enough
@@ -722,15 +724,15 @@ function auEngine(c, out) {
     start: [.3, 1, (t, o, to) => { whoosh(to, t, 300, 3400, .5, .45, .2); run(to, t, 'harp', maj(57), [0, 7, 12, 14, 19, 24], .045, .8, .2); }],
   };
   // level trims, measured offline (node tools/song.mjs --sfx): what you hear every second stays under what you hear once a stage
-  const MIX = { key: .8, lock: .8, light: .8, barsOpen: .85, grav: .55, seal: .75, portal: .68, pop: .8, zap: .72, roll: .68, blow: .7, echoSet: .7, echo: .62, quicksand: .75, barrelOut: .8, drums: .45, gong: .75, pageflip: .5, tellPaper: .55, tellGlass: .58, tellDeep: .55, tellJest: .7, tellCroak: .72, tellSand: .7, tellFire: .85, tellNull: 1.8, bossBare: .6, scribble: 1.2, strike: .8, fanfare: .8, gulp: .5, roarBot: .75, roarLaugh: .72, roarPaper: .64, roarGlass: .68, roarDeep: .56, roarFire: .76, roarCroak: .82, roarSand: .76, roarNull: .84, charmOn: .6, charmOff: .7, page: .75, flutter: 2.4, alarm: 1.6, grindOff: 1.6, fuse: 1.9, gears: 1.3, honk: .8 };
+  const MIX = { laserOff: 1.3, toc: 1.4, key: .8, lock: .8, light: .8, barsOpen: .85, grav: .55, seal: .75, portal: .68, pop: .8, zap: .72, roll: .68, blow: .7, echoSet: .7, echo: .62, quicksand: .75, barrelOut: .8, drums: .45, gong: .75, pageflip: .5, tellPaper: .64, tellGlass: .7, tellDeep: .66, tellJest: .85, tellCroak: .9, tellSand: .88, tellFire: 1.1, tellNull: 2.4, bossBare: .6, scribble: 1.2, strike: .8, fanfare: .8, gulp: .5, roarBot: .75, roarLaugh: .72, roarPaper: .64, roarGlass: .68, roarDeep: .56, roarFire: .76, roarCroak: .82, roarSand: .76, roarNull: .84, charmOn: .6, charmOff: .7, page: .75, flutter: 3, alarm: 2.2, grindOff: 1.6, fuse: 2.6, gears: 1.3, honk: .8, spit: 1.7, snort: 1.4, screech: 1.35, rumble: 1.6, crackle: 1.25, laser: 1.25, gust: 1.3, slash: 1.4, tellBot: 1.3, phase: 1.3, mireSing: .55, tick: 1.4, clank: 1.4, bonk: 1.2, charge: 1.15, die: .8, goal: .85, bossDead: .8, bossStart: .85, bossPhase: .85, bossDying: .85, toll: .75, riseStart: .85, wallStart: .88, bloom: .8, relic: .9, letter: .9 };
   // the rail sings while you ride it: hiss and joints from a loop, a fifth in the song's key on top. v = speed, 0 = silence at once
   let rl = null; E.rail = (v, x = 0) => {
-    const t = c.currentTime; if (!v || E.mute) { if (rl) { const r = rl; rl = null; at(r.g.gain, 0, .006); for (const o of r.o) o.stop(t + .07); } return; }
+    const t = c.currentTime; if (!v || E.mute || !E.sv) { if (rl) { const r = rl; rl = null; at(r.g.gain, 0, .006); for (const o of r.o) o.stop(t + .07); } return; }
     const k = clamp(v / 335, .2, 1); if (!rl) { const g = G(0, null), p = pan(x, E.dry, g), sg = G(.085, g), f = F('bandpass', 2600, .5, g), b = c.createBufferSource(); b.buffer = buf('rail'); b.loop = true; b.loopEnd = b.buffer.duration * .94; b.connect(f); b.start(t); const m = auHz(deg(0, 45)), o = [1, 1.5, 3.01].map(r => { const o = osc('soft', m * r, t, t + 600); o.connect(sg); return o; }); E.nv++; b.onended = () => { E.nv--; p.disconnect(); g.disconnect(); }; rl = { g, p, f, b, sg, o: [b, ...o], k: -1, x: 9 }; g.gain.setValueAtTime(0, t); }
     if (Math.abs(k - rl.k) > .02) { rl.k = k; at(rl.g.gain, .1 + .15 * k, .03); at(rl.f.frequency, 1100 + 1900 * k, .04); at(rl.b.playbackRate, .62 + .62 * k, .04); rl.o.forEach((o, i) => { if (i) at(o.detune, (k - .6) * 260, .06); }); } if (Math.abs(x - rl.x) > .04) { rl.x = x; at(rl.p.pan, x, .05); }
   };
   E.sfx = (name, o, x = 0, vol = 1, ui = 0) => {
-    const q = E.fx[name]; if (!q || E.mute || vol < .03) return; const t = c.currentTime + .004; if (t - (E.last[name] === undefined ? -9 : E.last[name]) < q[0] || E.nv > 180) return; E.last[name] = t;
+    const q = E.fx[name]; if (!q || E.mute || !E.sv || vol < .03) return; const t = c.currentTime + .004; if (t - (E.last[name] === undefined ? -9 : E.last[name]) < q[0] || E.nv > 180) return; E.last[name] = t;
     const g = G(vol * (MIX[name] || 1), null), d = ui ? E.ui : E.dry; if (Math.abs(x) > .05) pan(x, d, g); else g.connect(d); if (q[1]) g.connect(E.sRev);
     q[2](t, o || {}, g); E.trash.push([t + 4.5, g]);
   };
@@ -742,9 +744,11 @@ function auEngine(c, out) {
 // ---------------------------------------------------------------- public API: safe before any gesture, without Web Audio, and to call every frame
 // is a swapping block on screen? (its clicks mean nothing otherwise)
 const auSwap = W => { const c0 = Math.floor(V.x / T), c1 = Math.floor((V.x + V.vw / V.zoom) / T), r0 = Math.floor(V.y / T), r1 = Math.floor((V.y + V.vh / V.zoom) / T); for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const t = tAt(W, c, r); if (t === PHA || t === PHB) return 1; } return 0; };
+// the click of the stage's own clock (it is always sent from the hero's place); a guardian's countdown or a foe's ticking comes from somewhere else and is always heard
+const auClock = (n, e, W) => W.L.def.phase && (n === 'tick' ? e.x === W.P.px && e.y === W.P.py : n === 'phase' && Math.abs(e.x - W.P.px) < 12 && Math.abs(e.y - W.P.py) < 20);
 const AUUI = /^(ui|uiBack|count|star|medal|buy|deny|unlock|start|charmOn|charmOff|feat|tab|page)$/;
 // the same event can sound different by what it did
-const AUALT = { unlock: () => 'lock', jump: e => e.swing ? 'letgo' : e.rail ? 'railhop' : e.sand ? 'mud' : 'jump', stroke: e => e.sand ? 'mud' : 'stroke', splash: e => e.sand ? 'quicksand' : 'splash', load: e => e.barrel ? 'barrelIn' : 'load', launch: e => e.barrel ? 'barrelOut' : 'launch', shoot: e => e.k === 'tide' ? 'blow' : 'shoot', phase: e => e.seal ? 'seal' : 'phase', page: () => 'pageflip', roar: (e, W) => AUROAR[themeKey(W)] || 'roar', snort: (e, W) => W.arena === 1 && AUTELL[themeKey(W)] || 'snort', screech: (e, W) => W.arena === 1 && AUTELL[themeKey(W)] || 'screech' };
+const AUALT = { unlock: () => 'lock', mireOpen: () => 'bossBare', gravEnd: () => 'grav', tick: (e, W) => W.arena === 1 && !auClock('tick', e, W) ? 'toc' : 'tick', combo: e => e.n % (e.n >= 16 ? 8 : 4) ? '' : 'combo', jump: e => e.swing ? 'letgo' : e.rail ? 'railhop' : e.sand ? 'mud' : 'jump', stroke: e => e.sand ? 'mud' : 'stroke', splash: e => e.sand ? 'quicksand' : 'splash', load: e => e.barrel ? 'barrelIn' : 'load', launch: e => e.barrel ? 'barrelOut' : 'launch', shoot: e => e.k === 'tide' ? 'blow' : 'shoot', phase: e => e.seal ? 'seal' : 'phase', page: () => 'pageflip', roar: (e, W) => AUROAR[themeKey(W)] || 'roar', snort: (e, W) => W.arena === 1 && AUTELL[themeKey(W)] || 'snort', screech: (e, W) => W.arena === 1 && AUTELL[themeKey(W)] || 'screech' };
 const AUTELL = { volt: 'tellBot', fair: 'tellJest', ink: 'tellPaper', mirror: 'tellGlass', geode: 'tellGlass', astral: 'tellDeep', trench: 'tellDeep', sun: 'tellFire', magma: 'tellFire', bog: 'tellCroak', dune: 'tellSand', nul: 'tellNull' };
 const AUROAR = { volt: 'roarBot', fair: 'roarLaugh', ink: 'roarPaper', mirror: 'roarGlass', geode: 'roarGlass', astral: 'roarDeep', trench: 'roarDeep', sun: 'roarFire', magma: 'roarFire', bog: 'roarCroak', dune: 'roarSand', nul: 'roarNull' };
 const AUFUSE = [.5, 1, 1.45, 1.8, 2.1, 2.3, 2.45, 2.6, 2.72];                                                    // a barrel's fuse, ticking faster and faster
@@ -759,18 +763,20 @@ const AU = {
   },
   // browsers only unlock audio on certain gesture events, and may re-suspend it (calls, bluetooth): listen for all of them, forever
   arm() { if (this.armed || typeof document === 'undefined') return; this.armed = 1; const f = () => { if (!this.E || this.E.c.state !== 'running') this.init(); }; for (const k of ['pointerup', 'touchend', 'mousedown', 'keydown', 'click']) addEventListener(k, f, { capture: true, passive: true }); },
-  wake() { const E = this.E; if (E && !this.hid && !this.o.mute && E.c.state !== 'running' && E.c.state !== 'closed') { const p = E.c.resume(); if (p && p.catch) p.catch(() => {}); } },
+  off() { const o = this.o; return o.mute || !(o.m > 0 || o.s > 0); },                                              // muted, or both sliders at zero: let the whole context sleep
+  wake() { const E = this.E; if (E && !this.hid && !this.off() && E.c.state !== 'running' && E.c.state !== 'closed') { const p = E.c.resume(); if (p && p.catch) p.catch(() => {}); } },
   resume() { this.hid = 0; this.wake(); },
   suspend() { this.hid = 1; const E = this.E; if (E && E.c.state !== 'closed') { const p = E.c.suspend(); if (p && p.catch) p.catch(() => {}); } },
   pump(ahead) {
     const E = this.E, n = performance.now(), gap = n - this.pt; this.pt = n; if (!E || this.hid) return;
-    if (E.c.state !== 'running') { if (!this.o.mute && n - this.zt > 500) { this.zt = n; this.wake(); } return; }   // a call or another app took the sound: keep asking for it back
+    if (E.c.state !== 'running') { if (!this.off() && n - this.zt > 500) { this.zt = n; this.wake(); } return; }   // a call or another app took the sound: keep asking for it back
     this.la = clamp(Math.max(gap / 500, this.la * .98), .2, .7);                                                  // slow frames starve this timer: look further ahead while they last
     try { this.loops(); E.run(E.c.currentTime + (ahead || this.la)); if (E.q.length && !ahead) E.warm(1); } catch (e) { if (!this.err) { this.err = 1; console.error('audio', e); } }
   },
-  apply() { const E = this.E, f = v => 1.55 * Math.max(0, Math.min(1, v)) ** 1.6; if (E) { E.vol(f(this.o.m) * 1.16, f(this.o.s) * .82); this.setMute(this.o.mute); } },
+  lv(m, s) { const f = v => 1.55 * Math.max(0, Math.min(1, v)) ** 1.6; return [f(m) * 1.16, f(s) * .62]; },         // slider positions → bus gains (tools/song.mjs measures with the same ones)
+  apply() { if (this.E) { this.E.vol(...this.lv(this.o.m, this.o.s)); this.setMute(this.o.mute); } },
   // silent players shouldn't pay for a synth: once faded out, the whole context sleeps
-  setMute(b) { this.o.mute = b ? 1 : 0; const E = this.E; if (!E) return; E.setMute(this.o.mute); if (!b) this.wake(); else setTimeout(() => { if (this.o.mute && E.c.state === 'running') E.c.suspend().catch(() => {}); }, 300); },
+  setMute(b) { this.o.mute = b ? 1 : 0; const E = this.E; if (!E) return; E.setMute(this.o.mute); if (!this.off()) this.wake(); else setTimeout(() => { if (this.off() && E.c.state === 'running') E.c.suspend().catch(() => {}); }, 300); },
   setVol(m, s) { if (m !== undefined) this.o.m = +m || 0; if (s !== undefined) this.o.s = +s || 0; this.apply(); },
   music(id) { this.arm(); this.want = id; const E = this.E; if (!E) return; if (/^(title|map|win|none)$/.test(id)) E.mood({ fever: 0, combo: 0, under: 0, over: 0, low: 0, paused: 0 }); E.play(id); this.pump(.8); this.soon(id); },   // a stage start, respawn or new room is followed by the longest frames of the game: bank the notes first
   // what the stage's other rooms, its boss, or the land you stand on in the map will play: prepared between frames
@@ -784,13 +790,13 @@ const AU = {
     if (P.st === 'barrel') { if (P.sT > AUFUSE[this.fu]) { E.sfx('fuse', { k: this.fu / 9 }, x); this.fu++; } } else this.fu = 0;
     const et = P.et > 0 && P.et < 1.6 ? Math.ceil(P.et * 2) : 0; if (et && et < this.et) E.sfx('echoTick', { n: et }, x, .8); this.et = P.et > 0 ? et || 9 : 0;
   },
-  live() { const E = this.E; return E && !this.o.mute && !this.hid && (E.c.state === 'running' || performance.now() - this.tap < 400); },
+  live() { const E = this.E; return E && !this.off() && !this.hid && (E.c.state === 'running' || performance.now() - this.tap < 400); },
   sfx(name, o) { if (this.live()) try { this.E.sfx(name, o, 0, 1, AUUI.test(name) ? 1 : 0); } catch (e) {} },
   // game events: panned by screen position, fading out beyond the edges of the view
   event(e, W) {
-    this.W = W; if (!this.live()) return; const n = AUALT[e.t] ? AUALT[e.t](e, W) : e.t; if (!this.E.fx[n] || (n === 'phase' || n === 'tick') && W.L.def.phase && !auSwap(W)) return; const hw = V.vw / V.zoom / 2 || 240, hh = V.vh / V.zoom / 2 || 108, dx = (e.x - V.x - hw) / hw, dy = (e.y - V.y - hh) / hh; let near = 1 - clamp((Math.max(Math.abs(dx), Math.abs(dy)) - 1.05) / .8, 0, 1); if (e.t.startsWith('boss') || e.t === 'roar' || e.t === 'goal' || e.t === 'die' || dx !== dx) near = 1; else if (e.t === 'barsOpen') near = Math.max(near, .6);
+    this.W = W; if (!this.live()) return; const n = AUALT[e.t] ? AUALT[e.t](e, W) : e.t; if (!this.E.fx[n] || auClock(n, e, W) && !auSwap(W)) return; const hw = V.vw / V.zoom / 2 || 240, hh = V.vh / V.zoom / 2 || 108, dx = (e.x - V.x - hw) / hw, dy = (e.y - V.y - hh) / hh; let near = 1 - clamp((Math.max(Math.abs(dx), Math.abs(dy)) - 1.05) / .8, 0, 1); if (e.t.startsWith('boss') || e.t === 'roar' || e.t === 'goal' || e.t === 'die' || dx !== dx) near = 1; else if (e.t === 'barsOpen') near = Math.max(near, .6);
     try { this.E.sfx(n, { ...e, c: W.combo }, clamp(dx || 0, -1, 1) * .6, near * near); } catch (x) {}
   },
   _: { engine: auEngine, songs: AUD, compile: auCompile, parse: auParse, scale: auScale, lint: auLint, inst: AUI, drums: AUK, needs: auNeeds,
-    sfxTest: { jump: [{}, { hi: 1 }], land: [{ v: 430 }], coin: [{ n: 1 }, { n: 10 }], shoot: [{ k: 'plasma' }, { k: 'frost' }], stomp: [{ n: 1 }, { n: 9 }], kill: [{ c: 3 }], pop: [{ c: 1 }, { c: 6, hi: 1 }, { b: 1, c: 2 }], light: [{ n: 1, all: 3 }, { n: 3, all: 3 }], letter: [{ i: 2 }, { i: 4, all: 1 }], zap: [{ n: 0 }, { n: 3 }], grav: [{ g: -1 }, { g: 1 }], seal: [{ p: 1 }], swing: [{ v: 1 }], power: ['berry', 'plasma', 'frost', 'cloak', 'over', 'volt', 'terra', 'tide', 'echo'].map(k => ({ k })), goal: [{ h: 1 }], combo: [{ n: 4 }, { n: 12 }], fever: [{ on: 1 }], thud: [{ big: 1 }], medal: [{ n: 3 }], box: [{ item: 'coin' }, { item: 'plasma' }], pipe: [{}, { door: 1 }], splash: [{ v: 330 }, { v: 330, lava: 1 }] } },
+    sfxTest: { laserOff: [{ st: 1 }, { st: 0 }], jump: [{}, { hi: 1 }], land: [{ v: 430 }], coin: [{ n: 1 }, { n: 10 }], shoot: [{ k: 'plasma' }, { k: 'frost' }], stomp: [{ n: 1 }, { n: 9 }], kill: [{ c: 3 }], pop: [{ c: 1 }, { c: 6, hi: 1 }, { b: 1, c: 2 }], light: [{ n: 1, all: 3 }, { n: 3, all: 3 }], letter: [{ i: 2 }, { i: 4, all: 1 }], zap: [{ n: 0 }, { n: 3 }], grav: [{ g: -1 }, { g: 1 }], seal: [{ p: 1 }], swing: [{ v: 1 }], power: ['berry', 'plasma', 'frost', 'cloak', 'over', 'volt', 'terra', 'tide', 'echo'].map(k => ({ k })), goal: [{ h: 1 }], combo: [{ n: 4 }, { n: 12 }], fever: [{ on: 1 }], thud: [{ big: 1 }], medal: [{ n: 3 }], box: [{ item: 'coin' }, { item: 'plasma' }], pipe: [{}, { door: 1 }], splash: [{ v: 330 }, { v: 330, lava: 1 }] } },
 };

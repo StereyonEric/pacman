@@ -148,7 +148,7 @@ function ftSay(L, c) { if (L.length > 2) FT.q.push([FTI[L[0]], `${L.length} feat
 function ftShow() {
   if (UIZ.base === 'feats') FT.q.length = 0;      // the list itself shows what is new
   const m = FT.q.shift(); if (!m) { FT.on = 0; return; } FT.on = 1; let e = FT.el; if (!e) { e = FT.el = document.createElement('div'); e.id = 'ftt'; e.setAttribute('role', 'status'); document.body.appendChild(e); }
-  e.innerHTML = `${ftMed(m[0], 1)}<div><span>Feat</span><b>${uiEsc(m[1])}</b></div><i>${uiImg('coin')}+${m[2]}</i>`; e.classList.toggle('low', UIZ.base === 'charms' && Game.mode !== 'play'); e.classList.toggle('bar', UIZ.base === 'modes' && Game.mode !== 'play'); void e.offsetWidth; e.classList.add('on'); uiSfx('star', { n: 3 }); setTimeout(() => { e.classList.remove('on'); setTimeout(ftShow, 320); }, FT.q.length ? 2200 : 3200);
+  e.innerHTML = `${ftMed(m[0], 1)}<div><span>Feat</span><b>${uiEsc(m[1])}</b></div><i>${uiImg('coin')}+${m[2]}</i>`; e.classList.toggle('low', UIZ.base === 'charms' && Game.mode !== 'play'); e.classList.toggle('bar', UIZ.base === 'modes' && Game.mode !== 'play'); void e.offsetWidth; e.classList.add('on'); uiSfx('feat'); setTimeout(() => { e.classList.remove('on'); setTimeout(ftShow, 320); }, FT.q.length ? 2200 : 3200);
 }
 
 // ---------------------------------------------------------------- the list
@@ -166,6 +166,6 @@ uiS.feats = {
     const e = document.getElementById('ftL'); if (!e) return; for (const b of document.querySelectorAll('.fts [data-tab]')) b.classList.toggle('on', b.dataset.tab === this.tab);
     e.innerHTML = FEATS.filter(f => f.cat === this.tab).map(f => { const on = Save.d.feats[f.id], [v, n] = ftP(f), t = `${uiEsc(ftText(f))}`; return `<div class="ft f ${on ? 'won' : ''}" tabindex="-1" aria-label="${uiEsc(f.name)}. ${t}. ${on ? 'Done' : v + ' of ' + n}">${ftMed(f, on)}<div class="tx"><b class="h">${uiEsc(f.name)}</b>${this.news && this.news.has(f.id) ? '<span class="best">New</span>' : ''}<span class="d">${t}</span>${!on && n > 1 ? `<div class="pb"><i style="width:${(v / n * 100).toFixed(1)}%"></i></div>` : ''}</div><div class="rt">${on ? uiIcon('check') : n > 1 ? `<b>${v}/${n}</b>` : ''}<span>${uiImg('coin')}${f.c}</span></div></div>`; }).join(''); e.scrollTop = 0;
   },
-  act(n, a) { if (n === 'ftab') { this.tab = a[0]; uiSfx('ui_move'); this.fill(); } },
+  act(n, a) { if (n === 'ftab') { this.tab = a[0]; uiSfx('tab', { n: Object.keys(FTC).indexOf(a[0]) }); this.fill(); } },
   frame(g, dt, T) { const th = landOf(Save.d.last || '1-1') || 'vale'; try { Sky.menu(g, th, T, T * 20); } catch (e) {} uiCss(g); uiShade(g, .5, 't'); g.globalAlpha = .5; g.fillStyle = '#12061f'; g.fillRect(0, 0, V.cw, V.ch); g.globalAlpha = 1; uiEmbers(g, T, 22); },
 };

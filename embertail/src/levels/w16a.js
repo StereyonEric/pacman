@@ -283,7 +283,7 @@ ${w16Rock(60, 14)}`, { R: w16Line([0, 0], [6, 3], [12, 10], [17, 11]) }],
 ########################################################`, { E: ['door', { to: 'chim' }], j: ['bars', { g: 1 }], L: ['emberling'], D: ['door', { name: 'hin', to: 'home' }], A: ['sign', { s: 'Home. Nobody has kept the fire going' }], t: ['brazier', { g: 1 }], y: ['barrel', { a: 0, v: 480, ft: 0.3 }] }],
     ] },
     // three seeds, one after the other, up to the trellis (relic 3)
-    ash: { name: 'Ash Garden', dark: .3, fill: '#', main: [
+    ash: { name: 'Ash Garden', dark: .1, fill: '#', main: [
     [`
 ################################################################
 ################################################################
@@ -545,7 +545,7 @@ ${w16Rock(22, 84)}`,
   ],
   rooms: {
     // fresh glaze: slide, and do not brake. Something fell into the second vat (relic 1)
-    glaze: { name: 'Glaze Room', dark: .15, fill: '#', main: [
+    glaze: { name: 'Glaze Room', dark: .05, fill: '#', main: [
     [`
 ##################################################################
 ##################################################################
@@ -570,7 +570,7 @@ ${w16Rock(22, 84)}`,
 ##################################################################`, { n: ['crusher', { oy: -0.125 }], D: ['door', { name: 'g0', to: 'gin' }], A: ['sign', { s: 'Fresh glaze! Whatever slides in, slides out' }], E: ['door', { to: 'mouth' }], J: ['jelly', { ay: 1.5 }] }],
     ] },
     // dampers for lifts, mortars for legs, and the last draught. Behind the soot a forgotten bird's nest (relic 3)
-    flue: { name: 'The Flue', dark: .3, fill: '#', main: [
+    flue: { name: 'The Flue', dark: .12, fill: '#', main: [
     [`
 ##################################
 ##################################
@@ -894,7 +894,7 @@ ${w16Rock(25, 18)}`, { A: ['sign', { s: 'Into the bright layer. Bounce softly in
   ],
   rooms: {
     // the one cold place on the sun: an ember that never settles down lights every bowl it passes (relic 2)
-    spot: { name: 'Sunspot', dark: .62, fill: '#', main: [
+    spot: { name: 'Sunspot', dark: .36, fill: '#', main: [
     [`
 ####################################################
 ####################################################
@@ -963,14 +963,14 @@ ${w16Rock(25, 18)}`, { A: ['sign', { s: 'Into the bright layer. Bounce softly in
 ############LLLLLLLLLLLLLLLLLLLLLLLLLLLLL##########LLLLLLLLLLLLLLLLLLLLLLLL#############
 ############LLLLLLLLLLLLLLLLLLLLLLLLLLLLL##########LLLLLLLLLLLLLLLLLLLLLLLL#############
 ########################################################################################
-########################################################################################`, { p: ['sunspore', { back: 3, ph: 0.4 }], q: ['sunspore', { back: 3, ph: 1.2 }], D: ['door', { name: 'c0', to: 'cin' }], A: ['sign', { s: 'Do not hold on: up there the sky burns, too' }], E: ['door', { to: 'cout' }] }],
+########################################################################################`, { p: ['sunspore', { back: 3, ph: 0.4 }], q: ['sunspore', { back: 3, ph: 1.2 }], D: ['door', { name: 'c0', to: 'cin' }], A: ['sign', { s: 'Do not hold on: the ceiling burns, too' }], E: ['door', { to: 'cout' }] }],
     ] },
   },
 });
 
 // He has put out every light in the house for a thousand years. Learn how long a bowl burns before you meet him.
 stage('16-4', {
-  name: 'The Ash Regent', theme: 'sun', power: 'volt', h: 24, dark: .45, boss: 'capRegent', idea: 'He puts out every light. Keep three alight',
+  name: 'The Ash Regent', theme: 'sun', power: 'volt', h: 24, dark: .36, boss: 'capRegent', idea: 'He puts out every light. Keep three alight',
   main: [
     // — the forecourt: one cold bowl, one shut gate. Somebody left the awnings out (relic 1)
     [`
@@ -1041,7 +1041,7 @@ ${w16Rock(31, 7)}
     ARENAS.capRegent],
   rooms: {
     // from ring to ring, and every dash lights a lamp. One swing back and up: relic 2
-    hall: { name: 'Hall of Chandeliers', dark: .55, fill: '#', main: [
+    hall: { name: 'Hall of Chandeliers', dark: .28, fill: '#', main: [
     [`
 ##############################################################################
 ##############################################################################
@@ -1069,7 +1069,7 @@ ${w16Rock(31, 7)}
 ##############################################################################`, { j: ['bars', { g: 2 }], D: ['door', { name: 'h0', to: 'hin' }], A: ['sign', { s: 'Dash lets go of a ring, straight through a lamp' }], a: ['brazier', { g: 2, dur: 24 }], E: ['door', { to: 'hout' }], Y: ['spring', { pw: 1.2 }] }],
     ] },
     // three lost embers: they queue up behind you and find the bowls by themselves (relic 3)
-    store: { name: 'Candle Store', dark: .62, fill: '#', main: [
+    store: { name: 'Candle Store', dark: .32, fill: '#', main: [
     [`
 ######################################################
 ######################################################

@@ -724,7 +724,7 @@ stage('14-8', {
   ],
   rooms: {
     // out along the floor in the light, home along the ceiling in the dark, before the first fire goes out. Relic 2 where nobody turns: right, not left
-    pen: { name: 'Penumbra', theme: 'astral', dark: 0.5, fill: '#', main: [
+    pen: { name: 'Penumbra', theme: 'astral', dark: .34, fill: '#', main: [
       [`
 ############################################################
 ############################################################
