@@ -154,7 +154,7 @@ for (let ph = 1; ph <= 3; ph++) {
     const cr = [[-20, -6, -11, -3, -9, 4, -1, 6], [16, -13, 8, -8, 9, 0, 3, 4], [-4, 20, -1, 12, 6, 9], [-12, -16, -5, -10, -6, -5], [18, 8, 11, 9, 8, 14]]; bossACracks(g, cr.slice(0, [0, 1, 3, 5][ph]), C);
     bossAEll(g, 0, 0, 7.6, 7.6); bossAInk(g, GE_S[0], GE_E, 1.6); for (const [r, c] of [[6.8, C[0]], [5, C[1]], [3.4, C[2]], [1.6, '#fff']]) { bossAEll(g, 0, 0, r, r); g.fillStyle = c; g.fill(); }   // agate eye in the hub
   });
-  bossAPart('geDome' + ph, 48, 58, 6, 50, g => {           // one half of the shell; hinge at 0,0 (lower outer rim at right)
+  bossAPart('geDome' + ph, 53, 60, 6, 52, g => {           // one half of the shell; hinge at 0,0 (lower outer rim at right)
     for (const [x, y, a, l, w] of [[8, -31, .12, 14, 4.4], [19, -28, .5, 15, 4.6], [28, -19, .95, 13, 4.2], [32, -9, 1.35, 10, 3.6], [13, -30, .3, 9, 3]]) bossACry(g, x - 2, y, a, l + ph * 1.6, w, C);
     g.beginPath(); g.moveTo(0, -33); g.bezierCurveTo(16, -33, 34, -22, 34, 0); g.quadraticCurveTo(26, 5, 14, 4); g.lineTo(9, -5); g.lineTo(3, -9); g.lineTo(6, -18); g.lineTo(-1, -24); g.closePath(); bossAInk(g, bossALin(g, 8, -33, 20, 4, GE_S[3], GE_S[2], GE_S[1], GE_S[0]), GE_E, 2.8);
     g.save(); g.clip(); bossARock(g, -2, -34, 36, 6, 11 + ph, 9, GE_S); g.lineWidth = 1.4; g.strokeStyle = GE_E; for (const [a, b] of [[12, 16], [22, 26]]) { g.beginPath(); g.moveTo(a - 4, -36); g.quadraticCurveTo(b + 2, -16, a + 2, 6); g.stroke(); } g.strokeStyle = 'rgba(200,188,255,.6)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(1, -31); g.bezierCurveTo(16, -31, 30, -21, 32, -4); g.stroke(); g.restore();
@@ -164,13 +164,13 @@ for (let ph = 1; ph <= 3; ph++) {
     bossABlob(g, [-24, 2, -25, -14, -16, -28, 0, -33, 16, -28, 25, -14, 24, 2, 10, 6, -10, 6]); bossAInk(g, bossARad(g, 0, -14, 28, '#fff2d0', C[2], C[1], C[0], '#1a0830'), GE_E, 2.4); g.save(); g.clip();
     for (let r = 0; r < 3; r++) for (let i = 0; i < 13; i++) { const a = -2.9 + i / 12 * 2.66 + r * .1, d = 27 - r * 5.5; bossACry(g, Math.cos(a) * d, -9 + Math.sin(a) * d * .92, a - Math.PI / 2, 8 + hash2(i, r) * 4, 2.6, r === 0 ? [C[0], C[0], C[1], C[2]] : C, .9); } g.restore();
   });
-  bossAPart('geFist' + ph, 40, 60, 20, 17, g => {           // gorilla arm: pivot at the shoulder, knuckles down
+  bossAPart('geFist' + ph, 42, 62, 21, 19, g => {           // gorilla arm: pivot at the shoulder, knuckles down
     for (const [x, y, a, l] of [[-6, 4, -1.15, 12], [-5, -1, -.75, 12], [2, -2, -.1, 13]]) bossACry(g, x, y, a, l + ph, 3.2, C, 1.6);
     bossABlob(g, [-9, -5, 6, -7, 10, 4, 8, 16, 11, 22, -10, 22, -8, 12, -11, 4]); bossAInk(g, bossALin(g, -8, -4, 8, 22, GE_L[2], GE_L[1], GE_L[0]), GE_E, 2.6); g.save(); g.clip(); bossARock(g, -12, -8, 14, 24, 21); g.restore();
     bossABlob(g, [-12, 21, -8, 16, 8, 15, 15, 20, 16, 30, 12, 37, -9, 37, -13, 31]); bossAInk(g, bossALin(g, -4, 16, 4, 37, GE_L[3], GE_L[2], GE_L[1]), GE_E, 2.6); g.save(); g.clip(); bossARock(g, -14, 16, 18, 38, 33, 8); g.restore();
     for (const x of [-3.5, 3, 9]) bossALine(g, GE_E, 1.5, x, 37, x - .5, 30); bossACracks(g, [[-9, 23, -2, 25, 3, 21, 10, 24]], C, .8);
   });
-  bossAPart('geHead' + ph, 42, 34, 10, 19, g => {          // low brow, crystal crest, heavy jaw. pivot = neck
+  bossAPart('geHead' + ph, 42, 44, 10, 29, g => {          // low brow, crystal crest, heavy jaw. pivot = neck
     for (const [x, y, a, l, w] of [[2, -9, -.75, 11, 3.2], [8, -11, -.35, 13, 3.6], [14, -10, .1, 9, 3]]) bossACry(g, x, y, a, l + ph, w, C, 1.7);
     bossABlob(g, [-7, -8, 4, -13, 16, -12, 24, -6, 28, 2, 26, 9, 14, 12, 0, 11, -8, 5]); bossAInk(g, bossALin(g, 4, -12, 8, 12, GE_L[3], GE_L[2], GE_L[1], GE_L[0]), GE_E, 2.6); g.save(); g.clip(); bossARock(g, -8, -13, 29, 12, 41, 7); g.fillStyle = 'rgba(13,6,32,.5)'; g.fillRect(-10, 5, 40, 10); g.restore();
     bossAPoly(g, [6, -7, 21, -5.4, 26, -1.5, 25, 2.6, 9, 2]); g.fillStyle = '#0a0418'; g.fill(); bossAPoly(g, [3, -10, 22, -8, 28, -1.4, 21, -4.2, 6, -5.6]); bossAInk(g, GE_S[3], GE_E, 1.2);      // eye slot + brow ridge

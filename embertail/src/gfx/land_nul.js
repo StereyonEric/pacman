@@ -83,7 +83,7 @@ Object.assign(THEMES.nul, {
     skyMotes(g, pxS('#f4f4ff'), 18, { seed: 700, s: .8, vx: 1, vy: -7, sw: 2, f: .3, k: .8, a: .75, tw: 1.6 }, t); skyMotes(g, pxS('#a8a8bc'), 9, { seed: 760, s: 1.7, vx: -1, vy: -11, sw: 2, f: .3, k: 1, a: .5, tw: 1 }, t); skyMotes(g, pxS('#15151c'), 5, { seed: 820, s: 3.4, vx: 2, vy: -15, sw: 3, f: .2, k: 1.25, a: .7, tw: .5 }, t);
     if (V.fx > 1) { const y = skyMod(t * 21, V.vh + 220) - 60; g.fillStyle = 'rgba(240,240,255,.035)'; g.fillRect(0, y, SKY.w, 34); g.fillStyle = 'rgba(240,240,255,.08)'; g.fillRect(0, y + 34, SKY.w, .8); }                              // one slow line, still looking for a picture
   };
-  SKYN.nul = g => { const h = [38, 30, 30, 18, 18, 26, 14, 14, 22, 30, 24, 24, 34, 40, 40]; g.fillStyle = '#1a1a22'; h.forEach((y, i) => g.fillRect(i * 8, y, 8.3, 46 - y)); g.fillStyle = '#c8c8da'; h.forEach((y, i) => g.fillRect(i * 8, y, 8.3, 2)); };
+  SKYN.nul = g => { const h = [38, 30, 30, 18, 18, 26, 14, 14, 22, 30, 24, 24, 34, 40, 40]; g.fillStyle = '#1a1a22'; h.forEach((y, i) => g.fillRect(i * 8, y, 8.3, 46 - y)); g.fillStyle = 'rgba(200,200,218,.2)'; h.forEach((y, i) => g.fillRect(i * 8, y, 8.3, 2)); };
   SKYV.nul = '#030306';
 
   // ------------------------------------------------------------------ TERRAIN: black blocks on a visible lattice; the white crust on top crumbles downwards, square by square

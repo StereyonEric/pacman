@@ -38,7 +38,7 @@ const RUNCAMP = `
 .....T........................+.......G.....T...................
 ` + RUNG(64);
 // the two gifts of camp n; owned = charms already carried
-function runBoons(seed, n, owned = {}) { const R = runRng(runHash(seed + ':gifts' + n)), L = BOONS.filter(b => !owned[b]); return [0, 1].map(() => L.splice(Math.floor(R() * L.length), 1)[0]); }
+function runBoons(seed, n, owned = {}) { const R = runRng(runHash(seed + ':gifts' + n)), L = BOONS.filter(b => !owned[b]); return [0, 1].map(() => L.splice(Math.floor(R() * L.length), 1)[0] || 'purse'); }
 // stretch number n (0, 1, 2 …) of the run with this seed; mod: 'moon' or 'turbo' leaves out what cannot be done that way; only: a fixed list of chunks for the tools
 function runStretch(seed, n, owned, mod, only) {
   // what came before decides what may come next, so walk the road from its start: cheap, and any stretch can be rebuilt on its own

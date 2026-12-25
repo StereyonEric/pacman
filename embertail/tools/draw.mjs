@@ -1,7 +1,7 @@
 // What a picture costs, counted instead of timed, so that it does not depend on this machine: at 12 places along each tape one frame of the real game is
 // taken apart. fill = painted area in screens (overdraw), split into pictures and gradients; calls = draw calls; paths = shapes filled or stroked anew;
 // off = area painted into other canvases during that frame; new = canvases and gradients made in that frame.
-//   node tools/draw.mjs 1-1 7-5 … | all [--html f] [--w 997 --h 448 --dpr 3] [--n 12] [--worst]     sorted by the heaviest frame
+//   node tools/draw.mjs 1-1 7-5 … | all [--html f] [--w 997 --h 448 --dpr 3] [--n 12]     sorted by the heaviest frame
 //   node tools/draw.mjs --every 1-1 3-6 … [--html f] [--fps 60] [--show 6] [--quick = sprites are counted, not painted: several times faster, the fill of the sky reads a little high]     every single frame of the tape: median, 99th and worst, what is still painted for the first time after the rehearsal, and the frames that do most of that
 import { createRequire } from 'module'; import path from 'path'; import fs from 'fs'; import { ROOT, loadSim } from './load.mjs';
 const require = createRequire(import.meta.url), { chromium } = require('playwright'), av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av.splice(i, 2)[1]; };

@@ -49,13 +49,13 @@ function lumBodyArt(g) {
   bossBLine(g, [7, 7.4, 16, 5.6, 26, 4.4, 34.5, 1.6], '#ff7ab8', 2.2);                                                                      // painted upper lip
 }
 function lumJawArt(g) {                            // hinge at (8,12)
-  g.translate(8, 12); const p = [-8, -4, 2, 6, 14, 9, 26, 4, 33, -6, 37, 0, 33, 12, 18, 19, 0, 17, -11, 6];
+  g.translate(12, 12); const p = [-8, -4, 2, 6, 14, 9, 26, 4, 33, -6, 37, 0, 33, 12, 18, 19, 0, 17, -11, 6];
   bossBSm(g, p); g.fillStyle = bossBLin(g, 0, -4, 0, 20, ['#a83c98', '#5a1f7c', '#2a0f4e']); g.fill();
   for (let i = 0; i < 6; i++) { const u = i / 5, x = lerp(6, 31, u), y = 7 - Math.pow(u, 2.4) * 11 + Math.sin(u * 3) * 1.5, l = [6, 9, 7, 11, 8, 6][i]; bossBPoly(g, [x - 1.9, y + 2, x + 1.9, y + 1.4, x + .3, y - l]); g.fillStyle = LUMC.ivory; g.fill(); g.strokeStyle = LUMC.edge; g.lineWidth = .7; g.stroke(); }
   bossBSm(g, p); g.strokeStyle = LUMC.edge; g.lineWidth = 1.5; g.stroke(); bossBLine(g, [2, 8.6, 14, 10.4, 25, 6.6, 32, -2], '#ff7ab8', 1.8);
 }
 function lumCrownArt(g) {
-  g.translate(19, 22); const p = [-13, 0, -16, -11, -9.5, -6, -8, -17, -3, -8, 0, -21, 3, -8, 8, -17, 9.5, -6, 16, -11, 13, 0, 0, 3];
+  g.translate(19, 25); const p = [-13, 0, -16, -11, -9.5, -6, -8, -17, -3, -8, 0, -21, 3, -8, 8, -17, 9.5, -6, 16, -11, 13, 0, 0, 3];
   bossBPoly(g, p); g.fillStyle = bossBLin(g, 0, -20, 0, 3, ['#fff0b0', '#ffc94a', '#c06a1c']); g.fill(); g.strokeStyle = '#4a1f0a'; g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke();
   g.fillStyle = '#7a3410'; g.beginPath(); g.ellipse(0, -1, 12, 2.6, 0, 0, TAU); g.fill(); bossBLine(g, [-12, -1.4, 0, 1, 12, -1.4], '#fff0b0', 1);
   for (const [x, y, r] of [[-16, -11, 1.7], [-8, -17, 1.8], [0, -21, 2.3], [8, -17, 1.8], [16, -11, 1.7]]) { bossBDot(g, x, y, r + .7, '#4a1f0a'); bossBDot(g, x, y, r, '#fff8ea'); }
@@ -67,7 +67,7 @@ function lumPetalArt(g) {                          // one ruff fin, root at (4,1
 }
 function lumFanArt(g) {                            // pectoral fan, root at (6,6)
   g.translate(6, 6); bossBSm(g, [-3, -4, 8, -6, 24, 2, 25, 14, 16, 25, 4, 27, -3, 14]); g.fillStyle = bossBRad(g, 0, 0, 28, ['#ff9ed8', '#d056b4', '#7de8da']); g.fill(); g.strokeStyle = LUMC.edge; g.lineWidth = 1.2; g.stroke();
-  g.strokeStyle = rgba('#fff', .55); g.lineWidth = .9; for (let i = 0; i < 5; i++) { const a = .12 + i * .3; g.beginPath(); g.moveTo(Math.cos(a) * 4, Math.sin(a) * 4); g.lineTo(Math.cos(a) * 23, Math.sin(a) * 24); g.stroke(); }
+  g.strokeStyle = rgba('#ffffff', .55); g.lineWidth = .9; for (let i = 0; i < 5; i++) { const a = .12 + i * .3; g.beginPath(); g.moveTo(Math.cos(a) * 4, Math.sin(a) * 4); g.lineTo(Math.cos(a) * 23, Math.sin(a) * 24); g.stroke(); }
 }
 function lumLampArt(g) {                           // hanging lantern, ring at (9,2)
   g.translate(9, 2); g.strokeStyle = '#5a2c0c'; g.lineWidth = 1.4; g.beginPath(); g.arc(0, 1, 2, 0, TAU); g.stroke();
@@ -107,7 +107,7 @@ DRAW.bossLumen = (g, e, W, x, y, t) => {
   const fl = st === 6 || st === 7 ? 1.18 : tell ? 1.12 : open ? .82 : 1; for (let i = 0; i < 7; i++) { const u = i / 6, a = Math.PI + (u - .5) * 3.15 * fl + Math.sin(t * 2.2 + i * .8) * .06 + (open ? .2 : 0); bossBPart(g, 'bossBLumPetal', 48, 34, 4, 17, lumPetalArt, -9 + Math.cos(a) * 11, -2 + Math.sin(a) * 15, a, .92 + .12 * Math.sin(u * 3.1), .9); }
   // mouth interior + jaw (behind the upper head)
   bossBSm(g, [2, 4, 34, 2, 31, 4 + jaw * 24, 10, 12 + jaw * 14, -2, 14]); g.fillStyle = bossBc(inh || chg ? '#ff3c7a' : '#4a0a3a'); g.fill(); if (inh && !bossBF) { glow(g, 18, 11, 20, '#ff5ca8', .8); }
-  bossBPart(g, 'bossBLumJaw', 50, 34, 8, 12, lumJawArt, 0, 9, jaw * .85);
+  bossBPart(g, 'bossBLumJaw', 54, 34, 12, 12, lumJawArt, 0, 9, jaw * .85);
   bossBPart(g, 'bossBLumBody', 120, 100, 60, 50, lumBodyArt);
   // glowing freckles
   if (!bossBF) for (let i = 0; i < 6; i++) { const a = .5 + .5 * Math.sin(t * 2.4 - i * .9); bossBDot(g, -32 + i * 5.8, -3 + Math.sin(i * 1.7) * 6 + 5, 1.3, rgba(LUMC.cyan, .35 + a * .6)); }
@@ -126,7 +126,7 @@ DRAW.bossLumen = (g, e, W, x, y, t) => {
   // pectoral fan
   bossBPart(g, 'bossBLumFan', 36, 36, 6, 6, lumFanArt, -8, 6, .5 + Math.sin(t * (chg ? 14 : 3.4)) * (chg ? .25 : .32) + (open ? .5 : 0), .82);
   // crown, knocked askew while dazed
-  bossBPart(g, 'bossBLumCrown', 38, 28, 19, 22, lumCrownArt, open ? -1 : 2, open ? -30 + Math.abs(Math.sin(t * 5)) * -2 : -30, open ? -.42 : -.1 + Math.sin(t * 1.7) * .02);
+  bossBPart(g, 'bossBLumCrown', 38, 31, 19, 25, lumCrownArt, open ? -1 : 2, open ? -30 + Math.abs(Math.sin(t * 5)) * -2 : -30, open ? -.42 : -.1 + Math.sin(t * 1.7) * .02);
   // lure rod + lantern
   g.lineCap = 'round'; for (const [w, col] of [[3.4, LUMC.edge], [1.9, '#c0489e']]) { g.strokeStyle = bossBc(col); g.lineWidth = w; g.beginPath(); g.moveTo(lx0, ly0 + 4); g.bezierCurveTo(lx0 + 4 + back * .3, ly0 - 20, lx0 + 24 + back, ly0 - 22, lx, ly); g.stroke(); }
   g.save(); g.translate(lx, ly); g.rotate(-rot + Math.sin(t * 2.6) * .22 + (chg ? 1.1 : 0)); if (!bossBF) glow(g, 0, 12, 17, mood, .9); bossBPart(g, 'bossBLumLamp', 18, 26, 9, 2, lumLampArt); if (!bossBF) { g.globalAlpha *= .5; bossBDot(g, 0, 12, 5.5, mood); } g.restore();

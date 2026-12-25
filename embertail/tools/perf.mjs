@@ -1,5 +1,5 @@
 // Start-up cost and memory in Chromium. CPU seconds of the page's own process are counted, not wall time, so that a busy machine does not spoil the numbers.
-//   node tools/perf.mjs start [--html f] [--throttle 1]           CPU ms until the title stands, heap, canvas pixels
+//   node tools/perf.mjs start [--html f]           CPU ms until the title stands, heap, canvas pixels
 //   node tools/perf.mjs tour 1-1 9-1 10-3 … [--html f] [--secs 4]   visits the stages one after the other like a player would and prints canvas megapixels and heap after each: they must level off (always at full sharpness, or a busy machine would lower it by itself)
 import { createRequire } from 'module'; import fs from 'fs'; import path from 'path'; import { ROOT } from './load.mjs';
 const require = createRequire(import.meta.url), { chromium } = require('playwright'), av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + n); return i < 0 ? d : av.splice(i, 2)[1]; };

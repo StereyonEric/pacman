@@ -197,7 +197,7 @@ function dailyRun(p) {
   if (!p.id) { const R = endlessRun({ day: p.day, seed: p.seed, mods: p.mods, goal: p.goal }); R.name = 'Daily Trial'; R.day = p.day; R.sub = p.text; R.acts = [['retry', 'replay', 'Start over']]; return R; }
   return Object.assign(Object.create(RUNBASE), {
     kind: 'stage', name: 'Daily Trial', day: p.day, sub: p.text, acts: [['restart', 'flag', 'Checkpoint'], ['retry', 'replay', 'Start over']],
-    world() { this.pay = null; this.told = 0; const L = trialLevel(p.id, p.mods), h = runHearts(), W = newWorld(L, { ...h, relics: 7, charms: Game.worn(), mods: p.mods }); W.ents = W.ents.filter(e => e.t !== 'relic' && e.t !== 'letter'); return W; },
+    world() { this.pay = null; this.told = 0; const L = trialLevel(p.id, p.mods); L.ents = L.ents.filter(e => e.t !== 'relic' && e.t !== 'letter'); return newWorld(L, { ...runHearts(), relics: 7, charms: Game.worn(), mods: p.mods }); },
     // won and written down at once, also when the page goes away during the celebration
     real: W => !W.out.warp && !W.out.secret, ok(W) { return this.real(W) && (p.clean ? !W.hits && !W.deaths : Math.round(W.time * 1000) <= p.time * 1000); }, keep(W) { if (W.state === 'win' && !this.pay) this.pay = dailyDone(p, this.ok(W), this.ok(W) ? 1 : 0); },
     // the goal is out of reach: say so once, instead of letting somebody run on for nothing
@@ -236,7 +236,7 @@ uiS.modes = {
   },
   frame(g, dt, T0) {
     if ((this.sec += dt) > 1) { this.sec = 0; if (dayNow() !== this.day && !UIZ.stack.length && !UIZ.wipe) { UI.redraw(); UI.toast('A new day, a new trial'); } }      // midnight
-    const th = this.th || (this.th = landOf(Save.d.last) || 'vale'); try { Sky.menu(g, th, T0, T0 * 30); } catch (e) {} uiCss(g); uiShade(g, .5, 't'); uiHill(g, th, T0 * .5); uiShade(g, .45); uiEmbers(g, T0, 26);
+    const th = landOf(Save.d.last) || 'vale'; try { Sky.menu(g, th, T0, T0 * 30); } catch (e) {} uiCss(g); uiShade(g, .5, 't'); uiHill(g, th, T0 * .5); uiShade(g, .45); uiEmbers(g, T0, 26);
     for (const c of this.cv || []) { const z = Math.round(c.clientWidth * Math.min(devicePixelRatio || 1, 2)), h = Math.round(c.clientHeight * Math.min(devicePixelRatio || 1, 2)); if (!z) continue; if (c.width !== z || c.height !== h) { c.width = z; c.height = h; } const q = c.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, z, h); const k = h / 60; q.setTransform(k, 0, 0, k, z / 2, 0); modeArt[c.dataset.k](q, T0); }
   },
 };

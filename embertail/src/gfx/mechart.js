@@ -90,8 +90,8 @@ const mechSwirl = (c, v) => spr('mkswirl' + c + v, 64, 64, g => {
   g.lineCap = 'round'; for (let k = 0; k < (v ? 3 : 5); k++) { g.save(); g.rotate(k * TAU / (v ? 3 : 5)); g.beginPath(); for (let i = 0; i <= 26; i++) { const q = i / 26, a = q * (v ? 4.4 : 3.6), r = 3 + q * 26; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } objS(g, v ? 'rgba(255,255,255,.8)' : rgba(mix(c, '#ffffff', .35), .55), v ? 1.8 : 5); g.restore(); }
 });
 // frame for a door that stands on a wall: seen half from the side, opening toward +x, pivot at the middle of its back
-const mechPortF = (K, c, n) => spr('mkpf' + K + c + n, 30, 48, g => {
-  const th = THEMES[K], m = mechMetal(th); g.translate(9, 24); g.beginPath(); g.ellipse(4.6, 0, 8.6, 18.6, 0, 0, TAU); objS(g, th.edge, 8.4); objS(g, objG(g, 0, -20, 0, 20, m[0], m[1], m[2]), 5.8); g.beginPath(); g.ellipse(4.6, 0, 8.6, 18.6, 0, 0, TAU); objS(g, mix(c, '#ffffff', .25), 1.6);
+const mechPortF = (K, c, n) => spr('mkpf' + K + c + n, 30, 52, g => {
+  const th = THEMES[K], m = mechMetal(th); g.translate(9, 26); g.beginPath(); g.ellipse(4.6, 0, 8.6, 18.6, 0, 0, TAU); objS(g, th.edge, 8.4); objS(g, objG(g, 0, -20, 0, 20, m[0], m[1], m[2]), 5.8); g.beginPath(); g.ellipse(4.6, 0, 8.6, 18.6, 0, 0, TAU); objS(g, mix(c, '#ffffff', .25), 1.6);
   objR(g, -7, -21.4, 7, 42.8, 2.4); objInk(g, objG(g, -7, 0, 0, 0, m[2], m[1]), th.edge, 2.2); for (const s of [-1, 1]) { g.save(); g.translate(4.6, s * 20); objC(g, 0, 0, 4.4); objInk(g, '#120a22', th.edge, 2); MECH_SIGN[n % 7](g); objF(g, mix(c, '#ffffff', .4)); g.restore(); }
 });
 // free-standing hoop
@@ -105,7 +105,7 @@ DRAW.portal = (g, e, W, x, y, t) => {
   objGlow(g, cx, cy, 40 + hot * 30, c, .55 + near * .2); objLight(cx, cy, 86 + hot * 40, c, .85); g.save(); g.translate(cx, cy);
   if (e.d) {
     g.rotate(MECH_ROT[e.d]); const b = e.d === 'R' || e.d === 'L' ? e.w / 2 : e.h / 2; g.translate(-b + 1, 0);
-    g.save(); g.translate(4.6, 0); g.scale(8.4 / 31 * z, 18.4 / 31 * z); g.rotate(-t * 1.7); putC(g, mechSwirl(c, 0), 0, 0); g.rotate(-t * 1.3); g.globalAlpha = .8; putC(g, mechSwirl(c, 1), 0, 0); g.restore(); put(g, mechPortF(K, c, n), -9, -24);
+    g.save(); g.translate(4.6, 0); g.scale(8.4 / 31 * z, 18.4 / 31 * z); g.rotate(-t * 1.7); putC(g, mechSwirl(c, 0), 0, 0); g.rotate(-t * 1.3); g.globalAlpha = .8; putC(g, mechSwirl(c, 1), 0, 0); g.restore(); put(g, mechPortF(K, c, n), -9, -26);
     // motes drawn in, from the side you have to come from
     for (let i = 0; i < 7; i++) { const u = (t * (.5 + hash2(i, 4) * .4) + hash2(i, 9)) % 1, q = 1 - u, s = (hash2(i, 2) - .5) * 40; g.globalAlpha = Math.sin(u * Math.PI) * .9; objC(g, 9 + q * q * 34, s * (.35 + q * .65), .8 + q * .8); objF(g, i % 2 ? '#ffffff' : mix(c, '#ffffff', .5)); }
     g.globalAlpha = .5 + .3 * Math.sin(t * 5); for (let i = 0; i < 2; i++) { const X = 25 - ((t * 11 + i * 7) % 14); g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(X + 3, -4.4); g.lineTo(X, 0); g.lineTo(X + 3, 4.4); objS(g, 'rgba(10,6,30,.6)', 3.6); objS(g, mix(c, '#ffffff', .6), 1.6); } g.globalAlpha = 1;

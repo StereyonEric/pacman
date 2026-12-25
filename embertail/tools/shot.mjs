@@ -1,6 +1,6 @@
 // Screenshots of the real game in emulated Pixel 8 Pro landscape Chromium.
 //   node tools/shot.mjs out.png [--stage 1-1] [--at x,y (tiles)] [--t secs] [--keys "R:1,R+J:.4,R:.5"] [--tape f.json] [--pow plasma]
-//        [--eval "js expression run before the shot"] [--dpr 1.5] [--w 997 --h 448] [--fever] [--god] [--build] [--html path] [--as dune = show that stage in another land's art] [--sink = test/sink.js stage] [--arena bossX --theme cave = boss room only] [--seq n,dt]
+//        [--eval "js expression run before the shot"] [--dpr 1.5] [--w 997 --h 448] [--fever] [--god] [--html path] [--as dune = show that stage in another land's art] [--sink = test/sink.js stage] [--arena bossX --theme cave = boss room only] [--seq n,dt]
 // Prints console errors. --seq 4,.15 writes out-0.png… for animation checks.
 import { createRequire } from 'module'; import path from 'path'; import fs from 'fs'; import { execSync } from 'child_process'; import { ROOT } from './load.mjs';
 const require = createRequire(import.meta.url); const { chromium } = require('playwright');

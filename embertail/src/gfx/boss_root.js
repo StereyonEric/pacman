@@ -48,7 +48,7 @@
   bossAPart('D1Leg', 26, 32, 13, 7, g => {                 // shaggy, with a bracelet of root and a stone hoof
     bossABlob(g, [-7, -5, 5, -6, 7, 4, 4, 12, 5, 16, -5, 16, -5, 9, -8, 3]); bossAInk(g, bossALin(g, -7, 0, 7, 5, ST[2], ST[3], ST[4]), ED, 2.4); g.strokeStyle = 'rgba(236,228,240,.5)'; g.lineWidth = 1.2; for (const [x, y] of [[-4, 0], [-2.6, 4], [.6, 1], [2, 5.4]]) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - .8, y + 2.4, x + .6, y + 4.6); g.stroke(); } root(g, 2.4, RO, -5, 12, 0, 14.6, 5, 11.6); bossAPoly(g, [-6.4, 20, -4.8, 15, 5, 15, 8.4, 20]); bossAInk(g, bossALin(g, 0, 15, 0, 20, '#a8a2b4', '#544c62'), ED, 2); bossALine(g, ED, 1, 2, 20, 1.6, 16.6);
   });
-  for (let ph = 1; ph <= 3; ph++) bossAPart('D1Belly' + ph, 64, 66, 32, 30, g => {      // upside down in his own hole
+  for (let ph = 1; ph <= 3; ph++) bossAPart('D1Belly' + ph, 76, 66, 38, 30, g => {      // upside down in his own hole
     for (let i = 0; i < 9; i++) { const u = i / 4 - 1; bossALeaf(g, u * 22, -4 + u * u * 8, Math.PI + u * 1.25, 16, 8.6, ED, 0); bossALeaf(g, u * 22, -4 + u * u * 8, Math.PI + u * 1.25, 14.4, 7, LF[ph][1 + (i % 3)], 'rgba(60,20,10,.4)'); }
     bossABlob(g, [-22, 33, -26, 14, -25, -4, -14, -14, 0, -17, 14, -14, 25, -4, 26, 14, 22, 33]); bossAInk(g, bossARad(g, -5, -10, 40, ST[1], ST[2], ST[3], ST[4], '#1c1424'), ED, 2.8); g.save(); g.clip(); g.fillStyle = 'rgba(255,240,236,.5)'; bossAEll(g, 0, -1, 15, 12); g.fill(); g.strokeStyle = 'rgba(90,76,110,.55)'; g.lineWidth = 1.1; for (const [x, y] of [[-19, -3], [-15, 3], [17, -5], [20, 2], [-10, -9], [11, -10]]) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - 1.4, y + 2, x - .4, y + 4.4); g.stroke(); } g.restore(); root(g, 4.6 + ph * .6, wood(ph), -25, 2, -4, -7, 25, 4);
   });

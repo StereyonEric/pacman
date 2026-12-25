@@ -64,9 +64,10 @@ function chain(L) {
   return w.state === 'win' && !w.hits ? { ok: 1, time, ms: Date.now() - t0 } : { ok: 0, why: 'the tape does not replay', ms: Date.now() - t0 };
 }
 // the stage under other rules, along the road of its stored tape: from one resting place of that tape to the next, so each search stays small. Proof = the whole new tape replayed in a fresh world, unhurt.
-function guided(id, m) {
+function guided(id, m) { let r; for (const gap of [1.6, 1.3, 1]) { r = guided1(id, m, gap); if (r.ok) break; } return r; }
+function guided1(id, m, gap) {
   const f = path.join(ROOT, 'test/tapes', id + '.json'); if (!fs.existsSync(f)) return { ok: 0, best: 'no tape' };
-  const w0 = nw(id), way = []; let last = 0; for (const [b, k] of JSON.parse(fs.readFileSync(f, 'utf8'))) for (let i = 0; i < k; i++) { S.stepWorld(w0, b); w0.ev = []; const P = w0.P; if (w0.state === 'win') break; if (P.ground && P.st === 'play' && w0.time - last > 1.6) { last = w0.time; way.push([P.x + 5, P.y + P.h - 6]); } }
+  const w0 = nw(id), way = []; let last = 0; for (const [b, k] of JSON.parse(fs.readFileSync(f, 'utf8'))) for (let i = 0; i < k; i++) { S.stepWorld(w0, b); w0.ev = []; const P = w0.P; if (w0.state === 'win') break; if (P.ground && P.st === 'play' && w0.time - last > gap) { last = w0.time; way.push([P.x + 5, P.y + P.h - 6]); } }
   let W = S.newWorld(id), time = 0, skip = 0; const tape = [], win = w => w.state === 'win' && w.out && w.out.clear && !w.out.secret && !w.out.warp, end = goalCells(W); if (!end.length) return { ok: 0, best: 'no gate' };
   for (let i = 0; i <= way.length; i++) {
     const fin = i === way.length, [x, y] = fin ? [0, 0] : way[i], c = Math.floor(x / T), q = Math.floor(y / T); let r = null;

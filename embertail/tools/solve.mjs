@@ -1,5 +1,5 @@
 // Physics-accurate route finder: weighted A* over the REAL game simulation.
-//   node tools/solve.mjs 1-1 [--walk] [--relics] [--secs 25 (budget per search)] [--nodes 120000] [--json out.json] [--jump .95] [--step 18 (hold every input 150 ms: slow hands)] [--quiet]
+//   node tools/solve.mjs 1-1 [--walk] [--relics] [--secs 25 (budget per search)] [--nodes 120000] [--json out.json] [--jump .95] [--step 18 (hold every input 150 ms: slow hands)]
 //   … [--charms feather,anchor] [--pow cloak | --pow none (whatever he picks up is taken away again)] [--assist]      what Cinder wears, carries and is allowed
 //   node tools/solve.mjs 9-7 8-7 --legs [--charms feather] …     quick: from every lantern of the recorded road (test/tapes) to the next one, first with the tape's own inputs, then by search along that road
 // Proves a stage is completable without taking damage and returns the exact input tape.

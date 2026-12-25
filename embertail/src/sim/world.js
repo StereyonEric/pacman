@@ -17,7 +17,7 @@ function newWorld(id, opt = {}) {
     score: 0, coinsGot: 0, relics: 0, deaths: 0, kills: 0, hits: 0,
     combo: 0, comboT: 0, best: 0, heat: 0, fever: 0, streak: 0, gT: 0, moved: 0,
     cp: { x: L.start.x, y: L.start.y, n: 0 }, maxHp: (opt.maxHp || 3) + (opt.charms && opt.charms.fur ? 1 : 0), assist: opt.assist || 0, P: null,
-    ch: opt.charms || NOCH, mods: opt.mods || NOCH, keys: 0, kg: 0, br: null, brn: null, glyphs: opt.glyphs || 0, wind2: opt.charms && opt.charms.wind ? 1 : 0,
+    ch: opt.charms || NOCH, mods: opt.mods || NOCH, keys: 0, kg: 0, had: opt.relics || 0, br: null, brn: null, glyphs: opt.glyphs || 0, wind2: opt.charms && opt.charms.wind ? 1 : 0,
   };
   if (W.mods.glass) W.maxHp = 1;
   spawnPlayer(W); initHazards(W);
@@ -52,7 +52,7 @@ function spawnPlayer(W) {
 // respawn at checkpoint: enemies & platforms reset, coins/relics/bricks persist
 function respawn(W) {
   const L = W.L, won = bossWon(W);
-  W.ents = L.ents.map(e => EN[e.t].kind === 'relic' && (W.relics & (1 << e.i)) ? { ...e, ghost: 1, got: 1 } : e).filter(e => !(e.t === 'key' && W.kg & 1 << e.i || e.t === 'letter' && W.glyphs & 1 << e.i));
+  W.ents = L.ents.map(e => EN[e.t].kind === 'relic' && (W.relics | W.had) & 1 << e.i ? { ...e, ghost: 1, got: W.relics >> e.i & 1 } : e).filter(e => !(e.t === 'key' && W.kg & 1 << e.i || e.t === 'letter' && W.glyphs & 1 << e.i));
   for (const k in L.boxes) if (W.tiles[k] === USED && L.boxes[k] !== 'coin' && L.boxes[k] !== 'multi') setT(W, +k, L.tiles[k]);
   W.flow = null; W.brn = null; W.arena = 0; W.boss = null; W.bloomT = 0; W.combo = 0; W.comboT = 0; W.fever = 0; W.heat *= .5; W.streak = 0;
   spawnPlayer(W); initHazards(W);

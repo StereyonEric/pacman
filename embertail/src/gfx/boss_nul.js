@@ -36,7 +36,7 @@
   part('N8Blade', 40, 56, 20, 52, g => {           // a crown of red light, three swords wide. base 0,0, points up
     for (const [a, l, w] of [[-.42, 26, 4.4], [.42, 26, 4.4], [0, 44, 6.4]]) { g.save(); g.rotate(a); poly(g, [-w, 2, -w * .7, -l * .55, 0, -l, w * .7, -l * .55, w, 2]); ink(g, lin(g, 0, -l, 0, 2, '#ffffff', '#ff9ab4', RD, '#8a0c34'), ED, 2.4); line(g, 'rgba(255,255,255,.85)', 1.2, 0, -l * .8, 0, -3); g.restore(); }
   });
-  for (const s of [0, 1]) part('N8Bite' + s, 62, 32, 10, s ? 6 : 26, g => {      // phantom jaws, hinge 0,0, biting to the right. 0 upper, 1 lower
+  for (const s of [0, 1]) part('N8Bite' + s, 62, 38, 10, s ? 6 : 26, g => {      // phantom jaws, hinge 0,0, biting to the right. 0 upper, 1 lower
     const m = s ? -1 : 1, h = s ? .72 : 1; g.scale(1, m * h); for (const [x, l] of [[45, 13], [36, 9], [27.4, 11], [19, 8], [11, 7]]) { poly(g, [x - 4, -3, x + 3.8, -3, x - 1, l - 2]); ink(g, lin(g, 0, -3, 0, l, '#ffd0d8', '#ffffff'), ED, 2.2); } blob(g, [-8, -4, -4, -16, 12, -23, 32, -22, 47, -13, 50, -3, 44, -2, 28, -4.6, 10, -4, -2, 3]); ink(g, lin(g, 0, -22, 0, 0, '#ff7a92', RD, '#8a0c34', '#3a0420'), ED, 2.8); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(2, -16); g.quadraticCurveTo(18, -21.6, 36, -17.4); g.stroke();
   });
   part('N8Bell', 76, 84, 38, 12, g => {            // the bell that turns the room, cracked. yoke 0,0
