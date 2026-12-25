@@ -597,7 +597,7 @@ stage('12-7', {
 ##########......r...##########
 ##########..........##########
 ##########..............m..###
-##########..r....f.........###
+##########..r..............###
 ##########.................###
 ##########.................###
 ##########......r..........###
@@ -621,7 +621,7 @@ stage('12-7', {
 ###..D..A....YYYY......B...###
 ##############################
 ##############################
-##############################`, { '4': ['flit', { ax: 2.5, ay: .3 }], D: ['door', { name: 'hs0', to: 'hs' }], A: ['sign', { s: 'High striker! Fly up and dash into the fire bowl' }], Y: ['spring', { pw: 1.5 }], B: ['grub', { edge: 1, wake: 90 }], r: ['balloon', { back: 2 }], E: ['brazier', { free: 1 }], F: ['door', { name: 'hs1', to: 'hs' }], f: ['flit', { ax: 2.5, ay: .4 }] }]] },
+##############################`, { '4': ['flit', { ax: 2.5, ay: .3 }], D: ['door', { name: 'hs0', to: 'hs' }], A: ['sign', { s: 'High striker! Fly up and dash into the fire bowl' }], Y: ['spring', { pw: 1.5 }], B: ['grub', { edge: 1, wake: 90 }], r: ['balloon', { back: 2 }], E: ['brazier', { free: 1 }], F: ['door', { name: 'hs1', to: 'hs' }] }]] },
     // three floors of brick, and a well for those who can hold a pound
     den: { name: 'Dumbbell Den', dark: .35, fill: '#', main: [[`
 ################################################

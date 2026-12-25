@@ -113,7 +113,7 @@ function applyOpts() { const o = Save.d.opts; AU.setMute(!!o.mute); AU.setVol(o.
 function setQ(q) { if (Math.abs(q - V.q) > .01) { V.q = q; resizeView(); Game.snapCam ||= 2; } V.fx = Save.d.opts.quality === 'battery' || V.q < .55 ? 1 : 2; TU.n = TU.want = TU.ok = 0; }
 // adaptive resolution: trade pixels for smoothness only while that helps, change them only when the screen is dark (stage start, respawn, door), and give them back.
 // A verdict takes 2.2 s of play at any speed (at least 30 pictures); a really slow screen goes down two notches at once.
-const TU = { n: 0, w: 0, slow: 0, sum: 0, best: 1, d: 1, run: 0, want: 0, was: 0, a0: 0, ok: 0, need: 5, up: 0, hold: 0 };
+const TU = { n: 0, w: 0, slow: 0, sum: 0, best: 1, d: 1, run: 0, want: 0, was: 0, a0: 0, ok: 0, need: 5, up: 0, hold: 0, pr: 0, tried: 0 };
 function tune(dt, on) {
   const U = TU; if (dt > 0 && dt < .1) { U.best = Math.min(U.best, Math.max(dt, U.d, 1 / 125)); const d = U.d; U.d = dt; U.run = Math.abs(dt - d) < .0012 ? U.run + 1 : 0; }
   if (!on || Save.d.opts.quality !== 'auto' || dt > .35 || document.hidden) { U.n = U.w = 0; return; }
@@ -121,10 +121,12 @@ function tune(dt, on) {
   if (!U.n) { U.w += dt; if (U.w < .5) return; U.w = U.slow = U.sum = 0; } U.n++; U.sum += dt; if (dt > U.best * 1.6 || dt > .0225) U.slow++;
   if (U.sum < 2.2 || U.n < 30) return; const r = U.slow / U.n, avg = U.sum / U.n; U.n = 1; U.slow = U.sum = 0;
   if (r > .25) { const lo = (devicePixelRatio || 1) < 1.5 ? .7 : .49;      // a plain screen has no pixels to spare
-    U.ok = 0; if (U.was && V.q < U.was - (lo > .6 ? .25 : .3) && avg > U.a0 * .85) { U.want = U.was; U.was = 0; U.hold = 1; }      // two notches down and no faster: not the pixels' fault
+    U.ok = 0; if (U.pr && V.q > .99) { const same = avg < U.pr * 1.15; U.pr = 0; if (same) { U.hold = 1; return; } }      // the sharp picture was tried once more and is no slower: keep it
+    if (U.was && V.q < U.was - (lo > .6 ? .25 : .3) && avg > U.a0 * .85) { U.want = U.was; U.was = 0; U.hold = 1; }      // two notches down and no faster: not the pixels' fault
     else if (!U.hold && V.q > lo + .01) { if (!U.was) { U.was = V.q; U.a0 = avg; } if (U.up) { U.up = 0; U.need = Math.min(U.need * 4, 320); } U.want = Math.max(lo, V.q - (avg > .04 ? .34 : .17)); }
+    else if (lo > .6 && !U.hold && !U.tried && V.q < .99) { U.tried = 1; U.pr = avg; U.was = 0; U.want = 1; }      // a soft picture left over from an earlier visit, and still slow: see once whether pixels are to blame at all
     if (U.want && avg > .025) retune();                    // under 40 fps: do not wait for a quiet moment
-  } else { U.was = U.want = 0; if (++U.ok > 20) U.hold = 0; }
+  } else { U.was = U.want = U.pr = 0; if (++U.ok > 20) U.hold = 0; }
 }
 function retune() {
   const U = TU; if (Save.d.opts.quality !== 'auto') return; let q = U.want; if (!q && U.ok >= U.need && V.q < .99) { q = Math.min(1, V.q + .17); U.up = 1; } if (!q) return; const w = U.was; setQ(q); U.was = w; Save.d.opts.q = V.q; Save.write();

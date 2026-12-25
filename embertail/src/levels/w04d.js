@@ -89,7 +89,7 @@ A..............T............
 ##########LLLLLLLLL######LLLLLLLLLLL#######LLLLL####
 ##########LLLLLLLLL######LLLLLLLLLLL#######LLLLL####
 ##########LLLLLLLLL######LLLLLLLLLLL#######LLLLL####`, { y: ['barrel', { a: 52, v: 460 }], m: ['barrel', { a: 60, v: 440 }], l: ['barrel', { a: 37, v: 440 }], N: ['skipper', { oy: 1, hgt: 4, per: 2.4 }], K: ['skipper', { oy: 1, hgt: 14, per: 2.8 }], J: ['skipper', { oy: 1, hgt: 13, per: 2.8, ph: .35 }] }],
-    // — the battery that found your range: three gunners, one row of heads. Behind it the way leads through the powder room
+    // — the battery that found your range: two gunners, one row of heads; their shells end at the edge, not in the niche with the lantern. Behind it the way leads through the powder room
     [`
 ..........................##
 ..........................##
@@ -99,7 +99,7 @@ A..............T............
 .......o...o...o..........##
 ..........................##
 ..........................##
-.....a...b...c............##
+.....a.b..................##
 ################.o........##
 ################..........##
 ################.o........##
@@ -118,7 +118,7 @@ A..............T............
 ############################
 ############################
 ############################
-############################`, { a: ['spitter', { pw: 350, per: 2.6 }], b: ['spitter', { pw: 350, per: 2.6, tm: .8 }], c: ['spitter', { pw: 350, per: 2.6, tm: 1.6 }], D: ['door', { name: 'mrP', to: 'pwA' }] }],
+############################`, { a: ['spitter', { pw: 350, per: 2.6 }], b: ['spitter', { pw: 350, per: 2.6, tm: .8 }], D: ['door', { name: 'mrP', to: 'pwA' }] }],
     // — the mortar that travels: ride it across, or fire straight up in the middle (relic 2). The clay pipe is the shell store
     [`
 ####........................................
@@ -175,7 +175,7 @@ A..............T............
 ########........K....#####....J.....######################
 ########LLLLLLLLLLLLL#####LLLLLLLLLL######################
 ########LLLLLLLLLLLLL#####LLLLLLLLLL######################
-########LLLLLLLLLLLLL#####LLLLLLLLLL######################`, { A: ['sign', { s: 'These fire at once. Hold on to your tail!' }], p: ['barrel', { a: 30, v: 430, ft: .32, auto: 1 }], q: ['barrel', { a: 90, v: 430, ft: .32, auto: 1 }], r: ['barrel', { a: 150, v: 430, ft: .32, auto: 1 }], y: ['barrel', { a: 54, sw: 12, sp: 1.5, v: 520, ft: .2 }], K: ['skipper', { oy: 1, hgt: 8 }], J: ['skipper', { oy: 1, hgt: 9, ph: .9 }] }],
+########LLLLLLLLLLLLL#####LLLLLLLLLL######################`, { A: ['sign', { s: 'These fire at once. Hold on to your tail!' }], p: ['barrel', { a: 30, v: 430, ft: .32, auto: 1 }], q: ['barrel', { a: 90, v: 430, ft: .32, auto: 1 }], r: ['barrel', { a: 150, v: 430, ft: .32, auto: 1 }], y: ['barrel', { a: 54, sw: 12, sp: 1.5, v: 520, ft: .2 }], K: ['skipper', { oy: 1, hgt: 8 }], J: ['skipper', { oy: 1, hgt: 4, ph: .9 }] }],
   ],
   rooms: {
     // — one mortar, three targets: a fuse on the left, a fuse on the right, and the hatch they blow open

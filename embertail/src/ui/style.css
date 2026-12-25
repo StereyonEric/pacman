@@ -83,8 +83,8 @@ html.nav .foc{outline:.2em solid var(--cyan);outline-offset:.2em;animation:foc 1
 .in{animation:in .34s cubic-bezier(.2,1.25,.4,1) both}
 @keyframes in{from{opacity:0;transform:translateY(1.1em) scale(.97)}}
 .fadein{animation:fin .25s both}@keyframes fin{from{opacity:0}}
-#fade{position:absolute;inset:0;background:#0d0518;opacity:0;pointer-events:none;z-index:70}
-#fade.go{animation:fout .42s ease-out both}@keyframes fout{from{opacity:1}to{opacity:0}}
+#fade{display:none;position:absolute;inset:0;background:#0d0518;opacity:0;pointer-events:none;z-index:70}
+#fade.go{display:block;animation:fout .42s ease-out both}@keyframes fout{from{opacity:1}to{opacity:0}}
 #toast{position:absolute;left:50%;top:calc(var(--sat) + 3.9em);transform:translate(-50%,-1em);opacity:0;transition:.2s;z-index:80;max-width:80%;text-align:center;padding:.55em 1.2em;border-radius:1.4em;background:rgba(24,9,34,.94);box-shadow:inset 0 0 0 .1em rgba(255,184,110,.7),0 .4em 1.2em rgba(0,0,0,.4);font:900 1.05em/1.15 var(--disp)}
 #toast.on{opacity:1;transform:translate(-50%,0)}#toast.low{top:56%}#toast.mid{top:calc(var(--sat) + 8.4em)}
 

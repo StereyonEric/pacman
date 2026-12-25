@@ -67,7 +67,7 @@ const Input = {
     addEventListener('pointerup', () => this.wake(), true); addEventListener('click', () => this.wake(), true);
     // --- keyboard
     addEventListener('keydown', e => {
-      this.wake(); if (e.key === 'Control') INPV.ctl = 1; const c = inpCode(e), m = this.binds(), a = INPV.kmap[c]; if (INPV.cap) { e.preventDefault(); if (!e.repeat) INPV.cap(c, e); return; }
+      if (!e.altKey && !e.metaKey) this.wake(); if (e.key === 'Control') INPV.ctl = 1; const c = inpCode(e), m = this.binds(), a = INPV.kmap[c]; if (INPV.cap) { e.preventDefault(); if (!e.repeat) INPV.cap(c, e); return; }
       if ((e.ctrlKey || e.metaKey || e.altKey) && !(e.ctrlKey && !e.metaKey && !e.altKey && !UI.active() && (IN[a] & 15 || /^(Space|Shift)$/.test(c) && IN[a]))) return;      // the finger that meant Shift may lie on Ctrl: walking and jumping go on, and no page is saved or bookmarked in mid-jump
       if (!e.shiftKey || /^Key/.test(c)) this.learn(c, e.key); if (this.keys.Shift && !e.shiftKey && c !== 'Shift') delete this.keys.Shift;
       const tx = /^(TEXTAREA|INPUT)$/.test((e.target && e.target.tagName) || '') && e.target.type !== 'range';
@@ -93,7 +93,7 @@ const Input = {
     // --- keep the browser's own gestures out of the way
     const no = e => { if (!(e.target && e.target.closest && e.target.closest('textarea,input'))) e.preventDefault(); };
     for (const n of ['contextmenu', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend', 'selectstart', 'dragstart']) document.addEventListener(n, no, o);
-    document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !(e.target.closest && e.target.closest('.scroll,input'))) { if (e.cancelable) e.preventDefault(); } }, o);
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !(e.target.closest && e.target.closest('.scroll,.tabs,.cats,input'))) { if (e.cancelable) e.preventDefault(); } }, o);
     document.addEventListener('wheel', e => { if (e.ctrlKey ? !INPV.ctl : INPV.playing) e.preventDefault(); }, o);           // nothing scrolls in play. A pinch on a trackpad arrives as Ctrl+wheel without a Ctrl key; with the key down it is the browser's own zoom
     this.layout(); this.vis();
   },

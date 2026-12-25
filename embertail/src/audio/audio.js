@@ -393,7 +393,7 @@ const AULV = { m: 1, u: .42, c: .9, a: .62, b: 1, p: 1, d: 1, x: .75, f: .75, v:
 const AUPAN = { m: 0, u: .12, c: -.28, a: .3, b: 0, p: 0, d: 0, x: .22, f: -.35, v: .3 };
 const AUREV = { m: .5, u: .8, c: .7, a: .55, b: .04, p: .8, d: .22, x: .6, f: .4, v: .5 }, AUDLY = { m: 1, u: .9, c: .3, a: .8, b: 0, p: 0, d: 0, x: .4, f: .5, v: .6 };
 function auEngine(c, out) {
-  const E = { c, wv: {}, bf: {}, nv: 0, cs: 0, ct: -9, hn: 0, uw: 850, trash: [], pos: {}, mute: 0, D: null, hb: 0, mo: { fever: 0, combo: 0, under: 0, paused: 0, low: 0, over: 0 }, cmb: 0, last: {}, sn: [] };
+  const E = { c, wv: {}, bf: {}, nv: 0, cs: 0, ct: -9, hn: 0, uw: 850, trash: [], pos: {}, mute: 0, D: null, hb: 0, mo: { fever: 0, combo: 0, under: 0, paused: 0, low: 0, over: 0 }, cmb: 0, last: {}, sn: [], sw: 0 };
   const G = (v, to) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
   const F = (type, f, q, to) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; if (to) b.connect(to); return b; };
   const pan = (x, to, from) => { const p = c.createStereoPanner(); p.pan.value = x; p.connect(to); if (from) from.connect(p); return p; };
@@ -421,7 +421,8 @@ function auEngine(c, out) {
   E.warm = ms => { const t0 = performance.now(); for (let i = 0; E.q.length && (i < 3 || performance.now() - t0 < ms); i++) { if (task(E.q[0])) { if (E.q.shift()[0] === 'w') i += 2; } } return E.q.length; };
   const kr = p => { try { p.automationRate = 'k-rate'; } catch (e) {} };                                        // per-block automation: a third of the CPU, same sound
   const osc = (w, f, t, end) => { const o = c.createOscillator(); if (AUW[w]) o.setPeriodicWave(wave(w)); else o.type = w; o.frequency.setValueAtTime(f, t); o.start(t); o.stop(end); return o; };
-  const bin = o => { E.nv++; return g => { o.onended = () => { E.nv--; g.disconnect(); }; }; };
+  // every voice is counted until it ends. Chrome swallows the 'ended' of some buffers that stop while it collects garbage: those are counted off by the clock (E.run), or after an hour the game would think that hundreds are sounding and fall silent
+  const live = new Set(), hold = (o, end, f) => { const q = { end, f: () => { if (live.delete(q)) { E.nv--; f(); } } }; E.nv++; live.add(q); o.onended = q.f; return q; }, bin = (o, end) => g => hold(o, end, () => g.disconnect());
 
   // ---- shared colour of an instrument on its way to a channel: vowel formants or distortion, built once per channel
   const strips = new WeakMap(), strip = (I, to) => {
@@ -445,18 +446,18 @@ function auEngine(c, out) {
     if (I.wow) { if (!E.wow) E.wow = [lfo(.83), lfo(6.1)]; E.wow.forEach((l, i) => { const w = c.createGain(); w.gain.value = I.wow * (i ? .16 : 1); l.connect(w); for (const p of os) { kr(p.detune); w.connect(p.detune); } fin.push(() => { l.disconnect(w); w.disconnect(); }); }); }
     if (I.vib && dur > .26) { const vg = c.createGain(); vg.gain.setValueAtTime(0, t + .14); vg.gain.linearRampToValueAtTime(I.vib, t + .14 + Math.min(.4, dur * .5)); E.lfo.connect(vg); for (const p of os) { kr(p.detune); vg.connect(p.detune); } fin.push(() => { E.lfo.disconnect(vg); vg.disconnect(); }); }
     if (I.puff) hit('noise', t, I.puff * vel, 1, to, { f: Math.min(6000, f * 3), q: 1.5, d: .05, off: (m * 7 % 10) * .1 });
-    g.connect(out); E.nv++; o.onended = () => { E.nv--; g.disconnect(); for (const f of fin) f(); };
+    g.connect(out); hold(o, end, () => { g.disconnect(); for (const f of fin) f(); });
   };
   // ---- sustained chord, two detuned halves panned apart
   const pad = (I, t, C, dur, vel, L, R) => {
     L = strip(I, L); R = strip(I, R); const end = t + dur + I.r * 6, T = [0, 1, 2, 3].slice(0, C.pcs.length).map(i => auTone(C, i, 55)); let first = null;
-    [L, R].forEach((to, k) => { const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(I.v * vel, t, I.a * .5); g.gain.setTargetAtTime(0, t + dur - .02, I.r); g.connect(to); for (const m of T) { const o = osc(I.w, auHz(m), t, end); o.detune.value = k ? I.dt : -I.dt; o.connect(g); first = o; } bin(first)(g); });
+    [L, R].forEach((to, k) => { const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(I.v * vel, t, I.a * .5); g.gain.setTargetAtTime(0, t + dur - .02, I.r); g.connect(to); for (const m of T) { const o = osc(I.w, auHz(m), t, end); o.detune.value = k ? I.dt : -I.dt; o.connect(g); first = o; } bin(first, end)(g); });
   };
   // ---- buffer hit (drums, noises); optional band-pass sweep
   const hit = E.hit = (k, t, v, rate, to, o) => {
     const b = c.createBufferSource(), g = c.createGain(); b.buffer = buf(k); b.playbackRate.value = rate; g.gain.setValueAtTime(v, t); let d = b;
     if (o) { if (o.f) { const f = F(o.ty || 'bandpass', o.f, o.q || 1); kr(f.frequency); f.frequency.setValueAtTime(o.f, t); if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + (o.fd || o.d)); b.connect(f); d = f; } if (o.a) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + o.a); } if (o.d) g.gain.setTargetAtTime(0, t + (o.a || 0), o.d * .33); if (o.loop) b.loop = true; }
-    d.connect(g); g.connect(to); b.start(t, o && o.off || 0); if (o && o.d) b.stop(t + (o.a || 0) + o.d * 2.2); bin(b)(g);
+    d.connect(g); g.connect(to); b.start(t, o && o.off || 0); if (o && o.d) b.stop(t + (o.a || 0) + o.d * 2.2); bin(b, o && o.d ? t + (o.a || 0) + o.d * 2.2 : o && o.loop ? 1 / 0 : t + b.buffer.duration / rate)(g);
   };
 
   // ---- decks: one per playing song, so tracks cross-fade cleanly
@@ -519,7 +520,7 @@ function auEngine(c, out) {
       const w = D.sp > 1.06 ? 1 : 0; if (w !== (D.w || 0)) { D.w = w; for (const d of [dl, dr]) at(d.delayTime, Math.min(1.4, 60 / D.S.bpm / 4 / D.sp * D.S.dly[0]), .08); } }
     if (E.cmb && m.combo < 4 && now > E.cmbT) { E.cmb = 0; layers(); }
     if (m.low && !m.paused && !E.mute && E.sv > 0 && until > E.hb) { const t = Math.max(now + .02, E.hb); const k = E.hn++ < 6 ? 1 : .5; hit('thud', t, .32 * k, .9, E.dry); hit('thud', t + .2, .21 * k, .8, E.dry); E.hb = t + .92; }   // steps back once it has made its point
-    while (E.trash.length && E.trash[0][0] < now) E.trash.shift().slice(1).forEach(n => n.disconnect());
+    while (E.trash.length && E.trash[0][0] < now) E.trash.shift().slice(1).forEach(n => n.disconnect()); if (now > E.sw) { E.sw = now + 2; for (const q of live) if (q.end < now - 1) q.f(); }
   };
 
   // ---------------------------------------------------------------- sound effects: name: [min gap s, reverb 0|1, (t, o, to) => …]
@@ -528,7 +529,7 @@ function auEngine(c, out) {
   const deg = (n, lo = 62) => { const S = key(), P = S.pn || (S.md ? Pm : PM); n = Math.max(-5, n); return auRange(S.root, lo) + P[(n + 5) % 5] + 12 * Math.floor(n / 5); };
   const maj = (lo = 60) => { const S = key(); return auRange((S.root + (S.md ? 3 : 0)) % 12, lo); };
   // simple gliding tone
-  const tn = (to, t, w, f0, f1, d, v, a = .004, gl = d) => { const o = osc(w, f0, t, t + a + d * 1.9), g = c.createGain(); o.frequency.exponentialRampToValueAtTime(f1, t + gl); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0, t + a + d * .25, d * .3); o.connect(g); g.connect(to); bin(o)(g); return o; };
+  const tn = (to, t, w, f0, f1, d, v, a = .004, gl = d) => { const o = osc(w, f0, t, t + a + d * 1.9), g = c.createGain(); o.frequency.exponentialRampToValueAtTime(f1, t + gl); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0, t + a + d * .25, d * .3); o.connect(g); g.connect(to); bin(o, t + a + d * 1.9)(g); return o; };
   const whoosh = (to, t, f, f2, d, v, a = .025, q = .9) => hit('noise', t, v, 1, to, { f, f2, q, a, d, off: Math.abs(auRnd()) * .7 });
   const run = (to, t, I, base, notes, gap, v, dur = .12) => notes.forEach((n, i) => { if (n !== null) voice(AUI[I], t + i * gap, base + n, dur, v, to); });
   const pn = (to, t, I, a, b, gap, v, lo) => { const st = b >= a ? 1 : -1; for (let i = a, k = 0; st > 0 ? i <= b : i >= b; i += st, k++) voice(AUI[I], t + k * gap, deg(i, lo), .12, v, to); };   // pentatonic run
@@ -727,8 +728,8 @@ function auEngine(c, out) {
   const MIX = { laserOff: 1.3, toc: 1.4, key: .8, lock: .8, light: .8, barsOpen: .85, grav: .55, seal: .75, portal: .68, pop: .8, zap: .72, roll: .68, blow: .7, echoSet: .7, echo: .62, quicksand: .75, barrelOut: .8, drums: .45, gong: .75, pageflip: .5, tellPaper: .64, tellGlass: .7, tellDeep: .66, tellJest: 1.05, tellCroak: .9, tellSand: .88, tellFire: 1.35, tellNull: 2.4, bossBare: .6, scribble: 1.2, strike: .8, fanfare: .8, gulp: .5, roarBot: .75, roarLaugh: .72, roarPaper: .64, roarGlass: .68, roarDeep: .56, roarFire: .76, roarCroak: .82, roarSand: .76, roarNull: .84, charmOn: .6, charmOff: .7, page: .75, flutter: 3, alarm: 2.2, grindOff: 1.6, fuse: 3.6, gears: 1.3, honk: .8, spit: 1.7, snort: 1.4, screech: 1.35, rumble: 1.6, crackle: 1.25, laser: 1.25, gust: 1.3, slash: 1.4, tellBot: 1.3, phase: 1.3, mireSing: .55, tick: 1.4, clank: 1.4, bonk: 1.2, charge: 1.15, die: .8, goal: .85, bossDead: .8, bossStart: .85, bossPhase: .85, bossDying: .85, toll: .75, riseStart: .85, wallStart: .88, bloom: .8, relic: .9, letter: .9 };
   // the rail sings while you ride it: hiss and joints from a loop, a fifth in the song's key on top. v = speed, 0 = silence at once
   let rl = null; E.rail = (v, x = 0) => {
-    const t = c.currentTime; if (!v || E.mute || !E.sv) { if (rl) { const r = rl; rl = null; at(r.g.gain, 0, .006); for (const o of r.o) o.stop(t + .07); } return; }
-    const k = clamp(v / 335, .2, 1); if (!rl) { const g = G(0, null), p = pan(x, E.dry, g), sg = G(.085, g), f = F('bandpass', 2600, .5, g), b = c.createBufferSource(); b.buffer = buf('rail'); b.loop = true; b.loopEnd = b.buffer.duration * .94; b.connect(f); b.start(t); const m = auHz(deg(0, 45)), o = [1, 1.5, 3.01].map(r => { const o = osc('soft', m * r, t, t + 600); o.connect(sg); return o; }); E.nv++; b.onended = () => { E.nv--; p.disconnect(); g.disconnect(); }; rl = { g, p, f, b, sg, o: [b, ...o], k: -1, x: 9 }; g.gain.setValueAtTime(0, t); }
+    const t = c.currentTime; if (!v || E.mute || !E.sv) { if (rl) { const r = rl; rl = null; at(r.g.gain, 0, .006); for (const o of r.o) o.stop(t + .07); r.q.end = t + .07; } return; }
+    const k = clamp(v / 335, .2, 1); if (!rl) { const g = G(0, null), p = pan(x, E.dry, g), sg = G(.085, g), f = F('bandpass', 2600, .5, g), b = c.createBufferSource(); b.buffer = buf('rail'); b.loop = true; b.loopEnd = b.buffer.duration * .94; b.connect(f); b.start(t); const m = auHz(deg(0, 45)), o = [1, 1.5, 3.01].map(r => { const o = osc('soft', m * r, t, t + 600); o.connect(sg); return o; }); const q = hold(b, 1 / 0, () => { p.disconnect(); g.disconnect(); }); rl = { q, g, p, f, b, sg, o: [b, ...o], k: -1, x: 9 }; g.gain.setValueAtTime(0, t); }
     if (Math.abs(k - rl.k) > .02) { rl.k = k; at(rl.g.gain, .1 + .15 * k, .03); at(rl.f.frequency, 1100 + 1900 * k, .04); at(rl.b.playbackRate, .62 + .62 * k, .04); rl.o.forEach((o, i) => { if (i) at(o.detune, (k - .6) * 260, .06); }); } if (Math.abs(x - rl.x) > .04) { rl.x = x; at(rl.p.pan, x, .05); }
   };
   // what comes again and again (steam, a typewriter, dash after dash) steps back until it has been quiet for a while: name → [softest share, how many in five seconds or so are still fine]

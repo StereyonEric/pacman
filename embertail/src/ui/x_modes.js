@@ -175,7 +175,7 @@ const DAYMODS = [['glass'], ['moon'], ['turbo'], ['dark'], ['glass', 'dark'], ['
 const dailyFits = (id, slot) => STAGES[id] && !STAGES[id].boss && (!slot || DAILYOK[id] && DAILYOK[id][slot - 1]);
 function dailyPlan(day) {
   const seen = []; let p = null, was = -1;
-  for (let d = day - day % 32 - 1; d <= day; d++) {
+  for (let d = day - (day % 32 + 32) % 32 - 1; d <= day; d++) {
     const R = runRng(runHash('day' + d)), a = R(); let mi = Math.floor(R() * DAYMODS.length); if (mi === was) mi = (mi + 1 + Math.floor(R() * (DAYMODS.length - 1))) % DAYMODS.length; was = mi;
     const mods = {}; for (const m of DAYMODS[mi]) mods[m] = 1; const slot = mods.moon ? 1 : mods.turbo ? 2 : 0, g = R(); let id = '';
     if (a < .67) { let b = Infinity; for (const q of STAGE_IDS) if ((Save.d.stages[q] || {}).c && dailyFits(q, slot) && !seen.includes(q)) { const h = runHash(d + q); if (h < b) { b = h; id = q; } } }
