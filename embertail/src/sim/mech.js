@@ -66,7 +66,7 @@ EN.portal = {
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2; let x = cx - 5 + (n1 ? n1[0] * 9 : 0), y = n1 && n1[1] ? cy - 7.5 + n1[1] * 11 : Math.min(cy - 7.5 + (n0 && !n0[1] || !n1 ? clamp(P.y + 7.5 - e.y - e.h / 2, -6, 6) : 0), o.y + o.h - 15.1);
     if (!freeAt(W, x, y, 10, 15)) { y = o.y + o.h - 15.1; if (!freeAt(W, x, y, 10, 15)) x = cx - 5; }
     P.x = P.px = x; P.y = P.py = y; P.vx = vx; P.vy = vy; P.nt = .34; P.pt = o.d ? 0 : o.id; if (o.aw) o.tm = .34; P.lock = n1 && n1[0] ? .12 : .05; P.ride = 0; P.ground = 0; P.coy = 0; P.pound = 0; P.dashN = dashMax(W); P.jets = 1; P.jumping = 0; P.cut = 0; P.hook = P.rail = 0; if (vx) P.face = sgn(vx) || P.face;
-    if (P.dashT > 0 && n1) { P.dx = n1[0]; P.dy = n1[1]; P.dashT = Math.min(P.dashT, .1); } if (W.arena !== 1) shield(W, 64);
+    if (P.dashT > 0 && n1) { P.dx = n1[0]; P.dy = n1[1]; P.dashT = Math.min(P.dashT, .1); } if (W.arena !== 1) { if (!P.pin) W.calm = 1; shield(W, 64); }
     emit(W, 'portal', x + 5, y + 8, { fx: e.x + e.w / 2, fy: e.y + e.h / 2, far: Math.abs(o.x - e.x) > 300 ? 1 : 0 });
   },
 };

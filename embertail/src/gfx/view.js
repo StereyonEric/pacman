@@ -107,7 +107,7 @@ const camPad = () => V.touch ? 32 : 0;               // extra ground shown below
 function camera(W, dt, a, snap) {
   const P = W.P, px = lerp(P.px, P.x, a) + 5, py = lerp(P.py, P.y, a) + 8, [x0, x1, y0, y1] = camBounds(W);
   const pad = camPad(), ar = W.arena === 1; let tz = ar ? clamp(V.vw / (x1 - x0), .86, 1.12) : 1, zr = 2.5; V.az = tz;
-  if (ar) { let far = Math.max(.8, V.vh / Math.max(1, y1 - 16 - py + 24)); V.zh = snap || far <= (V.zh || 9) ? far : V.zh + (far - V.zh) * Math.min(1, dt * .5); far = V.zh; if (far < tz) { tz = far; zr = 5; } }           // high above a boss the view steps back, so the floor and whoever walks there stay in the picture
+  if (ar) { let far = Math.max(.8, V.vh / Math.max(1, y1 - 16 - py + 24)); V.zh = snap || far <= (V.zh || 9) ? far : V.zh + (far - V.zh) * Math.min(1, dt * .5); far = V.zh; if (far < tz) { tz = far; zr = 5; } } else V.zh = 9;           // high above a boss the view steps back, so the floor and whoever walks there stay in the picture
   V.zoom = snap || Math.abs(tz - V.zoom) < .0004 ? tz : V.zoom + (tz - V.zoom) * Math.min(1, dt * (tz < V.zoom ? zr : 1.8)); const w = V.vw / V.zoom, h = V.vh / V.zoom;
   const la = clamp(P.vx * .26 + P.face * 22, -64, 64); V.lx = snap ? la : V.lx + (la - V.lx) * Math.min(1, dt * 2.6);
   let tx = px + V.lx - w * .47;

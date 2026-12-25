@@ -344,6 +344,7 @@ DRAW.check = (g, e, W, x, y, t) => {
     g.beginPath(); g.moveTo(-7, -24); g.quadraticCurveTo(-1, -26, 0, -32); objS(g, th.edge, 3.6); objS(g, C[1], 1.6); objR(g, -11.4, -4.6, 11.6, 5.6, 2.4); objInk(g, objG(g, 0, -5, 0, 1, th.bodyHi, th.bodyLo), th.edge); objL(g, -9.6, -3.4, -2, -3.4, 'rgba(255,255,255,.35)', 1);
   });
   if (lit) objGlow(g, cx + 7.6, by - 27, 26 + 2 * Math.sin(t * 8), '#ffb24a', .6);
+  if (lit && W.rest > .15 && Math.abs(W.P.x - x) < 90) objGlow(g, W.P.x + 5, W.P.y + 6, 30 + 1.5 * Math.sin(t * 3), '#ffd98a', .5 * Math.min(1, (W.rest - .15) * 3));      // resting: its light holds you, and nothing in it hurts
   put(g, S, cx - 15, by - 46); const sw = Math.sin(t * 1.7 + x * .1) * .07 + (s < 1.6 ? Math.sin(s * 13) * .5 * (1 - s / 1.6) : 0), pop = s < .35 && lit ? 1 + Math.sin(s / .35 * Math.PI) * .3 : 1;
   g.save(); g.translate(cx + 7.6, by - 37.6); g.rotate(sw); g.scale(pop, pop); put(g, objLant(K, 0), -9, -2); if (lit) { put(g, objLant(K, 1), -9, -2); objFlame(g, 0, 14.4, 5.6, 9 + Math.sin(t * 9), t); } g.restore();
   const lx = cx + 7.6 - Math.sin(sw) * 11, ly = by - 27; if (lit) { if (!objLite) objGlow(g, lx, ly, 20, '#ffb24a', .45); if (s < .7) { const k = s / .7; g.globalAlpha = 1 - k; objC(g, lx, ly, 8 + k * 30); objS(g, '#ffe6a0', 2.4 * (1 - k) + .4); g.globalAlpha = 1; } objLight(lx, ly, 96, '#ffb45a', .95); } else objLight(lx, ly, 26, '#ff9a5a', .3);

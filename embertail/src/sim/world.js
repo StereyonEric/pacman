@@ -13,7 +13,7 @@ function newWorld(id, opt = {}) {
     ents: L.ents.map(e => EN[e.t].kind === 'relic' && (opt.relics || 0) & (1 << e.i) ? { ...e, ghost: 1 } : e),
     eid: L.eid, t: 0, time: 0, seed: 1234567, ev: [],
     state: 'play', out: null, stT: 0,
-    phase: 0, phT: 0, bloomT: 0, rise: null, wall: null, arena: 0, boss: null, slow: 0,
+    phase: 0, phT: 0, bloomT: 0, rest: 0, rise: null, wall: null, arena: 0, boss: null, slow: 0,
     score: 0, coinsGot: 0, relics: 0, deaths: 0, kills: 0, hits: 0,
     combo: 0, comboT: 0, best: 0, heat: 0, fever: 0, streak: 0, gT: 0, moved: 0,
     cp: { x: L.start.x, y: L.start.y, n: 0 }, maxHp: (opt.maxHp || 3) + (opt.charms && opt.charms.fur ? 1 : 0), assist: opt.assist || 0, P: null,
@@ -215,7 +215,7 @@ function bonk(W, c, r, how) {
 const bossWon = W => { if (W.arena === 2) return 1; const b = W.arena === 1 && bossOf(W); return b && b.dying ? 1 : 0; };   // the last blow has landed: nothing can take the win away
 function hurt(W, src, fromX) {
   const P = W.P;
-  if (P.inv > 0 || P.over > 0 || P.roll > 0 || P.st !== 'play' || W.state !== 'play' || W.calm || bossWon(W)) return 0;          // calm: nothing touches you until you make the first move
+  if (P.inv > 0 || P.over > 0 || P.roll > 0 || P.st !== 'play' || W.state !== 'play' || W.calm || W.rest > .15 || bossWon(W)) return 0;          // calm: nothing touches you until you make the first move; rest: nor while you stand still in the light of a lantern
   P.hook = 0; P.rail = 0;
   W.hits++; W.combo = 0; W.comboT = 0; W.streak = 0;
   if (P.pow) { emit(W, 'hurt', P.x + 5, P.y + 8, { lost: P.pow, src }); if (W.ch.grip && !P.grip) P.grip = 1; else { P.pow = null; P.grip = 0; } }
@@ -495,7 +495,7 @@ function stepSpecial(W, P, inp, pr) {
       P.x = P.tx; P.y = P.ty + (P.td === 'D' ? 16 : 0); P.sx = P.x; P.sy = P.ty; P.px = P.x; P.py = P.y; warpWall(W, P); if (W.rise && W.rise.on && riseAt(W, P.x)) W.rise.y = Math.max(W.rise.y, P.ty + 15 + 5 * T);      // no door leads straight into the rising heat
       emit(W, 'warped', P.x, P.y);
     } else if (P.sT < .84) { if (P.td === 'D') P.y = Math.max(P.ty, P.y - 40 * DT); }
-    else { P.st = 'play'; P.warped = 0; P.y = P.ty; P.vx = P.vy = 0; P.inv = Math.max(P.inv, .5); shield(W, 64); P.ground = 1; }
+    else { P.st = 'play'; P.warped = 0; P.y = P.ty; P.vx = P.vy = 0; P.inv = Math.max(P.inv, .5); if (!inp && W.arena !== 1) W.calm = 1; shield(W, 64); P.ground = 1; }
     return;
   }
   if (P.st === 'barrel') return stepBarrel(W, P, pr);
@@ -526,6 +526,8 @@ function stepWorld(W, inp) {
   }
   if (W.bloomT > 0) { W.bloomT -= DT; if (W.bloomT <= 0) { W.bloomT = 0; emit(W, 'bloomEnd', P.x, P.y); } }
   if (W.calm && inp) { W.calm = 0; shield(W, 48); }
+  if (inp || !P.ground || P.st !== 'play' || W.arena === 1) { if (W.rest) { if (W.rest > .15) shield(W, 48); W.rest = 0; } }
+  else if (W.rest || W.ents.some(e => e.t === 'check' && e.st && Math.abs(e.x + 3 - P.x) < 48 && Math.abs(e.y + 17 - P.y) < 30)) W.rest += DT;      // a lit lantern is a safe place to catch your breath
   if (W.rise && !W.calm && riseAt(W, P.x)) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && P.st !== 'bubble' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : far < 5.5 * T ? .4 : 1) * DT); } }
   if (W.wall && !W.calm) { const V = W.wall; if (!V.on) { if (P.x > V.trig) { V.on = 1; V.x = Math.max(V.x, P.x - 13 * T); emit(W, 'wallStart', P.x, P.y); } } else if (P.st === 'play') { const far = P.x - V.x; V.x = Math.min(V.to, V.x + V.spd * (far > 9.5 * T ? 2.4 : far < 7 * T ? .45 : 1) * DT); } }
   P.px = P.x; P.py = P.y; P.rvy = 0;
