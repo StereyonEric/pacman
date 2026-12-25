@@ -15,12 +15,13 @@ const newSave = () => ({
 const Save = {
   d: newSave(), ok: true, raw: null, lost: 0, tab: 0,       // raw = the text this tab last read or wrote; lost = the stored journey could not be read; tab = no storage, but this tab's address keeps the journey
   load() {
-    let s = null; try { s = this.raw = localStorage.getItem(SKEY); } catch (e) {}
-    if (s) try { this.d = this.far(this.fix(JSON.parse(s))); } catch (e) { this.lost = 1; try { this.d = this.far(this.fix(JSON.parse(localStorage.getItem(SKEY + '.bak')))); } catch (x) {} }
+    let s = null, b = null; try { s = this.raw = localStorage.getItem(SKEY); b = localStorage.getItem(SKEY + '.bak'); } catch (e) {}
+    if (s !== null || b) try { const o = JSON.parse(s); if (!o || !o.stages || typeof o.stages !== 'object') throw 0; this.d = this.far(this.fix(o)); } catch (e) { this.lost = 1; try { this.d = this.far(this.fix(JSON.parse(localStorage.getItem(SKEY + '.bak')))); } catch (x) {} }
     this.ok = this.probe(); this.unlink(s); if (this.ok && s) try { localStorage.setItem(SKEY + (this.lost ? '.bad' : '.bak'), s); } catch (e) {} if (this.ok && this.lost) this.write();
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
     return this.d;
   },
+  spare() { if (this.ok) try { localStorage.setItem(SKEY + '.bak', this.raw); } catch (e) {} },      // after an erase or a loaded code: the spare copy must not bring the old journey back
   probe() { try { localStorage.setItem(SKEY + '.t', '1'); return localStorage.getItem(SKEY + '.t') === '1'; } catch (e) { return false; } },
   // no storage at all (as on some phones when the file is opened from Downloads): the journey rides along in the page's own address, so a reload brings it back.
   // Behind it stands the sum of what the storage still held: if that is there unchanged when the storage works again, or if it is empty, the journey in the address is the newer one and moves in

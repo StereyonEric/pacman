@@ -83,6 +83,7 @@ function platLand(W, P, vy0) {
 function killFoe(W, e, how, quiet) {
   if (e.dead) return; const df = EN[e.t], x = e.x + e.w / 2, y = e.y + e.h / 2;
   if (df.kind === 'boss') return;
+  if (e.t === 'sunspore' && e.back) { if (e.st !== 4) { e.st = 4; e.tm = e.fz = 0; addCombo(W, how, x, y, 100, 5); emit(W, 'pop', x, y, { c: 0 }); } return; }
   e.dead = 1; W.kills++; addCombo(W, how, x, y, df.pts || 100, how === 'stomp' ? 7 : 5);
   emit(W, 'kill', x, y, { e: e.t, how, dir: sgn(x - W.P.x) || 1, w: e.w, h: e.h, fz: e.fz > 0 });
   if (W.fever > 0) for (let k = 0; k < 3; k++) spawn(W, 'spark', x - 4, y - 4, { vx: (rnd(W) - .5) * 160, vy: -140 - rnd(W) * 90 });
@@ -328,7 +329,7 @@ EN.shot = {
     for (const o of W.ents) if (o.aw && !o.dead && boxHit(e, o, -1)) {
       const df = EN[o.t]; if (df.shot && df.shot(W, o, e, P)) { e.dead = 1; return; }
       if (df.kind === 'boss') { if (df.contact(W, o, e.k === 'frost' ? 'frost' : 'shot', P)) { e.dead = 1; emit(W, 'puff', e.x + 4, e.y + 4, { k: e.k }); return; } }
-      else if (df.kind === 'foe' && o.fz <= 0) {
+      else if (df.kind === 'foe' && o.fz <= 0 && !(o.t === 'sunspore' && o.st === 4)) {
         if (df.contact && (o.t === 'snap' || o.t === 'skipper') && df.contact(W, o, 'x', P)) continue;
         e.dead = 1; if (fr && df.frz) { o.fz = 7; if (o.t !== 'bolt') o.vx = 0; o.vy = 0; W.score += 50; addCombo(W, 'freeze', o.x + o.w / 2, o.y, 50, 3); emit(W, 'freeze', o.x + o.w / 2, o.y + o.h / 2, { w: o.w, h: o.h }); }
         else if (!fr && df.fire) killFoe(W, o, 'plasma'); else emit(W, 'clank', e.x, e.y); return;
