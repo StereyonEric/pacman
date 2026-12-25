@@ -552,7 +552,7 @@ function auEngine(c, out) {
     launch: [.1, 1, (t, o, to) => { hit('boom', t, .4, 2, to, { d: .35 }); whoosh(to, t, 500, 5000, .4, .6, .02, .7); tn(to, t, 'soft', 180, 900, .3, .22); }],
     load: [.1, 0, (t, o, to) => { for (let i = 0; i < 4; i++) hit('wood', t + i * .065, .22 + i * .05, .8 + i * .16, to); tn(to, t, 'soft', 110, 260, .3, .2); }],
     shoot: [.05, 0, (t, o, to) => { if (o.k === 'frost') { tn(to, t, 'sine', 1900, 980, .12, .13); voice(AUI.box, t, deg(7), .1, .36, to); whoosh(to, t, 5200, 3000, .14, .18); } else { tn(to, t, 'p25', 760 * rr2(), 230, .13, .2); whoosh(to, t, 2400, 600, .16, .34, .006); } }],
-    hurt: [.1, 0, (t, o, to) => { hit('thud', t, .55, 1.1, to); tn(to, t, 'p25', 520, 170, .2, .24); tn(to, t + .015, 'p50', 392, 122, .24, .2); if (o.lost) pn(to, t + .12, 'chip', 4, 0, .05, .7); }],
+    hurt: [.1, 0, (t, o, to) => { hit('thud', t, .55, 1.1, to); tn(to, t, 'p25', 520, 170, .2, .24); tn(to, t + .015, 'p50', 392, 122, .24, .2); if (o.lost) pn(to, t + .12, 'chip', 4, 0, .05, .7); else if (o.loose) pn(to, t + .12, 'chip', 4, 3, .07, .5); }],
     die: [.5, 1, (t, o, to) => { E.dip(.22, 1.1); hit('boom', t, .28, 1.5, to, { d: .5 }); [4, 2, 1].forEach((n, i) => voice(AUI.oca, t + .05 + i * .15, deg(n, 65), .14, .95, to)); const m = auHz(deg(0, 65)); tn(to, t + .5, 'oca', m, m * .42, .5, .22, .02); tn(to, t + .5, 'soft', m / 2, m * .21, .5, .16, .02); }],
     bubble: [.2, 1, (t, o, to) => { tn(to, t, 'sine', 260, 820, .3, .18, .02); for (let i = 0; i < 5; i++) tn(to, t + .1 + i * .085, 'sine', 420 + i * 90, 900 + i * 140, .05, .13); }],
     respawn: [.2, 1, (t, o, to) => { whoosh(to, t, 300, 1700, .4, .3, .12); run(to, t, 'box', maj(66), [0, 4, 7, 12], .07, .6); }],

@@ -104,6 +104,8 @@ function landing(W) {
 // ---------------------------------------------------------------- camera
 function camBounds(W) { const A = W.L.arena; if (A && W.arena === 1) return [A.x0, A.x1, A.y0, A.y1]; const a = areaAt(W, W.P.x); return [a.x0, a.x1, a.y0, a.y1]; }
 const camPad = () => V.touch ? 32 : 0;               // extra ground shown below the level so thumbs rest on earth, not on the action
+// is there ground within five tiles under a falling hero, or under where he is going? Then it is in the picture already and the view keeps still: ordinary jumps never rock it
+const camFloor = (W, P, gd, n) => { const r = Math.floor((P.y + 8) / T); for (const x of [P.x + 5, P.x + 5 + P.vx * .2]) for (let c = Math.floor(x / T), k = 0; k < n; k++) { const q = r + k * gd, t = tAt(W, c, q); if (sol(W, c, q) || isSlope(t) || k && gd > 0 && t === ONEWAY) { if (k) return 1; break; } } return 0; };
 function camera(W, dt, a, snap) {
   const P = W.P, px = lerp(P.px, P.x, a) + 5, py = lerp(P.py, P.y, a) + 8, [x0, x1, y0, y1] = camBounds(W);
   const pad = camPad(), ar = W.arena === 1; let tz = ar ? clamp(V.vw / (x1 - x0), .86, 1.12) : 1, zr = 2.5; V.az = tz;
@@ -114,9 +116,10 @@ function camera(W, dt, a, snap) {
   // vertical: re-anchor on landing, otherwise only follow near the edges
   if (P.ground || P.swim || P.st !== 'play' || P.wall || snap) V.cy = py; else { const up = P.grav < 0 ? .06 : .24, dn = .3 - up; if (py < V.cy - h * up) V.cy = py + h * up; if (py > V.cy + h * dn) V.cy = py - h * dn; }
   // look where you are going: up in a thermal, down a long fall or a fast sled run
-  const gd = P.grav < 0 ? -1 : 1, fall = !P.ground && !P.swim && P.vy * gd > 150 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
+  const gd = P.grav < 0 ? -1 : 1, fall = !P.ground && !P.swim && !P.hook && P.vy * gd > (P.rail ? 150 : 90) && P.st === 'play'; if (P.ground || P.wall || P.swim || snap) V.gy = py;
+  V.ft = snap || !fall || !V.ft && camFloor(W, P, gd, ar && (py - V.gy) * gd < 4 ? Math.max(6, Math.ceil(((gd > 0 ? V.y0 + h - 12 : V.y0 + 12) - py) * gd / T)) : 6) ? 0 : (V.ft || 0) + dt;       // in a boss room the floor counts as long as it is in the picture: a high bounce does not push the view down
   const flw = (W.flow || W.L.flow)[clamp(Math.floor(py / T), 0, W.h - 1) * W.w + clamp(Math.floor(px / T), 0, W.w - 1)];
-  const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .08 ? h * .32 * gd : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * (fall ? 6.5 : 3.2));
+  const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .05 ? h * .32 * gd : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * (fall ? 6.5 : 3.2));
   V.ga = snap ? +(P.grav < 0) : (V.ga || 0) + ((P.grav < 0) - (V.ga || 0)) * Math.min(1, dt * 4); let ty = V.cy - h * (W.arena === 1 ? .38 : .60 - .2 * V.ga) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
   if (P.crouch && P.sT > .5 && P.ground) ty += 26;
   if (W.arena === 1 && !snap) { let b = null; for (const e of W.ents) if (EN[e.t].hi && !e.dead) b = e; const up = b ? clamp(y1 + pad - h - b.y + 12, 0, 34) : 0; V.bu = (V.bu || 0) + (up - (V.bu || 0)) * Math.min(1, dt * 3); } else V.bu = 0;       // a boss who takes to the ceiling keeps her head in the picture

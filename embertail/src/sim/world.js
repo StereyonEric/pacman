@@ -218,7 +218,7 @@ function hurt(W, src, fromX) {
   if (P.inv > 0 || P.over > 0 || P.roll > 0 || P.st !== 'play' || W.state !== 'play' || W.calm || W.rest > .15 || bossWon(W)) return 0;          // calm: nothing touches you until you make the first move; rest: nor while you stand still in the light of a lantern
   P.hook = 0; P.rail = 0;
   W.hits++; W.combo = 0; W.comboT = 0; W.streak = 0;
-  if (P.pow) { emit(W, 'hurt', P.x + 5, P.y + 8, { lost: P.pow, src }); if (W.ch.grip && !P.grip) P.grip = 1; else { P.pow = null; P.grip = 0; } }
+  if (P.pow) { const keep = W.ch.grip && !P.grip; emit(W, 'hurt', P.x + 5, P.y + 8, { [keep ? 'loose' : 'lost']: P.pow, src }); if (keep) P.grip = 1; else { P.pow = null; P.grip = 0; } }
   else { P.hp--; emit(W, 'hurt', P.x + 5, P.y + 8, { hp: P.hp, src }); if (P.hp <= 0) { if (!W.wind2) return die(W, src); W.wind2 = 0; P.hp = 1; emit(W, 'wind2', P.x + 5, P.y + 8); } }
   P.inv = W.assist ? 2.6 : 1.6; P.dashT = 0; P.pound = 0; P.fly = 0; P.vy = -190 * P.grav; P.vx = (fromX !== undefined ? sgn(P.x + 5 - fromX) || 1 : -P.face) * 120; P.lock = .22; P.ground = 0; P.ride = 0; P.cut = 0;
   return 1;
@@ -238,7 +238,8 @@ function pitFall(W, src) {                          // fell / melted: float back
   if (P.hp <= 0 || doomed) return die(W, src);
   if (W.wall) W.wall.x = Math.min(W.wall.x, P.sx - 8 * T);   // the chaser gives you the ground back: a fall costs a heart, not the run
   P.st = 'bubble'; P.sT = 0; P.fx = P.x; P.fy = Math.min(P.y, W.h * T + 10); P.vx = P.vy = 0; P.dashT = P.pound = 0; P.ride = 0; P.over = 0; P.hook = P.rail = P.roll = 0; P.grav = 1; P.sand = 0;
-  emit(W, 'bubble', P.x + 5, P.y, { src });
+  const far = areaAt(W, P.fx) !== areaAt(W, P.sx) ? 1 : 0; if (far) { P.x = P.px = P.fx = P.sx; P.y = P.py = P.fy = P.sy - 60; }      // fell in another room than the one he last stood in: he comes down right above the safe ground, no flight through the rock
+  emit(W, 'bubble', P.x + 5, P.y, { src, far });
 }
 
 // ---------------------------------------------------------------- player
@@ -473,12 +474,12 @@ function touchTiles(W, P, inp) {
   if (tAt(W, Math.floor((P.x + 5) / T), Math.floor((P.y + 8) / T)) === FAKE) { if (!(W.fkT > W.t - 6)) emit(W, 'secret', P.x + 5, P.y + 8); W.fkT = W.t; }
   const ly = P.y + 11, lq = liqAt(W, P.x + 5, ly);
   if (lq === LAVA && P.over <= 0) return pitFall(W, 'lava');
-  if (lq === LAVA && P.over > 0) { P.vy = -330; P.dashN = dashMax(W); P.jumping = 0; P.cut = 0; P.ground = 0; emit(W, 'splash', P.x + 5, P.y + 15, { lava: 1, v: 200 }); }
+  if (lq === LAVA && P.over > 0) { P.vy = -330; P.pound = 0; P.dashN = dashMax(W); P.jumping = 0; P.cut = 0; P.ground = 0; emit(W, 'splash', P.x + 5, P.y + 15, { lava: 1, v: 200 }); }
   if (P.y > W.h * T + 12) return pitFall(W, 'pit');
   if (P.y < -34 ? P.grav < 0 : P.y < areaAt(W, P.x).y0 - 24 && !P.ground && P.st === 'play' && tAt(W, Math.floor((P.x + 5) / T), Math.max(0, Math.floor(areaAt(W, P.x).y0 / T))) === AIR && flowAt(W, P.x + 5, areaAt(W, P.x).y0 + 8) === FL_ANTI) return pitFall(W, 'sky');      // out through the open top of an upside-down room
   if (P.sand && tAt(W, Math.floor((P.x + 5) / T), Math.floor((P.y + 2) / T)) === QSAND) { P.sub = (P.sub || 0) + DT; if (P.sub > (W.ch.anchor ? 2.2 : 1.3)) { P.sub = 0; return pitFall(W, 'sand'); } } else P.sub = 0;
   if (W.keys > 0) tryLock(W, P);
-  if (W.rise && W.rise.on && P.y + 12 > W.rise.y && riseAt(W, P.x)) { if (P.over > 0) { P.vy = -360; P.dashN = dashMax(W); } else return pitFall(W, 'lava'); }
+  if (W.rise && W.rise.on && P.y + 12 > W.rise.y && riseAt(W, P.x)) { if (P.over > 0) { P.vy = -360; P.pound = 0; P.dashN = dashMax(W); } else return pitFall(W, 'lava'); }
   if (W.wall && W.wall.on && P.x < W.wall.x) return die(W, 'void');
 }
 function stepSpecial(W, P, inp, pr) {

@@ -97,7 +97,7 @@ const Game = {
   event(e, W) {
     if (e.t === 'box' || e.t === 'brick') tileChanged(W, Math.floor(e.x / T), Math.floor((e.y + (e.t === 'box' ? 2 : 0)) / T));
     if (e.cells) for (const i of e.cells) tileChanged(W, i % W.w, Math.floor(i / W.w));
-    if (e.t === 'respawn' || e.t === 'warped' || (e.t === 'portal' || e.t === 'echo') && (e.far || Math.abs(e.y - e.fy) > 240 || areaAt(W, e.x) !== areaAt(W, e.fx))) { this.snapCam = 1; retune(); if (e.t === 'respawn') { clearChunks(); FX.reset(); Hero.reset(); this.bank(); } AU.music(this.track()); }
+    if (e.t === 'respawn' || e.t === 'warped' || e.t === 'bubble' && e.far || (e.t === 'portal' || e.t === 'echo') && (e.far || Math.abs(e.y - e.fy) > 240 || areaAt(W, e.x) !== areaAt(W, e.fx))) { this.snapCam = 1; retune(); if (e.t === 'respawn') { clearChunks(); FX.reset(); Hero.reset(); this.bank(); } AU.music(this.track()); }
     if (e.t === 'bossStart' || e.t === 'bossDead') AU.music(e.t === 'bossStart' ? this.track() : 'none');
     if (this.id !== 'run') {
       if (e.t === 'relic' || e.t === 'check' || e.t === 'letter' && e.all) { if (W.glyphs === 31) Save.st(this.id).g = 1; }
@@ -121,7 +121,7 @@ function tune(dt, on) {
   if (!U.n) { U.w += dt; if (U.w < .5) return; U.w = U.slow = U.sum = 0; } U.n++; U.sum += dt; if (dt > U.best * 1.6 || dt > .0225) U.slow++;
   if (U.sum < 2.2 || U.n < 30) return; const r = U.slow / U.n, avg = U.sum / U.n; U.n = 1; U.slow = U.sum = 0;
   if (r > .25) { const lo = (devicePixelRatio || 1) < 1.5 ? .7 : .49;      // a plain screen has no pixels to spare
-    U.ok = 0; if (U.was && V.q < U.was - .3 && avg > U.a0 * .85) { U.want = U.was; U.was = 0; U.hold = 1; }      // two notches down and no faster: not the pixels' fault
+    U.ok = 0; if (U.was && V.q < U.was - (lo > .6 ? .25 : .3) && avg > U.a0 * .85) { U.want = U.was; U.was = 0; U.hold = 1; }      // two notches down and no faster: not the pixels' fault
     else if (!U.hold && V.q > lo + .01) { if (!U.was) { U.was = V.q; U.a0 = avg; } if (U.up) { U.up = 0; U.need = Math.min(U.need * 4, 320); } U.want = Math.max(lo, V.q - (avg > .04 ? .34 : .17)); }
     if (U.want && avg > .025) retune();                    // under 40 fps: do not wait for a quiet moment
   } else { U.was = U.want = 0; if (++U.ok > 20) U.hold = 0; }
