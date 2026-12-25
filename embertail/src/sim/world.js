@@ -527,7 +527,7 @@ function stepWorld(W, inp) {
   if (W.bloomT > 0) { W.bloomT -= DT; if (W.bloomT <= 0) { W.bloomT = 0; emit(W, 'bloomEnd', P.x, P.y); } }
   if (W.calm && inp) { W.calm = 0; shield(W, 48); }
   if (inp || !P.ground || P.st !== 'play' || W.arena === 1) { if (W.rest) { if (W.rest > .15) shield(W, 48); W.rest = 0; } }
-  else if (W.rest || W.ents.some(e => e.t === 'check' && e.st && Math.abs(e.x + 3 - P.x) < 48 && Math.abs(e.y + 17 - P.y) < 30)) W.rest += DT;      // a lit lantern is a safe place to catch your breath
+  else W.rest = W.ents.some(e => e.t === 'check' && e.st && Math.abs(e.x + 3 - P.x) < (W.rest ? 90 : 48) && Math.abs(e.y + 17 - P.y) < (W.rest ? 60 : 30)) ? W.rest + DT : 0;      // a lit lantern is a safe place to catch your breath
   if (W.rise && !W.calm && riseAt(W, P.x)) { const R = W.rise; if (!R.on) { if (P.st === 'play' && (R.vert ? P.y < R.trig : P.x > R.trig)) { R.on = 1; emit(W, 'riseStart', P.x, P.y); } } else if (P.st !== 'dead' && P.st !== 'bubble' && W.state === 'play') { const far = R.y - P.y; R.y = Math.max(R.to, R.y - R.spd * (far > 13 * T ? 2.6 : far < 5.5 * T ? .4 : 1) * DT); } }
   if (W.wall && !W.calm) { const V = W.wall; if (!V.on) { if (P.x > V.trig) { V.on = 1; V.x = Math.max(V.x, P.x - 13 * T); emit(W, 'wallStart', P.x, P.y); } } else if (P.st === 'play') { const far = P.x - V.x; V.x = Math.min(V.to, V.x + V.spd * (far > 9.5 * T ? 2.4 : far < 7 * T ? .45 : 1) * DT); } }
   P.px = P.x; P.py = P.y; P.rvy = 0;

@@ -20,6 +20,8 @@ function inpFix(o) {
 }
 // menus: the first table always works, the second only where the player has not given the key another job
 const INPNAV = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', Enter: 'ok', NumpadEnter: 'ok', Escape: 'back', Backspace: 'back', Tab: 'tab', PageUp: 'pgl', PageDown: 'pgr' }, INPNAV2 = { KeyA: 'L', KeyD: 'R', KeyW: 'U', KeyS: 'D', Space: 'ok', KeyZ: 'ok', KeyX: 'back', KeyQ: 'pgl', KeyE: 'pgr' };
+// where the browser does not tell what is printed on the caps (inside another page, Firefox, Safari), one letter in an odd place gives the French or the German keyboard away
+const INPCAPS = [{ KeyA: 'Q', KeyQ: 'A', KeyW: 'Z', KeyZ: 'W', Semicolon: 'M', KeyM: ',' }, { KeyY: 'Z', KeyZ: 'Y' }];
 // vibration per simulation event (ms, or on/off pattern)
 const INPHAP = {
   jump: 8, wallJump: 10, dash: 12, stomp: 18, kick: 14, brick: 10, spring: 14, launch: 22, jet: 10, orb: 10, poundLand: 24, crush: 22, clank: 10, thud: 8, pipe: 10, bloom: [10, 30, 16],
@@ -66,10 +68,12 @@ const Input = {
     // --- keyboard
     addEventListener('keydown', e => {
       this.wake(); if (e.key === 'Control') INPV.ctl = 1; const c = inpCode(e), m = this.binds(), a = INPV.kmap[c]; if (INPV.cap) { e.preventDefault(); if (!e.repeat) INPV.cap(c, e); return; }
-      if (e.ctrlKey || e.metaKey || e.altKey) return; if (!e.shiftKey || /^Key/.test(c)) this.learn(c, e.key); if (this.keys.Shift && !e.shiftKey && c !== 'Shift') delete this.keys.Shift;
+      if ((e.ctrlKey || e.metaKey || e.altKey) && !(e.ctrlKey && !e.metaKey && !e.altKey && !UI.active() && (IN[a] & 15 || /^(Space|Shift)$/.test(c) && IN[a]))) return;      // the finger that meant Shift may lie on Ctrl: walking and jumping go on, and no page is saved or bookmarked in mid-jump
+      if (!e.shiftKey || /^Key/.test(c)) this.learn(c, e.key); if (this.keys.Shift && !e.shiftKey && c !== 'Shift') delete this.keys.Shift;
       const tx = /^(TEXTAREA|INPUT)$/.test((e.target && e.target.tagName) || '') && e.target.type !== 'range';
       if (tx) { if (c === 'Escape') { e.target.blur(); e.preventDefault(); } return; }
       if (a === 'mute') { if (!e.repeat) UI.mute(); return; } if (a === 'full') { e.preventDefault(); if (!e.repeat) { this.use('key'); INPV.fs = performance.now(); if (uiCanFull()) UI.full(); else UI.toast('Full screen is not possible here'); } return; }
+      if (e.key === '/' || e.key === "'") e.preventDefault();                    // the quick search of Firefox, wherever this keyboard has those two
       if (UI.active()) {
         if (!e.repeat) INPV.held.set(c, null); const n = INPNAV[c] || (m[a] && ({ L: 'L', R: 'R', U: 'U', D: 'D', J: 'ok', A: c === 'Shift' ? '' : 'back' })[a]) || !a && INPNAV2[c];
         if (n === 'tab') { e.preventDefault(); this.use('key'); UI.nav(e.shiftKey ? 'prev' : 'next'); } else if (n) { e.preventDefault(); this.use('key'); if (!e.repeat || 'LRUD'.includes(n)) UI.nav(n); }
@@ -95,8 +99,10 @@ const Input = {
   },
   // --- the player's keys
   binds() { const o = Save.d.opts.keys; if (INPV.kref !== o || !INPV.kmap) { const m = inpFix(o); if (o) Save.d.opts.keys = m; INPV.kref = Save.d.opts.keys; INPV.km = m || INPDEF; INPV.kmap = {}; for (const a of INPACT) for (const c of INPV.km[a]) INPV.kmap[c] = a; INPV.lk = {}; INPV.kv++; } return INPV.km; },
-  learn(c, k) { if (/^(Key|Digit|Semi|Quote|Bracket|Back[sq]|Comma|Period|Slash|Minus|Equal|Intl)/.test(c) && /^[!-~¡-ɏ]$/.test(k || '')) { const s = k.toUpperCase(); if (/^Digit/.test(c) ? /\d/.test(s) : INPV.lab[c] !== s && !(INPV.lab[c] && !/^Key/.test(c))) { INPV.lab[c] = s.length === 1 ? s : k; INPV.kv++; } } },
+  learn(c, k) { if (/^(Key|Digit|Semi|Quote|Bracket|Back[sq]|Comma|Period|Slash|Minus|Equal|Intl)/.test(c) && /^[!-~¡-ɏ]$/.test(k || '')) { const s = k.toUpperCase(); if (/^Digit/.test(c) ? /\d/.test(s) : INPV.lab[c] !== s && !(INPV.lab[c] && !/^Key/.test(c))) { INPV.lab[c] = s.length === 1 ? s : k; INPV.kv++; for (const q of INPCAPS) if (q[c] === s) for (const n in q) if (!INPV.lab[n]) INPV.lab[n] = q[n]; } } },
   keyName(c) { return INPV.lab[c] || INPSAY[c] || c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num '); },
+  // the pair that turns the lands of the map over: Q E (A E in France), or the one that always works when those two have another job
+  pages() { if (this.kind === 'pad') return 'LB RB'; this.binds(); const m = INPV.kmap; return m.KeyQ || m.KeyE ? 'PgUp PgDn' : this.keyName('KeyQ') + ' ' + this.keyName('KeyE'); },
   // the key to talk about: the one the player uses, else one the free hand can reach (arrows leave the left hand, WASD the right); directions come from the set he walks with
   keyFor(a) { const L = this.binds()[a] || [], u = INPV.lk[a]; if (u && L.includes(u)) return u; const w = INPV.lk.R || INPV.lk.L || ''; if (w && 'LRUD'.includes(a)) return L.find(c => /^Arrow/.test(c) === /^Arrow/.test(w)) || L[0]; return /^Key[A-G]|^Key[Q-Z]/.test(w) && 'JAF'.includes(a) && L.find(c => /^(Space|Enter|Arrow|Num|Key[H-PUY])/.test(c)) || L[0] || ''; },
   // a control by name, for the device in hand: Jump · Space · A

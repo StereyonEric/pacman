@@ -86,7 +86,7 @@ html.nav .foc{outline:.2em solid var(--cyan);outline-offset:.2em;animation:foc 1
 #fade{position:absolute;inset:0;background:#0d0518;opacity:0;pointer-events:none;z-index:70}
 #fade.go{animation:fout .42s ease-out both}@keyframes fout{from{opacity:1}to{opacity:0}}
 #toast{position:absolute;left:50%;top:calc(var(--sat) + 3.9em);transform:translate(-50%,-1em);opacity:0;transition:.2s;z-index:80;max-width:80%;text-align:center;padding:.55em 1.2em;border-radius:1.4em;background:rgba(24,9,34,.94);box-shadow:inset 0 0 0 .1em rgba(255,184,110,.7),0 .4em 1.2em rgba(0,0,0,.4);font:900 1.05em/1.15 var(--disp)}
-#toast.on{opacity:1;transform:translate(-50%,0)}#toast.low{top:56%}
+#toast.on{opacity:1;transform:translate(-50%,0)}#toast.low{top:56%}#toast.mid{top:calc(var(--sat) + 8.4em)}
 
 /* title */
 .title{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer}
@@ -149,7 +149,7 @@ html.nav .foc{outline:.2em solid var(--cyan);outline-offset:.2em;animation:foc 1
 .set .side .btn{justify-content:flex-start;font-size:1em;min-height:max(44px,2.9em);padding-left:.8em}
 .set .side .btn.on{color:#3b0d18;background:linear-gradient(#ffe58c,#ffb13f 48%,#ff7a3a)}
 .set .main{flex:1;min-width:0;max-width:62em;padding:.85em 1.15em;display:flex;flex-direction:column}
-.set .body{flex:1;min-height:0;padding-right:.5em}
+.set .body{flex:1;min-height:0;padding:0 .5em 0 .4em;margin-left:-.4em}
 .opt{display:flex;align-items:center;gap:1em;min-height:max(48px,3.1em);padding:.2em 0;border-bottom:.08em solid rgba(195,174,222,.16)}
 .opt:last-child{border:0}
 .opt .lb{flex:1;min-width:0}.opt .lb b{display:block;font:900 1.05em/1.15 var(--disp)}.opt .lb span{display:block;font-size:.85em;line-height:1.25;color:var(--dim)}

@@ -619,11 +619,11 @@ stage('4-7', {
 #.....................o..........#
 #................................#
 #................................#
-#....D....T..@...A...y....X.Q....#
+#....D....T..@...A...y....X..o.o.#
 ##################################
 ##################################
 ##################################
-##################################`, { A: ['sign', { s: 'The Heart is breaking. Up, and up, and up!' }], y: ['barrel', { a: 16, v: 445 }], m: ['barrel', { a: 46, v: 430 }], D: ['door', { name: 'v7A', to: 'v7B' }], Q: ['magmite', { sp: 24 }] }],
+##################################`, { A: ['sign', { s: 'The Heart is breaking. Up, and up, and up!' }], y: ['barrel', { a: 16, v: 445 }], m: ['barrel', { a: 46, v: 430 }], D: ['door', { name: 'v7A', to: 'v7B' }] }],
   ],
   rooms: {
     // — the cold side of the core: three turns of a coil full of water. The fire stays in the shaft: a breather between hot rods
@@ -757,10 +757,10 @@ o......................................
 ############\\..........................
 #############\\.o.......................
 ##############\\........................
-###############\\...Q....Q...T.C...A..T.
+###############\\.......Q..Q.T.C...A..T.
 #######################################
 #######################################
-#######################################`, { y: ['barrel', { a: -12 }], A: ['sign', { s: 'When he gasps for heat, fire something down that throat' }], Q: ['magmite', { sp: 26 }] }],
+#######################################`, { y: ['barrel', { a: -12 }], A: ['sign', { s: 'When he gasps for heat, fire something down that throat' }], Q: ['magmite', { sp: 12 }] }],
     ARENAS.bossSlag2],
   rooms: {
     // — the crucible he used to live in, or what he left of it. His little ones are still inside (relic 3 stands on the rim)

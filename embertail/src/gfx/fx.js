@@ -258,7 +258,7 @@ const FX_EV = {
   },
   letter(e) {
     const c = ['#ff5470', '#ff9a3c', '#ffd23f', '#5fe08a', '#4fc8ff'][e.i] || '#ffd23f'; hitstop(e.all ? .14 : .035); fxHit(e.x, e.y, 15, c, .15); fxRing(e.x, e.y, 5, 38, 3.6, c, .4, { lay: 1 }); fxB(10, [c, '#ffffff'].map(q => fxK('star4', q)), e.x, e.y, 0, 3.14, 40, 150, { l: .7, s0: .85, dr: 2.2, lay: 1 }); fxPop('EMBER'[e.i] || 'E', e.x, e.y - 12, 2.1, 6, { l: 1, vy: -30 });
-    if (e.all) { fxFlash(.32, '#fff3c0'); shake(.2); fxShape({ k: 'rays', x: e.x, y: e.y, l: 1.6, r: 120, col: '#ffcf6a', lay: 0, vr: .8 }); for (let i = 0; i < 5; i++) fxAt(i * .08, () => fxRing(e.x, e.y, 6, 60 + i * 28, 5, ['#ff5470', '#ff9a3c', '#ffd23f', '#5fe08a', '#4fc8ff'][i], .6, { lay: 1 })); fxB(26, FX_CONF.map(q => fxK('conf', q)), e.x, e.y, -1.57, 1.3, 110, 320, { l: 1.7, s0: .9, s1: .7, g: 200, dr: 1.4, vr: 7, flip: 1, sway: 8, lay: 1 }); fxWord('EMBER!', 2.7, 6, 1.7, 4); }
+    if (e.all) { fxFlash(.32, '#fff3c0'); shake(.2); fxShape({ k: 'rays', x: e.x, y: e.y, l: 1.6, r: 120, col: '#ffcf6a', lay: 0, vr: .8 }); for (let i = 0; i < 5; i++) fxAt(i * .08, () => fxRing(e.x, e.y, 6, 60 + i * 28, 5, ['#ff5470', '#ff9a3c', '#ffd23f', '#5fe08a', '#4fc8ff'][i], .6, { lay: 1 })); fxB(26, FX_CONF.map(q => fxK('conf', q)), e.x, e.y, -1.57, 1.3, 110, 320, { l: 1.7, s0: .9, s1: .7, g: 200, dr: 1.4, vr: 7, flip: 1, sway: 8, lay: 1 }); const A = Game.W && Game.W.L.arena; if (!A || A.x0 - e.x > 640) fxWord('EMBER!', 2.7, 6, 1.7, 4); }      // right before a boss gate the line at the top says it alone
   },
   zap(e, W, P) {
     const p = (e.pts || []).slice(); if (p.length < 4) return; 

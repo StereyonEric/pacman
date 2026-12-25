@@ -409,13 +409,13 @@ const objStarSpr = () => spr('relic', 28, 28, g => {
 });
 const objRays = () => spr('rays', 72, 72, g => { g.translate(36, 36); for (let i = 0; i < 10; i++) { g.rotate(TAU / 10); const l = i % 2 ? 24 : 35; g.beginPath(); g.moveTo(-1.6, 0); g.lineTo(-4.6, -l); g.lineTo(4.6, -l); g.lineTo(1.6, 0); g.fillStyle = objRG(g, 0, 0, l, 'rgba(255,220,120,.6)', 'rgba(255,200,90,.25)', 'rgba(255,190,80,0)'); g.fill(); } }, .5);
 DRAW.relic = (g, e, W, x, y, t) => { objTK(W);
-  if (e.got) return; const id = e.id || 0, cx = x + 8, cy = y + 8 + Math.sin(t * 2 + id) * 2, r = Math.sin(t * .8 + id) * .14;
+  if (e.got) return; const A = g.globalAlpha, id = e.id || 0, cx = x + 8, cy = y + 8 + Math.sin(t * 2 + id) * 2, r = Math.sin(t * .8 + id) * .14;      // A: behind a false wall it fades with everything there
   if (e.ghost) { g.translate(cx, cy); g.rotate(r); put(g, spr('relicg', 28, 28, g => { g.translate(14, 14.6); objStar(g, 11); objF(g, 'rgba(255,240,180,.16)'); objS(g, 'rgba(60,30,10,.35)', 2.8); g.setLineDash([3, 2.2]); g.lineCap = 'round'; objS(g, '#fff0b8', 1.3); g.setLineDash([]); }), -14, -14.6); return; }
   g.save(); g.translate(cx, cy); objAdd(g); const R = objRays();
-  g.rotate(t * .35); g.globalAlpha = .75 + .15 * Math.sin(t * 3); putC(g, R, 0, 0); g.rotate(-t * .8); g.globalAlpha = .4; putC(g, R, 0, 0, .8); g.restore(); objHalo(g, cx, cy, 22, '#ffd070', .55);
+  g.rotate(t * .35); g.globalAlpha = A * (.75 + .15 * Math.sin(t * 3)); putC(g, R, 0, 0); g.rotate(-t * .8); g.globalAlpha = A * .4; putC(g, R, 0, 0, .8); g.restore(); objHalo(g, cx, cy, 22, '#ffd070', .55 * A);
   g.save(); g.translate(cx, cy); g.rotate(r); const sq = 1 + .05 * Math.sin(t * 4 + id); putC(g, objStarSpr(), 0, 0, sq);
-  const q = (t * .42 + id * .3) % 1; if (q < .26) { g.save(); g.scale(sq, sq); objStar(g, 10.4); g.clip(); g.rotate(.5); g.globalAlpha = .75; g.fillStyle = '#ffffff'; const X = -16 + q / .26 * 32; g.fillRect(X, -14, 3.4, 28); g.fillRect(X + 4.6, -14, 1.2, 28); g.restore(); } g.restore();
-  for (let i = 0; i < 4; i++) { const a = t * 1.5 + i * TAU / 4, s = .6 + .5 * Math.sin(t * 5 + i * 2); objSparkle(g, cx + Math.cos(a) * 14, cy + Math.sin(a) * 9, 2.6 * s, '#fffbe0'); } objLight(cx, cy, 72, '#ffd070', .9);
+  const q = (t * .42 + id * .3) % 1; if (q < .26) { g.save(); g.scale(sq, sq); objStar(g, 10.4); g.clip(); g.rotate(.5); g.globalAlpha = A * .75; g.fillStyle = '#ffffff'; const X = -16 + q / .26 * 32; g.fillRect(X, -14, 3.4, 28); g.fillRect(X + 4.6, -14, 1.2, 28); g.restore(); } g.restore();
+  for (let i = 0; i < 4; i++) { const a = t * 1.5 + i * TAU / 4, s = .6 + .5 * Math.sin(t * 5 + i * 2); objSparkle(g, cx + Math.cos(a) * 14, cy + Math.sin(a) * 9, 2.6 * s, '#fffbe0'); } objLight(cx, cy, 72, '#ffd070', .9 * A);
 };
 function objSparkle(g, x, y, r, c) { if (r <= .1) return; g.beginPath(); g.moveTo(x, y - r); g.quadraticCurveTo(x, y, x + r, y); g.quadraticCurveTo(x, y, x, y + r); g.quadraticCurveTo(x, y, x - r, y); g.quadraticCurveTo(x, y, x, y - r); objF(g, c); }
 // power-up icons, 16×16 centred

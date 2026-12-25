@@ -11,7 +11,7 @@ const av = process.argv.slice(2), val = (n, d) => { const i = av.indexOf('--' + 
 // the side modes' own names live outside what load.mjs hands out: read them from a second copy (plain data only)
 export const X = vm.runInThisContext('(()=>{' + simFiles().map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n;\n') + '\nreturn {CHUNKS,runBoons,runStretch,runRows,runCompile,runCarry,runHash,runRng,RUNLAND,BOONS,rushDef,newWorld,stepWorld,cloneW,EN,STAGES,DAILYOK,runSpeed:typeof runSpeed===\'undefined\'?null:runSpeed}})()', { filename: 'sim2.js' });
 const names = av.filter((a, i) => /^[a-z][\w]*$/.test(a) && !/^--(only|secs|part|tapes|seq|from|len|run|seed|mod|clumsy|late|slop|k|ways|max)$/.test(av[i - 1] || '')), secs = +val('secs', 12);
-const nw = S.newWorld, mods = m => { S.newWorld = m ? (id, o) => nw(id, { ...o, mods: { [m]: 1 } }) : nw; };      // solveStage() makes its worlds through S.newWorld
+const nw = S.newWorld, mods = m => { S.newWorld = m ? (id, o) => { const W = nw(id, { ...o, mods: { [m]: 1 } }); W.ents = W.ents.filter(e => e.t !== 'relic' && e.t !== 'letter'); return W; } : nw; };      // solveStage() makes its worlds through S.newWorld
 const jump = k => { S.PH.jump = 324 * k; S.PH.jumpRun = 26 * k; };
 const flat = n => ('#'.repeat(n) + '\n').repeat(5);
 export function alone(c) { return { id: '99-5', world: 99, num: 5, name: c.k, theme: 'vale', power: 'plasma', h: 18, bloom: 9, phase: c.ph === 'tick' ? { period: 2 } : c.ph || undefined, main: ['.@......\n' + flat(8), [X.runRows(c.txt, c.roof, c.g), c.keys], '......G...\n' + flat(10)] }; }

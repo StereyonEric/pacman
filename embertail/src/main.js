@@ -58,8 +58,8 @@ const Game = {
     const timed = !W.out.secret, best = timed && (!s.t || ms < s.t); if (best) { s.t = ms; Save.setGhost(id, this.rec); } s.s = Math.max(s.s, W.score); s.k = Math.max(s.k || 0, W.best); s.d = (s.d || 0) + W.deaths; const first = !s.c; s.c = 1;
     const st = Save.d.stats; st.deaths += W.deaths; st.kills += W.kills; st.time += ms / 1000; st.combo = Math.max(st.combo, W.best);
     const nx = Save.next(id), un = []; for (const n of nextOf(id).slice().reverse()) if (Save.unlock(n)) un.push(n); if (W.glyphs === 31) s.g = 1; let sec = null; if (W.out.secret) { sec = W.L.def.secretTo || null; Save.d.secrets[id] = 1; if (sec && Save.unlock(sec)) un.push(sec); }
-    if (un.length) Save.d.last = un[un.length - 1]; if (id === '8-4') Save.d.done = Math.max(1, Save.d.done); if (id === '16-8') Save.d.done = 2; const medal = timed ? Save.medal(id, ms) : 0, bonus = (first ? 25 : 0) + (medal > old.medal ? [0, 10, 25, 50][medal] : 0); W.coinsGot += bonus; const got = W.relics; this.bank();
-    const r = { id, name: W.L.def.name, ms, best, timed, old, medal, score: W.score, combo: W.best, fever: this.fv, coins: W.coinsGot, bonus, relics: s.r, newRelics: got & ~old.r, deaths: W.deaths, first, unlocked: un, secret: sec, glyphs: W.glyphs, next: W.out.secret && sec ? sec : nx, timeBonus, par: PAR[id] };
+    if (un.length) Save.d.last = un[un.length - 1]; else if (first) Save.d.last = Save.onward(id); if (id === '8-4') Save.d.done = Math.max(1, Save.d.done); if (id === '16-8') Save.d.done = 2; const medal = timed ? Save.medal(id, ms) : 0, bonus = (first ? 25 : 0) + (medal > old.medal ? [0, 10, 25, 50][medal] : 0); W.coinsGot += bonus; const got = W.relics; this.bank();
+    const r = { id, to: Save.d.last, name: W.L.def.name, ms, best, timed, old, medal, score: W.score, combo: W.best, fever: this.fv, coins: W.coinsGot, bonus, relics: s.r, newRelics: got & ~old.r, deaths: W.deaths, first, unlocked: un, secret: sec, glyphs: W.glyphs, next: W.out.secret && sec ? sec : nx, timeBonus, par: PAR[id] };
     if (typeof Feats !== 'undefined') r.feats = Feats.finish(r, W);
     this.W = null; Input.show(false); UI.results(r);
   },
@@ -120,9 +120,9 @@ function tune(dt, on) {
   if (U.hold && U.run > 90 && dt < .02) U.best = dt;       // an even 60 that fewer pixels did not cure is the display's own choice (battery saver, heat)
   if (!U.n) { U.w += dt; if (U.w < .5) return; U.w = U.slow = U.sum = 0; } U.n++; U.sum += dt; if (dt > U.best * 1.6 || dt > .0225) U.slow++;
   if (U.sum < 2.2 || U.n < 30) return; const r = U.slow / U.n, avg = U.sum / U.n; U.n = 1; U.slow = U.sum = 0;
-  if (r > .25) {
+  if (r > .25) { const lo = (devicePixelRatio || 1) < 1.5 ? .7 : .49;      // a plain screen has no pixels to spare
     U.ok = 0; if (U.was && V.q < U.was - .3 && avg > U.a0 * .85) { U.want = U.was; U.was = 0; U.hold = 1; }      // two notches down and no faster: not the pixels' fault
-    else if (!U.hold && V.q > .5) { if (!U.was) { U.was = V.q; U.a0 = avg; } if (U.up) { U.up = 0; U.need = Math.min(U.need * 4, 320); } U.want = Math.max(.49, V.q - (avg > .04 ? .34 : .17)); }
+    else if (!U.hold && V.q > lo + .01) { if (!U.was) { U.was = V.q; U.a0 = avg; } if (U.up) { U.up = 0; U.need = Math.min(U.need * 4, 320); } U.want = Math.max(lo, V.q - (avg > .04 ? .34 : .17)); }
     if (U.want && avg > .025) retune();                    // under 40 fps: do not wait for a quiet moment
   } else { U.was = U.want = 0; if (++U.ok > 20) U.hold = 0; }
 }

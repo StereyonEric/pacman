@@ -5,6 +5,7 @@ An original 2D action-platformer for landscape mobile Chrome, tuned for the Pixe
 - **Worlds 1 to 8** have four stages above ground and four more in the **Depths** beneath them. **Worlds 9 to 16** have eight stages each.
 - Every stage has its own idea, and there are 244 named rooms, caves and side worlds behind doors, pipes and mirrors.
 - **32 boss fights**: a guardian for each world, one more in every Depths, and a captain halfway through worlds 9 to 16.
+- Lanterns save your place, and nothing can hurt you while you rest in their light.
 - 384 Star Relics, 12 secret exits, 5 letters to collect in every stage, medal times and your own ghost to race.
 - Eight powers, swing hooks, grind rails, barrels, balloons, mirrors that carry your speed, upside-down and moon gravity, snowballs, rising magma, sun and moon blocks.
 - 14 charms to wear, feats to earn, 33 skins and 20 trails.

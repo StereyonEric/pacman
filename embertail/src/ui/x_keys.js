@@ -54,12 +54,10 @@ uiS.keys = { html: () => '', frame() {} };
 { const go = UI.go; UI.go = function (n, d) { if (n === 'keys') { this.open('keys', d); return; } return go.call(this, n, d); }; }
 // "Controls" in the pause menu means the touch buttons on a phone and the keys on a laptop
 { const open = UI.open; UI.open = function (n, d) { const q = UIZ.stack[UIZ.stack.length - 1]; return open.call(this, n === 'layout' && Input.kind !== 'touch' && q && q.name === 'pause' ? 'keys' : n, d); }; }
-// the map's footer names the caps of this keyboard (Q E are A E in France), or the pair that always works when those two have another job
-if (uiS.map) { const h = uiS.map.html; uiS.map.html = function (d) { Input.binds(); const m = INPV.kmap, n = m.KeyQ || m.KeyE ? 'PgUp PgDn' : Input.keyName('KeyQ') + ' ' + Input.keyName('KeyE'); return h.call(this, d).replaceAll('<b>Q E</b>', `<b>${uiEsc(n)}</b>`); }; }
 // Settings: a row that leads here, unless the settings page brings its own; it comes first when a keyboard is in use
 if (uiO.settings && uiO.settings.body) {
   const body = uiO.settings.body; uiO.settings.body = function () {
-    body.call(this); const b = document.getElementById('uiSetB'); if (uiSet.tab !== 'controls' || !b) return; if (Input.kind !== 'touch') { const e = b.querySelector('[data-a="tog:sprint"]'), t = e && e.closest('.opt').querySelector('.lb span'); if (t) t.textContent = 'For the touch buttons: one tap on Dash keeps Cinder sprinting'; } const q = b.querySelector('[data-a$=":keys"]'), o = q && q.closest('.opt'); if (o && Input.kind !== 'touch') b.prepend(o); if (q) return;
+    body.call(this); const b = document.getElementById('uiSetB'); if (uiSet.tab !== 'controls' || !b) return; const q = b.querySelector('[data-a$=":keys"]'), o = q && q.closest('.opt'); if (Input.kind !== 'touch') { b.insertAdjacentHTML('afterbegin', '<div class="h dim" style="font-size:.92em;padding:.85em 0 .15em">For a touch screen</div>'); if (o) b.prepend(o); } if (q) return;
     b.insertAdjacentHTML(Input.kind === 'touch' ? 'beforeend' : 'afterbegin', `<div class="opt"><div class="lb"><b>Keyboard</b><span>Put any action on any key</span></div>${uiBtn('open:keys', 'keyb', 'Keys')}</div>`);
   };
 }
@@ -87,7 +85,7 @@ if (DRAW.sign) {
   const hero = Hero.draw; Hero.draw = function (g, ...a) { if (keysQ.length) keysOut(g); return hero.call(this, g, ...a); };
   const post = DRAW.sign, bare = { t: 'sign', id: 0, s: '', k: '' }, ez = { id: '' }; DRAW.sign = (g, e, W, x, y, t) => {
     g.save(); bare.id = e.id; bare.x = e.x; bare.y = e.y; post(g, bare, W, x, y, t); g.restore(); if (!e.s) return;
-    const P = W.P || {}, cx = x + 8, on = P.st === 'play' && W.arena !== 1 && Math.abs(P.x + 5 - cx) < 68 && Math.abs(P.y + 8 - y) < 76 ? 1 : 0; ez.id = 'k' + e.id; const o = objEase(W, ez, on, 11); if (o < .03) return;
+    const P = W.P || {}, cx = x + 8, on = P.st === 'play' && W.arena !== 1 && Math.abs(P.x + 5 - cx) < 68 && Math.abs(P.y + 8 - y) < 76 && !(HUDZ.room && HUDZ.roomT < 1.75) && !W.ents.some(q => q.id !== e.id && q.t === 'sign' && q.s && !q.dead && Math.abs(P.y + 8 - q.y) < 76 && Math.abs(P.x + 5.01 - q.x - 8) + Math.abs(P.y + 8 - q.y) < Math.abs(P.x + 5.01 - cx) + Math.abs(P.y + 8 - y)) ? 1 : 0; ez.id = 'k' + e.id; const o = objEase(W, ez, on, 11); if (o < .03 || Game.paused && UIZ.stack.length) return;      // in a pause they would stand in the text beside the menu
     const kd = Input.kind, txt = /\ban arrow\b/.test(e.s) ? kd === 'pad' ? 'Push the left stick to run' : e.s.replace(/\ban arrow\b/, '{L} {R}') : kd !== 'touch' && e.k || e.s, key = 'sk' + kd + INPV.kv + (kd === 'key' ? Input.keyFor('U') + Input.keyFor('J') + Input.keyFor('A') + Input.keyFor('F') : inpPS()) + hudFontOk + txt, L = keysLines(txt, key), lh = 11, bw = L.w + 16, bh = L.l.length * lh + 8;
     const S = spr(key, bw + 8, bh + 14, g => {
       g.translate(4, 4); objR(g, 0, 0, bw, bh, 6); objS(g, '#ffd27a', 2.6); objP(g, bw / 2 - 4.5, bh - 1, bw / 2, bh + 5.4, bw / 2 + 4.5, bh - 1); objS(g, '#ffd27a', 2.6); objF(g, '#1b1230'); objR(g, 0, 0, bw, bh, 6); objF(g, objG(g, 0, 0, 0, bh, '#2c2048', '#1b1230')); g.textBaseline = 'middle';

@@ -3,6 +3,8 @@
 // ============================================================================
 const SKEY = 'embertail.save.v1';
 for (const id of STAGE_IDS) if (!PAR[id]) PAR[id] = [60, 90, 150];
+// what the 32-stage release can wear and trail: an open tab of it puts plain ember on for anything else
+const OLD32 = 'ember sprout moss aviator snow witch ghost diver clock astro shadow robot gold star aurora hollow spark petal bubble note pixel ink rainbow comet lantern'.split(' ');
 const newSave = () => ({
   v: 1, id: Math.random().toString(36).slice(2, 12) || 'j', coins: 0, earned: 0, last: '1-1', unlocked: { '1-1': 1 }, secrets: {},
   stages: {},                                       // the first id is the journey's own: another one begins with every New journey, Erase and loaded code. Stages: id → {c:cleared, r:relic bits, t:best ms, s:hi-score, k:best combo, d:deaths, g:all five letters}
@@ -39,14 +41,14 @@ const Save = {
   // a full storage gives up the best-run ghosts before it gives up the journey
   room() { let n = 0; for (const k of Object.keys(localStorage)) if (k.startsWith('embertail.ghost.')) { localStorage.removeItem(k); n++; } return n; },
   write() {
-    const d = this.d, s = JSON.stringify(d), put = () => { localStorage.setItem(SKEY, s); this.raw = s; if (!this.ok) { clearTimeout(this.lt); this.bare(); } this.ok = true; };
+    const d = this.d; d.now = [d.skin, d.trail, d.last]; const s = JSON.stringify(d), put = () => { localStorage.setItem(SKEY, s); this.raw = s; if (!this.ok) { clearTimeout(this.lt); this.bare(); } this.ok = true; };
     try { try { put(); } catch (e) { if (!this.room()) throw e; put(); } } catch (e) { if (this.ok) UI.toast('Saving stopped working. Copy your save code in Settings', 6); this.ok = false; this.link(); return; }
     const q = { i: d.id, z: d.done, g: {}, u: [], x: [] }; for (const id of STAGE_IDS.slice(32)) { if (d.stages[id]) q.g[id] = d.stages[id]; if (d.unlocked[id]) q.u.push(id); if (d.secrets[id]) q.x.push(id); } try { localStorage.setItem(SKEY + '.far', JSON.stringify(q)); } catch (e) {}      // only a second copy: no harm if it does not fit
   },
   // another tab may have written a newer journey: take it over before changing anything, so an old tab can never bring back old progress
   sync() { try { const s = localStorage.getItem(SKEY); if (!s || s === this.raw) return 0; this.d = this.far(this.fix(JSON.parse(s))); this.raw = s; return 1; } catch (e) { return 0; } },
-  // a tab still running the 32-stage release drops what it does not know when it saves: the new lands are kept a second time and come back, but only to the journey they belong to (that release keeps the journey's id, and drops it when it begins anew or loads a code)
-  far(d) { try { const q = JSON.parse(localStorage.getItem(SKEY + '.far')); if (q && q.i === d.id) { const f = this.fix({ stages: q.g, unlocked: Object.fromEntries(q.u.map(i => [i, 1])), secrets: Object.fromEntries(q.x.map(i => [i, 1])), done: q.z }); for (const id of STAGE_IDS.slice(32)) { if (!d.stages[id] && f.stages[id]) d.stages[id] = f.stages[id]; if (f.unlocked[id]) d.unlocked[id] = 1; if (f.secrets[id]) d.secrets[id] = 1; } d.done = Math.max(d.done, f.done); } } catch (e) {} return d; },
+  // a tab still running the 32-stage release drops what it does not know when it saves: the new lands are kept a second time and come back, but only to the journey they belong to (that release keeps the journey's id, and drops it when it begins anew or loads a code). It also keeps d.now untouched: the outfit, trail and stage it did not know and took off
+  far(d) { try { const q = JSON.parse(localStorage.getItem(SKEY + '.far')); if (q && q.i === d.id) { const f = this.fix({ stages: q.g, unlocked: Object.fromEntries(q.u.map(i => [i, 1])), secrets: Object.fromEntries(q.x.map(i => [i, 1])), done: q.z }); for (const id of STAGE_IDS.slice(32)) { if (!d.stages[id] && f.stages[id]) d.stages[id] = f.stages[id]; if (f.unlocked[id]) d.unlocked[id] = 1; if (f.secrets[id]) d.secrets[id] = 1; } d.done = Math.max(d.done, f.done); } } catch (e) {} const [a, b, c] = Array.isArray(d.now) ? d.now : []; if (d.skin === 'ember' && !OLD32.includes(a) && d.skins.includes(a)) d.skin = a; if (d.trail === 'spark' && !OLD32.includes(b) && d.trails.includes(b)) d.trail = b; if (d.last === '1-1' && STAGE_IDS.indexOf(c) > 31 && d.unlocked[c]) d.last = c; return d; },
   st(id) { return this.d.stages[id] || (this.d.stages[id] = { c: 0, r: 0, t: 0, s: 0, k: 0, d: 0, g: 0 }); },
   // every cleared stage has opened the roads behind it: this also opens new lands to a journey saved before they existed
   relink(d) { for (const id in d.stages) if (d.stages[id].c) for (const n of nextOf(id)) if (STAGES[n]) d.unlocked[n] = 1; },
@@ -54,6 +56,8 @@ const Save = {
   medal(id, ms) { const t = ms !== undefined ? ms : (this.d.stages[id] || {}).t, p = PAR[id]; if (!t || !p) return 0; return t <= p[0] * 1000 ? 3 : t <= p[1] * 1000 ? 2 : t <= p[2] * 1000 ? 1 : 0; },
   unlock(id) { if (id && STAGES[id] && !this.d.unlocked[id]) { this.d.unlocked[id] = 1; return 1; } return 0; },
   next(id) { return nextOf(id).find(n => STAGES[n]) || null; },
+  // where the journey goes on when a win opens nothing new (a Depths guardian, or roads a secret exit has opened before): the road ahead, else the next open stage not cleared yet
+  onward(id) { const o = i => wOf(i) * 10 + nOf(i), L = STAGE_IDS.filter(i => STAGES[i] && this.d.unlocked[i] && !(this.d.stages[i] || {}).c).sort((a, b) => o(a) - o(b)); return nextOf(id).find(i => L.includes(i)) || L.find(i => o(i) > o(id)) || L[0] || id; },
   // ---- portable save codes: EMBER1.<payload>.<checksum>
   code() {
     const d = this.d, b = n => Math.max(0, Math.round(n || 0)).toString(36);

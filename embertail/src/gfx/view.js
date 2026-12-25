@@ -107,16 +107,16 @@ const camPad = () => V.touch ? 32 : 0;               // extra ground shown below
 function camera(W, dt, a, snap) {
   const P = W.P, px = lerp(P.px, P.x, a) + 5, py = lerp(P.py, P.y, a) + 8, [x0, x1, y0, y1] = camBounds(W);
   const pad = camPad(), ar = W.arena === 1; let tz = ar ? clamp(V.vw / (x1 - x0), .86, 1.12) : 1, zr = 2.5; V.az = tz;
-  if (ar) { let far = Math.max(.8, V.vh / Math.max(1, y1 - 16 - py + 24)); V.zh = snap || far <= (V.zh || 9) ? far : V.zh + (far - V.zh) * Math.min(1, dt * .5); far = V.zh; if (far < tz) { tz = far; zr = 5; } } else V.zh = 9;           // high above a boss the view steps back, so the floor and whoever walks there stay in the picture
+  if (ar) { let far = Math.max(.8, V.vh / Math.max(1, y1 - 16 - py + 24)); V.zh = snap || far <= (V.zh || 9) ? far : V.zh + (far - V.zh) * Math.min(1, dt * .15); far = V.zh; if (far < tz) { tz = far; zr = 5; } } else V.zh = 9;           // high above a boss the view steps back, so the floor and whoever walks there stay in the picture
   V.zoom = snap || Math.abs(tz - V.zoom) < .0004 ? tz : V.zoom + (tz - V.zoom) * Math.min(1, dt * (tz < V.zoom ? zr : 1.8)); const w = V.vw / V.zoom, h = V.vh / V.zoom;
   const la = clamp(P.vx * .26 + P.face * 22, -64, 64); V.lx = snap ? la : V.lx + (la - V.lx) * Math.min(1, dt * 2.6);
   let tx = px + V.lx - w * .47;
   // vertical: re-anchor on landing, otherwise only follow near the edges
   if (P.ground || P.swim || P.st !== 'play' || P.wall || snap) V.cy = py; else { const up = P.grav < 0 ? .06 : .24, dn = .3 - up; if (py < V.cy - h * up) V.cy = py + h * up; if (py > V.cy + h * dn) V.cy = py - h * dn; }
   // look where you are going: up in a thermal, down a long fall or a fast sled run
-  const gd = P.grav < 0 ? -1 : 1, fall = !P.ground && !P.swim && P.vy * gd > 200 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
+  const gd = P.grav < 0 ? -1 : 1, fall = !P.ground && !P.swim && P.vy * gd > 150 && P.st === 'play'; V.ft = snap || !fall ? 0 : (V.ft || 0) + dt;
   const flw = (W.flow || W.L.flow)[clamp(Math.floor(py / T), 0, W.h - 1) * W.w + clamp(Math.floor(px / T), 0, W.w - 1)];
-  const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .12 ? h * .26 * gd : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * (fall ? 5.5 : 3.2));
+  const ly = flw === FL_UP && !P.ground && P.vy < 0 ? -h * .15 : V.ft > .08 ? h * .32 * gd : P.ground && P.slope && Math.abs(P.vx) > 170 && P.y > P.py ? h * .17 : 0; V.ly = snap ? 0 : (V.ly || 0) + (ly - (V.ly || 0)) * Math.min(1, dt * (fall ? 6.5 : 3.2));
   V.ga = snap ? +(P.grav < 0) : (V.ga || 0) + ((P.grav < 0) - (V.ga || 0)) * Math.min(1, dt * 4); let ty = V.cy - h * (W.arena === 1 ? .38 : .60 - .2 * V.ga) + V.ly;                       // boss fights: hold the floor above the thumbs even while Cinder is up on a ledge
   if (P.crouch && P.sT > .5 && P.ground) ty += 26;
   if (W.arena === 1 && !snap) { let b = null; for (const e of W.ents) if (EN[e.t].hi && !e.dead) b = e; const up = b ? clamp(y1 + pad - h - b.y + 12, 0, 34) : 0; V.bu = (V.bu || 0) + (up - (V.bu || 0)) * Math.min(1, dt * 3); } else V.bu = 0;       // a boss who takes to the ceiling keeps her head in the picture
@@ -165,7 +165,7 @@ function drawWorld(W, a, dt) {
   const vis = [], x0 = V.x - 80, x1 = V.x + V.vw / V.zoom + 80, y0 = V.y - 90, y1 = V.y + V.vh / V.zoom + 90;
   for (const e of W.ents) { const R = REACH[e.t], m = R ? Math.max(0, R(e) - 80) : 0; if (e.x + e.w + m > x0 && e.x - m < x1 && e.y + e.h + m > y0 && e.y - m < y1 || EN[e.t].kind === 'boss') vis.push(e); }
   vis.sort((p, q) => ORDER[EN[p.t].kind] - ORDER[EN[q.t].kind] || (p.t === 'sign') - (q.t === 'sign'));          // words over doors
-  const de = e => { let d = DRAW[e.t]; if (!d) return; if (OWNPIC[e.t]) { const f = d; d = (...a) => { V.rz = V.zoom; V.zoom = V.az || 1; try { f(...a); } finally { V.zoom = V.rz; V.rz = 0; } }; } const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' || e.t === 'item' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
+  const de = e => { let d = DRAW[e.t]; if (!d) return; if (OWNPIC[e.t]) { const f = d; d = (...a) => { V.rz = V.zoom; V.zoom = V.az || 1; try { f(...a); } finally { V.zoom = V.rz; V.rz = 0; } }; } const x = lerp(e.px, e.x, a), y = lerp(e.py, e.y, a), v = EN[e.t].kind === 'relic' || e.t === 'item' || e.t === 'lamp' || e.t === 'brazier' ? Tiles.veil(W, x + 8, y + 8) : 0; if (v > .98) return; g.save(); if (v) g.globalAlpha = 1 - v; d(g, e, W, x, y, W.t); g.restore(); };
   const tent = W.L.def.theme === 'fair', hung = e => e.t === 'lamp' || e.t === 'gear' && areaAt(W, e.x).name !== 'main';             // painted canvas walls are part of the tiles there: lanterns and wheels hang in front of them
   let i = 0; for (; i < vis.length && ORDER[EN[vis[i].t].kind] === 0; i++) if (!tent || !hung(vis[i])) de(vis[i]);
   for (const e of vis) if (e.t === 'snap') de(e);  // plants sit behind their pipes
